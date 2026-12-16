@@ -1,0 +1,32 @@
+# Build output
+.xcbuild/
+.xcbuild-app/
+.xcbuild-sim/
+build/
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Large data that GitHub does not accept (see README, "Getting the dictionary")
+DictKI/Resources/dict.sqlite
+dict-build/out/
+dict-build/raw/dewiktionary-de/
+dict-build/raw/enwiktionary-de/
+dict-build/raw/ruwiktionary-de/
+
+# The private companion repository, and what is built from it or linked to it
+private/
+DictKI/Resources/wortschatz.json
+PRODUCT.md
+.impeccable
+.claude/
+
+# Build output of the demo set
+demo-set/build/
+
+# System and editor files
+.DS_Store
+__pycache__/
+*.pyc

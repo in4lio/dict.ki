@@ -1,0 +1,77 @@
+dictionary entries: 225698 | model: Gemma 4 E2B | lang: ru
+model status: ready
+model prepared in 0.8s
+Ich hole dich um sieben Uhr ab.
+  translation: Заберу тебя в семь. Используется глагол "abholen" (забирать).
+  rows: Ich→ich: я | hole→abholen: встречать; забирать; заходить | dich→dich: тебя | um→um: вокруг | sieben→sieben: семь * | Uhr→die Uhr: часы; часов; час
+  ! hole: not narrowed (встречать; забирать; заходить)
+Der Kiefer tut mir weh.
+  translation: Челюсть болит. Используйте "tun" для выражения боли.
+  rows: Der→der: который; кто; что | Kiefer→der Kiefer: челюсть * | tut→tun: делать; класть; положить | mir→mir: мне | weh→weh: увы; горе
+Im Wald stehen viele Kiefern.
+  translation: В лесу стоит много сосен. Используется предлог "in" для указания места.
+  rows: Im→im: в | Wald→der Wald: лес * | stehen→stehen: стоять * | viele→viel: много * | Kiefern→die Kiefer: сосна
+  ! Kiefern: not narrowed (сосна)
+Sie hat das Geld auf der Bank.
+  translation: Она положила деньги в банк. Используйте Präposition mit Dativ.
+  rows: Sie→sie: она; её; они | hat→haben: иметь; владеть; получать | das→das: это; то; который | Geld→das Geld: деньги * | auf→auf: на; в; по | der→der: который; кто; что | Bank→die Bank: банк *
+Der Hahn kräht jeden Morgen.
+  translation: Курица крякает каждое утро. Это простое предложение в настоящем времени.
+  rows: Der→der: который; кто; что | Hahn→der Hahn: петух; кран; водоразборный кран | kräht→krähen: кукарекать; каркать | jeden→jeder: каждый | Morgen→der Morgen: утро *
+  ! Hahn: not narrowed (петух; кран; водоразборный кран)
+Dreh bitte den Hahn zu.
+  translation: Пожалуйста, поверни кран. Используйте повелительное наклонение.
+  rows: Dreh→zudrehen: завёртывать; прикручивать; поворачиваться | bitte→bitte: пожалуйста; не за что; прошу | den→den: того; этого; которого | Hahn→der Hahn: кран *
+Wir machen am Samstag einen Ausflug.
+  translation: Мы делаем экскурсию в субботу. Глагол "machen" используется для обозначения действия.
+  rows: Wir→wir: мы | machen→machen: делать * | am→am: самый; наиболее; всего | Samstag→der Samstag: суббота * | einen→ein: один | Ausflug→der Ausflug: экскурсия *
+Mach bitte die Tür auf!
+  translation: Открой, пожалуйста, дверь! Используйте повелительное наклонение.
+  rows: Mach→aufmachen: открывать * | bitte→bitte: пожалуйста; не за что; прошу | die→die: эта; эти | Tür→die Tür: дверь *
+Das Messer ist sehr scharf.
+  translation: Нож очень острый. Используется прилагательное в повествовательном предложении.
+  rows: Das→das: это; то; который | Messer→das Messer: нож * | ist→sein: быть; существовать; случаться | sehr→sehr: очень; весьма; крайне | scharf→scharf: острый *
+Er stellt die Flasche auf den Tisch.
+  translation: Он ставит бутылку на стол. Глагол в Präsens, простое предложение.
+  rows: Er→er: он | stellt→stellen: ставить * | die→die: эта; эти | Flasche→die Flasche: бутылка * | auf→auf: на; в; по | den→den: того; этого; которого | Tisch→der Tisch: стол *
+Ich schlage vor, dass wir gehen.
+  translation: Предлагаю пойти. Используйте Konjunktiv I для смягчения предложения.
+  rows: Ich→ich: я | schlage→vorschlagen: предлагать * | dass→dass: что; чтобы; хоть бы | wir→wir: мы | gehen→gehen: пойти *
+Das Kind schläft schon.
+  translation: Ребенок уже спит. Это простое предложение в простом предложении.
+  rows: Das→das: это; то; который | Kind→das Kind: ребёнок * | schläft→schlafen: спать; ночевать; переспать | schon→schon: уже *
+  ! schläft: not narrowed (спать; ночевать; переспать)
+Die Mutter weckt das Kind um sieben.
+  translation: Мать будит ребенка в семь. Предложение простое, пассивный залог.
+  rows: Die→die: эта; эти | Mutter→die Mutter: мать * | weckt→wecken: будить * | das→das: это; то; который | Kind→das Kind: ребёнок * | um→um: вокруг | sieben→sieben: семь *
+Mein Vater arbeitet bei einer Bank.
+  translation: Мой отец работает в банке. Предложение построено верно.
+  rows: Mein→mein: мой | Vater→der Vater: отец * | arbeitet→arbeiten: работать * | bei→bei: у; при; возле | einer→ein: один | Bank→die Bank: банк *
+Der Himmel ist heute blau.
+  translation: Небо сегодня голубое. Используется простое предложение.
+  rows: Der→der: который; кто; что | Himmel→der Himmel: небо * | ist→sein: быть; существовать; случаться | heute→heute: сегодня * | blau→blau: голубой *
+Sie nimmt den Bus zur Arbeit.
+  translation: Она едет на работу на автобусе. Глагол "nehmen" здесь используется в значении "использовать" или "использовать как средство передвижения".
+  rows: Sie→sie: она; её; они | nimmt→nehmen: брать; взять | den→den: того; этого; которого | Bus→der Bus: автобус * | zur→zur: к; в; на | Arbeit→die Arbeit: работа *
+Er nimmt seit einem Monat ab.
+  translation: Он худеет уже месяц. Предлог seit требует дательного падежа.
+  rows: Er→er: он | nimmt→abnehmen: снять; снимать; отнимать | seit→seit: с; от; с тех пор как | einem→ein: один | Monat→der Monat: месяц *
+Die Preise steigen jedes Jahr.
+  translation: Цены растут каждый год. Используется простое настоящее время.
+  rows: Die→die: эта; эти | Preise→der Preis: цена * | steigen→steigen: расти * | jedes→jedes: каждый; всякий | Jahr→das Jahr: год *
+Kommst du heute Abend mit?
+  translation: Ты пойдешь сегодня вечером? Это вопрос о совместном выходе.
+  rows: Kommst→mitkommen: сопроводить; приходить; прибывать | du→du: ты | heute→heute: сегодня * | Abend→der Abend: вечер *
+Ich bringe dir das Buch morgen zurück.
+  translation: Я верну тебе книгу завтра. Используется глагол "bringen" в значении "приносить что-то обратно".
+  rows: Ich→ich: я | bringe→zurückbringen: приносить обратно; возвращать; задерживать в развитии | dir→dir: тебе | das→das: это; то; который | Buch→das Buch: книга * | morgen→morgen: завтра *
+  ! bringe: not narrowed (приносить обратно; возвращать; задерживать в развитии)
+Der Strauß steht in der Vase.
+  translation: Букет стоит в вазе. Предлог "in" требует дательного падежа.
+  rows: Der→der: который; кто; что | Strauß→der Strauß: букет * | steht→stehen: стоять * | in→in: в; на; за | der→der: который; кто; что | Vase→die Vase: ваза *
+Der Strauß kann nicht fliegen.
+  translation: Букет не может летать. Это отрицательное предложение.
+  rows: Der→der: который; кто; что | Strauß→der Strauß: букет * | kann→können: уметь | nicht→nicht: не; нет; ни | fliegen→fliegen: летать *
+  ! Strauß: narrowed to "букет", expected "страус"
+expected items: 37; entry right: 37 (the rules without a translation: 37; the old list: 20)
+meanings expected: 24; narrowed right: 18, narrowed wrong: 1, left open: 5

@@ -1,0 +1,180 @@
+import DictCore
+import Foundation
+import FoundationModels
+
+// Usage: dicteval <dict.sqlite> <model|none> [ru|en] [--verbose] [--always] [--ask "<word>" "<question>"] [--lookup "<input>"]
+//        dicteval --check-model-delete
+//        dicteval --check-trainer <wortschatz.json>
+//        dicteval --model-status
+let args = Array(CommandLine.arguments.dropFirst())
+
+// What the app would show for each open model on this machine: the size of its files and the status.
+if args.first == "--model-status" {
+    for choice in ModelChoice.allCases where choice.isMLX {
+        let stored = Double(ModelProvider.shared.storedBytes(of: choice)) / 1_000_000_000
+        let share = stored / (choice.downloadGB ?? 1) * 100
+        print(String(format: "%@: %.2f GB stored, %.0f%% of the known size, status: ", choice.rawValue, stored, share), await ModelProvider.shared.status(of: choice))
+    }
+    exit(0)
+}
+
+// Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory. It touches no
+// real model. Usage: dicteval --check-model-delete
+if args.first == "--check-model-delete" {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("dicteval-delete-check-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    func put(_ path: String, bytes: Int) throws {
+        let url = root.appendingPathComponent(path)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(count: bytes).write(to: url)
+    }
+    var failures = 0
+    func expect(_ ok: Bool, _ what: String) { print(ok ? "ok  " : "FAIL", what); if !ok { failures += 1 } }
+    let id = "some-org/some-model"
+    try put("models--some-org--some-model/blobs/weights", bytes: 3_000_000)
+    try put("models--some-org--some-model/blobs/half.incomplete", bytes: 1_000_000)
+    try put("models--some-org--some-model/refs/main", bytes: 40)
+    let snapshot = root.appendingPathComponent("models--some-org--some-model/snapshots/abc")
+    try fm.createDirectory(at: snapshot, withIntermediateDirectories: true)
+    try fm.createSymbolicLink(atPath: snapshot.appendingPathComponent("model.safetensors").path, withDestinationPath: "../../blobs/weights")
+    try put(".metadata/models--some-org--some-model/main.json", bytes: 100)
+    try put(".locks/models--some-org--some-model/blobs/weights.lock", bytes: 0)
+    try put("models--some-org--some-model-large/blobs/weights", bytes: 2_000_000)   // another model with a similar name
+    try put("models--other-org--other/blobs/weights", bytes: 2_000_000)
+
+    let stored = ModelProvider.storedBytes(forModelID: id, cacheRoot: root)
+    expect(stored >= 4_000_000 && stored < 4_200_000, "size counts the files once, without the links: \(stored) bytes")
+    expect(ModelProvider.storedBytes(forModelID: "not a model name", cacheRoot: root) == 0, "an identifier that is not a model name has no files")
+    expect((try? ModelProvider.removeStorage(forModelID: "not a model name", cacheRoot: root)) == 0, "…and deleting it removes nothing")
+    expect(fm.fileExists(atPath: root.appendingPathComponent("models--some-org--some-model/blobs/weights").path), "the model is still there before deleting it")
+    let freed = try ModelProvider.removeStorage(forModelID: id, cacheRoot: root)
+    expect(freed == stored, "deleting reports the freed size: \(freed) bytes")
+    for gone in ["models--some-org--some-model", ".metadata/models--some-org--some-model", ".locks/models--some-org--some-model"] {
+        expect(!fm.fileExists(atPath: root.appendingPathComponent(gone).path), "removed: \(gone)")
+    }
+    for kept in ["models--some-org--some-model-large/blobs/weights", "models--other-org--other/blobs/weights", ".metadata", ".locks"] {
+        expect(fm.fileExists(atPath: root.appendingPathComponent(kept).path), "kept: \(kept)")
+    }
+    expect(ModelProvider.storedBytes(forModelID: id, cacheRoot: root) == 0, "nothing is stored after deleting")
+    expect((try? ModelProvider.removeStorage(forModelID: id, cacheRoot: root)) == 0, "deleting again is harmless")
+    print(failures == 0 ? "model delete check: all passed" : "model delete check: \(failures) FAILED")
+    exit(failures == 0 ? 0 : 1)
+}
+
+// Self-check of the word trainer: its schedule, its sessions and the data file the app bundles.
+// Usage: dicteval --check-trainer <wortschatz.json>
+if args.first == "--check-trainer", args.count == 2 {
+    let results = TrainerSelfCheck.run(dataURL: URL(fileURLWithPath: args[1]))
+    for result in results { print(result.ok ? "ok  " : "FAIL", result.what) }
+    let failures = results.filter { !$0.ok }.count
+    print(failures == 0 ? "trainer check: all passed" : "trainer check: \(failures) FAILED")
+    exit(failures == 0 ? 0 : 1)
+}
+
+guard args.count >= 2 else {
+    print("usage: dicteval <dict.sqlite> <apple|qwen35_2b|qwen3_4b|gemma4_e2b|gemma4_e4b|none> [ru|en] [--verbose] [--always] [--lookup <input>] [--ask <word> <question>] [--section <word> <forms|examples|government|expressions>]")
+    exit(2)
+}
+let db = try DictionaryDB(path: args[0])
+let engine = DictEngine(db: db)
+guard let choice = ModelChoice(rawValue: args[1]) else { print("unknown model \(args[1])"); exit(2) }
+let lang = ExplainLang(rawValue: args.count > 2 ? args[2] : "ru") ?? .ru
+let verbose = args.contains("--verbose")
+// Hybrid is the default; --always is approach A (the model judges every query). --hybrid is accepted for clarity.
+let mode: LookupMode = args.contains("--always") ? .modelAlways : (args.contains("--hybrid") ? .hybrid : .standard)
+print("dictionary entries:", db.entryCount(), "| model:", choice.displayName, "| lang:", lang.rawValue)
+
+var model: (any LanguageModel)? = nil
+if choice != .none {
+    let status = await ModelProvider.shared.status(of: choice)
+    print("model status:", status)
+    if choice.isMLX {
+        let t = Date()
+        try await ModelProvider.shared.prepare(choice)
+        print(String(format: "model prepared in %.1fs", Date().timeIntervalSince(t)))
+    } else if status != .ready {
+        print("model not available on this machine"); exit(1)
+    }
+    model = ModelProvider.shared.languageModel(for: choice)
+}
+
+func printStream(_ request: AnswerRequest, tools: Bool = false) async {
+    guard let model else { print("(no model)"); return }
+    let t = Date(); var first: Double?; var last = ""
+    do {
+        for try await text in engine.answer(request, lang: lang, model: model, useTools: tools) {
+            if first == nil, !text.isEmpty { first = Date().timeIntervalSince(t) }
+            last = text
+        }
+        print(String(format: "[first text %.2fs, done %.2fs]", first ?? -1, Date().timeIntervalSince(t)))
+        print(last)
+    } catch { print("ERROR:", error) }
+}
+
+// Experiment: phrase translation and free questions, the work left for the model on the phone. Writes a tab-separated file.
+if let i = args.firstIndex(of: "--answers"), i + 1 < args.count {
+    guard let model else { print("--answers needs a model"); exit(2) }
+    let out = args[i + 1]
+    let t = Date()
+    let lines = await AnswerEval.run(engine: engine, lang: lang, model: model) { lines in
+        try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
+    }
+    print(String(format: "answers: %d in %.0f s", lines.count, Date().timeIntervalSince(t)))
+    exit(0)
+}
+// Experiment: ask the model which of several same-spelling words to show first. Writes a tab-separated file.
+if let i = args.firstIndex(of: "--homonyms"), i + 1 < args.count {
+    guard let model else { print("--homonyms needs a model"); exit(2) }
+    let limit = args.firstIndex(of: "--limit").flatMap { $0 + 1 < args.count ? Int(args[$0 + 1]) : nil }
+    let out = args[i + 1]
+    let t = Date()
+    let only = args.firstIndex(of: "--only").flatMap { $0 + 1 < args.count ? Set(args[$0 + 1].split(separator: ",").map(String.init)) : nil }
+    let lines = await HomonymJudge.run(db: db, lang: lang, model: model, fewShot: args.contains("--fewshot"), lemmas: only, limit: limit) { lines in
+        try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
+    }
+    print(String(format: "homonym groups judged: %d in %.0f s → %@", lines.count, Date().timeIntervalSince(t), out))
+    exit(0)
+}
+// How the words of a sentence get their entry and meaning; see WordSensesEval.
+if let i = args.firstIndex(of: "--word-senses"), i + 1 < args.count {
+    let tally = await WordSensesEval.run(file: args[i + 1], engine: engine, lang: lang, model: model, verbose: verbose)
+    exit(args.contains("--strict") && (tally.entryRight < tally.expected || tally.meaningWrong > 0) ? 1 : 0)
+}
+if let i = args.firstIndex(of: "--lookup"), i + 1 < args.count {
+    let r = await engine.lookup(args[i + 1], lang: lang, model: model, modelName: choice.displayName, mode: mode)
+    print("candidates:")
+    for (n, c) in r.retrieval.candidates.enumerated() { print("  \(n + 1). \(c.entry.headword) [\(c.entry.pos)] \(c.entry.gloss(lang) ?? "-") | \(c.match) | score \(String(format: "%.1f", c.score))") }
+    print("phrase-like:", r.retrieval.looksLikePhrase, "| word hits:", r.retrieval.wordHits.map { "\($0.token)→\($0.entry.lemma)" })
+    print("model:", SelfTest.describe(r.outcome), "| instant:", SelfTest.describe(r.instantOutcome))
+    if case .entry(let c) = r.outcome, !c.homonyms.isEmpty {
+        print("other variants under the card:", c.homonyms.map { "\($0.headword) [\($0.pos)]" }.joined(separator: ", "))
+    }
+    print(String(format: "search %.1f ms, model %.0f ms", r.retrieval.elapsedMs, r.modelMs ?? 0), r.modelNote ?? "")
+    if case .phrase = r.outcome { await printStream(.phrase(args[i + 1], wordHits: r.retrieval.wordHits)) }
+    if case .unknown = r.outcome { await printStream(.unknownWord(args[i + 1])) }
+    exit(0)
+}
+if let i = args.firstIndex(of: "--ask"), i + 2 < args.count {
+    guard let e = engine.retriever.retrieve(args[i + 1]).candidates.first?.entry else { print("word not found"); exit(1) }
+    print("--- record ---"); print(engine.record(for: e, lang: lang)); print("--- answer ---")
+    await printStream(.question(args[i + 2], entry: e), tools: args.contains("--tools"))
+    exit(0)
+}
+if let i = args.firstIndex(of: "--section"), i + 2 < args.count, let kind = SectionKind(rawValue: args[i + 2]) {
+    guard let e = engine.retriever.retrieve(args[i + 1]).candidates.first?.entry else { print("word not found"); exit(1) }
+    await printStream(.section(kind, entry: e))
+    exit(0)
+}
+
+let summary = await SelfTest.run(engine: engine, lang: lang, model: model, modelName: choice.displayName, mode: mode) { r in
+    if verbose || !r.passed {
+        print(String(format: "%@ %@%-16@ %-24@ → %@  (%.0f ms)%@", r.passed ? "✓" : "✗", r.test.heldOut ? "H " : "  ", r.test.category as NSString, r.test.input as NSString, r.got, r.totalMs, r.note.map { " [\($0)]" } ?? ""))
+    }
+}
+let modeNote = choice == .none ? "" : (mode == .hybrid ? " (hybrid)" : (mode == .searchOnly ? " (search only)" : " (model always)"))
+print("—— \(choice.displayName)\(modeNote): \(summary.passed)/\(summary.total) correct; instant search alone: \(summary.instantPassed)/\(summary.total)")
+print(String(format: "time per lookup: median %.0f ms, p90 %.0f ms, max %.0f ms; over 5 s: %d", summary.medianMs, summary.p90Ms, summary.maxMs, summary.overBudget))
+let held = summary.heldOut
+print("held-out inputs only (never used for tuning): \(held.passed)/\(held.total) correct; instant search alone: \(held.instantPassed)/\(held.total)")
+for c in summary.byCategory { print("   \(c.category): \(c.passed)/\(c.total)") }

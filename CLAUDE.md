@@ -1,0 +1,27 @@
+# dict.ki
+
+An offline German dictionary for iPhone with an on-device language model and a word trainer. Read `README.md` first,
+then `docs/decisions.md` and `DESIGN.md`.
+
+## This repository is public
+
+Whatever is committed here is visible to anyone at once and stays in the history. Treat every commit as published.
+
+- Private material lives in `private/`, a separate private repository that this one ignores: the owner's own word
+  sets, working notes, research on a learner's material, data derived from copyrighted word lists, signing data. The
+  app builds and runs without it.
+- Never commit here: anything from `private/`; word lists taken from textbooks or from other copyrighted lists;
+  personal data (e-mail addresses, device or account identifiers, home paths, names of people other than the author's
+  in `LICENSE`); secrets; notes about the state of the owner's phone or accounts; screenshots of anything but the
+  app itself.
+- `DictKI/Resources/wortschatz.json` (the trainer file built from private sets) and `DictKI/Resources/dict.sqlite`
+  are ignored and must stay untracked. The trainer file that ships is `DictKI/Resources/wortschatz-demo.json`, built
+  from `demo-set/`.
+- The Apple developer team is not in the project file. `scripts/install-on-iphone.sh` reads it from
+  `private/signing.env` or from the environment.
+- Documentation here is written in English. Working notes in another language go to `private/docs/`.
+- Before every push run `scripts/check-public.sh`. After `scripts/install-hooks.sh` git runs it by itself and refuses
+  the push when it finds something. Fix what it reports. Do not go around it.
+- When it is not clear whether something may be public, put it in `private/` and ask the owner.
+
+The working rules that are not public are in @private/CLAUDE.md, when that repository is mounted.

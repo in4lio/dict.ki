@@ -1,0 +1,171 @@
+dictionary entries: 225698 | model: Qwen 3.5 2B | lang: ru
+model status: ready
+model prepared in 0.5s
+Ich rufe dich morgen an.
+  translation: Я позвоню вам завтра. Замечание: В немецком языке «an» используется для позывов, а не для вежливого обращения.
+  rows: Ich→ich: я | rufe→anrufen: позвонить * | dich→dich: тебя | morgen→morgen: завтра *
+Am Morgen trinke ich Kaffee.
+  translation: Утро. Кавел.
+  rows: Am→am: самый; наиболее; всего | Morgen→der Morgen: утро * | trinke→trinken: пить; выпивать; пьянствовать | ich→ich: я | Kaffee→der Kaffee: кофе
+Die Bank ist heute geschlossen.
+  translation: Банк сегодня закрыт.   (Замечание: В немецком языке "geschlossen" означает "закрыт" в значении "закрыт" или "закрыт", но чаще используется "geschlossen" для банков в значении "закрыт" или "закрыт".)
+  rows: Die→die: эта; эти | Bank→die Bank: банк * | ist→sein: быть; существовать; случаться | heute→heute: сегодня * | geschlossen→schließen: закрывать; захлопывать; закрываться
+Wir sitzen auf einer Bank im Park.
+  translation: Мы сидим на скамейке в парке. Важно: «sitz» (сидеть) — глагол, который требует указания времени (z. B. «sitzst du heute»).
+  rows: Wir→wir: мы | sitzen→sitzen: сидеть * | auf→auf: на; в; по | einer→ein: один | Bank→die Bank: скамейка * | im→im: в | Park→der Park: парк *
+Das Schloss an der Tür ist kaputt.
+  translation: Дверной замок сломан.  Грамматика: В предложении используется существительное в винительном падеже (Nominativ).
+  rows: Das→das: это; то; который | Schloss→das Schloss: замок * | an→an: у; на; в | der→der: который; кто; что | Tür→die Tür: дверь; дверца | ist→sein: быть; существовать; случаться | kaputt→kaputt: сломанный *
+Wir besuchen das Schloss am Wochenende.
+  translation: Мы посещаем замок в выходные.  Грамматика: В предложении используется глагол «besuchen» (в будущем времени) с предлогом «am» (вместо «am dem»), что указывает на временное действие.
+  rows: Wir→wir: мы | besuchen→besuchen: посещать * | das→das: это; то; который | Schloss→das Schloss: замок * | am→am: самый; наиболее; всего | Wochenende→das Wochenende: выходные *
+Der Zug kommt um acht Uhr an.
+  translation: Там поезд приедет в восемь часов.   Время приезда указано в часах.
+  rows: Der→der: который; кто; что | Zug→der Zug: поезд * | kommt→ankommen: приезжать * | um→um: вокруг | acht→acht: восемь * | Uhr→die Uhr: часы; часов; час
+Sie sieht heute sehr müde aus.
+  translation: Сейчас он выглядит очень уставшим.  Грамматика: Употреблять глагол mit + dative (в винительном падеже) нужно только с существительными, которые обозначают состояние или деятельность (z. B. müde, müde sein).
+  rows: Sie→sie: она; её; они | sieht→aussehen: выглядеть * | heute→heute: сегодня; днесь; ныне | sehr→sehr: очень; весьма; крайне | müde→müde: уставший *
+Ich mache das Licht aus.
+  translation: Я зажигаю свет. Называется: "Ich mache das Licht aus." (Я зажигаю свет.)
+  rows: Ich→ich: я | mache→ausmachen: выключать; тушить; гасить | das→das: это; то; который | Licht→das Licht: свет *
+  ! mache: not narrowed (выключать; тушить; гасить)
+Das Gericht schmeckt sehr gut.
+  translation: Еда очень вкусна.  Замечание: В немецком языке «gut» (хорошо) относится к глаголам, а не к прилагательным.
+  rows: Das→das: это; то; который | Gericht→das Gericht: суд | schmeckt→schmecken: пробовать; пробовать на вкус; отведывать | sehr→sehr: очень; весьма; крайне | gut→gut: хороший; добрый; качественный
+  ! Gericht: not narrowed (суд)
+Das Gericht hat ihn verurteilt.
+  translation: Суд приговорил его.  **Замечание:** В немецком языке «verurteilen» означает приговорить к суду (в значении «приговорить к тюремному заключению»), а не просто «наказать».
+  rows: Das→das: это; то; который | Gericht→das Gericht: суд * | hat→haben: иметь; владеть; получать | ihn→ihn: его | verurteilt→verurteilt: приговорённый *
+Sie spielt Geige in einer Band.
+  translation: Она играет гитару в группе.   Начинает с глагола в 3-м лице женского рода.
+  rows: Sie→sie: она; её; они | spielt→spielen: играть * | Geige→die Geige: скрипка | in→in: в; на; за | einer→ein: один | Band→die Band: группа *
+Das Band ist zu kurz.
+  translation: Кружало слишком короткое. Нужно удлинить его, чтобы можно было влезать в него.
+  rows: Das→das: это; то; который | Band→das Band: лента; плёнка; конвейер | ist→sein: быть; существовать; случаться | zu→zu: к; на; в | kurz→kurz: короткий *
+  ! Band: not narrowed (лента; плёнка; конвейер)
+Ich muss noch Steuern zahlen.
+  translation: Нужно платить налоги.  Грамматика: глагол «sollen» с «noch» (еще) указывает на необходимость.
+  rows: Ich→ich: я | muss→müssen: долженствовать; быть должным; быть вынужденным | noch→noch: ещё; по-прежнему; пока | Steuern→die Steuer: налог * | zahlen→zahlen: платить *
+Der Leiter der Abteilung ist krank.
+  translation: Руководитель отдела болен. Это слово относится к глаголам "sein" (быть), которые часто используются для описания состояния.
+  rows: Der→der: который; кто; что | Leiter→der Leiter: руководитель * | der→der: который; кто; что | Abteilung→die Abteilung: отдел * | ist→sein: быть; существовать; случаться | krank→krank: больной
+Er steigt auf die Leiter.
+  translation: Поднимается на лестницу.  Грамматика: Это глагол "steigen" (мн.ч.) в настоящем времени.
+  rows: Er→er: он | steigt→steigen: подниматься * | auf→auf: на; в; по | die→die: эта; эти | Leiter→die Leiter: лестница *
+Wir fahren im Sommer an die See.
+  translation: Мы ехали летом на море. В немецком языке «im Sommer» означает «в летний сезон», а «an die See» — «на море».
+  rows: Wir→wir: мы | fahren→fahren: ехать * | im→im: в | Sommer→der Sommer: лето * | an→an: у; на; в | die→die: эта; эти | See→die See: море *
+Der See ist im Winter gefroren.
+  translation: Зимой озеро замерзает. Зимой (Winters) морозы озеро замораживают.
+  rows: Der→der: который; кто; что | See→der See: озеро * | ist→sein: быть; существовать; случаться | im→im: в | Winter→der Winter: зима * | gefroren→gefroren: замёрзший *
+Ich steige an der nächsten Haltestelle aus.
+  translation: Я выхожу из следующего остановка.  **Примечание:** Обратите внимание на слово «Haltstelle», которое означает «остановка» (в отличие от «Halte», что означает «остановка» в контексте движения поезда).
+  rows: Ich→ich: я | steige→aussteigen: выходить * | an→an: у; на; в | der→der: который; кто; что | nächsten→nah: близкий; ближний; недалёкий | Haltestelle→die Haltestelle: остановка *
+Mein Bruder zieht nächsten Monat um.
+  translation: Мой брат уезжает в следующем месяце. Замечание: «zitiht» — глагол «ехать» в форме 3-го лица.
+  rows: Mein→mein: мой | Bruder→der Bruder: брат * | zieht→umziehen: переезжать; переодеваться | nächsten→nah: близкий; ближний; недалёкий | Monat→der Monat: месяц *
+  ! zieht: not narrowed (переезжать; переодеваться)
+Die Miete ist in dieser Stadt sehr hoch.
+  translation: Меня не интересует.  Меня не интересует.
+  rows: Die→die: эта; эти | Miete→die Miete: наём; найм; арендная плата | ist→sein: быть; существовать; случаться | in→in: в; на; за | dieser→dieser: этот | Stadt→die Stadt: город; население города; администрация | sehr→sehr: очень; весьма; крайне | hoch→hoch: высокий; знатный; в степени
+  ! Miete: not narrowed (наём; найм; арендная плата)
+Er trägt einen blauen Mantel.
+  translation: Он носит синюю куртку.   Грамматика: В предложении используется глагол «trägt» (входит в 1. Тод. 2. Тод.) в 2. Тод. 2. Тод.
+  rows: Er→er: он | trägt→tragen: носить * | einen→ein: один | blauen→blau: синий * | Mantel→der Mantel: пальто; мантия; плащ
+  ! Mantel: not narrowed (пальто; мантия; плащ)
+Die Kosten trägt die Firma.
+  translation: Корпорация несет расходы.  Грамматика: В этой конструкции «die Firma» (компания) выступает в роли субъекта (сущитель), который выполняет действие «trägt» (несет).
+  rows: Die→die: эта; эти | Kosten→die Kosten: расходы * | trägt→tragen: нести * | die→die: эта; эти | Firma→die Firma: фирма
+Sie hat die Prüfung bestanden.
+  translation: Ученик: "Sie hat die Prüfung bestanden." Перевод: Ученик успешно прошел экзамен. Замечание: Фраза использует глагол "haben" в прошедшем времени с частицей "ge-" для образования прошедшего времени.
+  rows: Sie→sie: она; её; они | hat→haben: иметь; владеть; получать | die→die: эта; эти | Prüfung→die Prüfung: испытание; проверка; контроль | bestanden→bestehen: сдать; пройти; выдержать
+  ! bestanden: not narrowed (сдать; пройти; выдержать)
+  ! Prüfung: not narrowed (испытание; проверка; контроль)
+Das Team besteht aus fünf Personen.
+  translation: Команда состоит из пяти человек.  **Примечание:** В немецком языке множественное число «die Personen» часто используется для обозначения группы людей, даже если их число меньше пяти.
+  rows: Das→das: это; то; который | Team→das Team: команда * | besteht→bestehen: состоять * | aus→aus: из; с | fünf→fünf: пять * | Personen→die Person: человек *
+Ich habe mich um die Stelle beworben.
+  translation: Я подал заявку на эту должность. Употребляю глагол "beworben" в прошедшем времени.
+  rows: Ich→ich: я | habe→haben: иметь; владеть; получать | mich→mich: личное местоимение; возвратное местоимение | um→um: вокруг | die→die: эта; эти | Stelle→die Stelle: должность * | beworben→bewerben: подавать заявление *
+An dieser Stelle ist der Fluss tief.
+  translation: В этом месте река глубока.  **Замечание:** В немецком языке "der Fluss" (родительный падеж) требует прилагательное в единственном числе "tief".
+  rows: An→an: у; на; в | dieser→dieser: этот | Stelle→die Stelle: место * | ist→sein: быть; существовать; случаться | der→der: который; кто; что | Fluss→der Fluss: река * | tief→tief: глубокий *
+Der Ton der Geige ist schön.
+  translation: Гитара звучит красиво.   На немецком: Der Ton der Geige ist schön.
+  rows: Der→der: который; кто; что | Ton→der Ton: звук; тон; оттенок | der→der: который; кто; что | Geige→die Geige: скрипка | ist→sein: быть; существовать; случаться | schön→schön: красивый *
+  ! Ton: not narrowed (звук; тон; оттенок)
+Die Vase ist aus Ton.
+  translation: Вазу из глины. Это слово используется для описания материала, из которого изготовлена ваза.
+  rows: Die→die: эта; эти | Vase→die Vase: ваза * | ist→sein: быть; существовать; случаться | aus→aus: из; с | Ton→der Ton: глина *
+Er hält eine Rede vor vielen Leuten.
+  translation: Он выступает перед большим количеством людей. Пользуется большой популярностью.
+  rows: Er→er: он | hält→halten: держать; остановить; соблюдать | eine→ein: один | Rede→die Rede: выступление * | vor→vor: назад; раньше; перед | vielen→viel: много; гораздо | Leuten→die Leute: люди; народ; люд
+Der Bus hält an jeder Ecke.
+  translation: Меня не знаю.
+  rows: Der→der: который; кто; что | Bus→der Bus: автобус | hält→halten: держать; остановить; соблюдать | an→an: у; на; в | jeder→jeder: каждый | Ecke→die Ecke: угол; выступ; вершина угла
+  ! hält: not narrowed (держать; остановить; соблюдать)
+Wir heben Geld am Automaten ab.
+  translation: Мы берем деньги с автомата. Однако: "am" здесь не используется.
+  rows: Wir→wir: мы | heben→abheben: забирать; взлетать; снимать | Geld→das Geld: деньги * | am→am: самый; наиболее; всего | Automaten→der Automat: автомат *
+  ! heben: not narrowed (забирать; взлетать; снимать)
+Das Flugzeug hebt pünktlich ab.
+  translation: Плётно.  Грамматика: Употребление глагола «haben» в конструкции «haben ... ab» означает отъезд.
+  rows: Das→das: это; то; который | Flugzeug→das Flugzeug: самолёт; аэроплан | hebt→abheben: забирать; взлетать; снимать | pünktlich→pünktlich: вовремя; точный; пунктуальный
+  ! hebt: not narrowed (забирать; взлетать; снимать)
+Sie nimmt an dem Kurs teil.
+  translation: Учащийся принимает участие в курсе. Грамматика: глагол «nehmen» в деепричастии с артиклем «dem» указывает на конкретный курс.
+  rows: Sie→sie: она; её; они | nimmt→teilnehmen: принимать участие * | an→an: у; на; в | dem→das: это; то; который | Kurs→der Kurs: курс *
+Ich lade dich zum Essen ein.
+  translation: Приглашаю тебя на обед.  Замечание: В немецком языке «обед» обычно обозначается как «essen».
+  rows: Ich→ich: я | lade→einladen: приглашать * | dich→dich: тебя | zum→zum: к; на; для | Essen→das Essen: еда; пища; продукты питания
+  ! Essen: not narrowed (еда; пища; продукты питания)
+Der Strom ist ausgefallen.
+  translation: Электричество отключилось. Грамматическая форма: "ist" (Present Simple) указывает на текущее состояние.
+  rows: Der→der: который; кто; что | Strom→der Strom: течение; поток; струя | ist→sein: быть; существовать; случаться | ausgefallen→ausgefallen: исключительный *
+  ! Strom: not narrowed (течение; поток; струя)
+Kannst du bitte das Fenster zumachen?
+  translation: Открыть окно.  Есть глагол «öffnen» (открывать) для окон, а «öffnen» — для дверей.
+  rows: Kannst→können: уметь | du→du: ты | bitte→bitte: пожалуйста; не за что; прошу | das→das: это; то; который | Fenster→das Fenster: окно * | zumachen→zumachen: закрывать; запирать; застёгивать
+  ! zumachen: not narrowed (закрывать; запирать; застёгивать)
+Er hat den Schlüssel verloren.
+  translation: Он потерял ключ. Нужно сказать: «Он потерял ключ».
+  rows: Er→er: он | hat→haben: иметь; владеть; получать | den→den: того; этого; которого | Schlüssel→der Schlüssel: ключ * | verloren→verlieren: потерять *
+Ich komme morgen früh zu dir.
+  translation: Я приду к вам завтра утром. Употребляйте эту фразу утром, чтобы быть на связи.
+  rows: Ich→ich: я | komme→kommen: прибывать; приходить; идти | morgen→morgen: завтра * | früh→früh: ранний; давний | zu→zu: к; на; в | dir→dir: тебе
+Guten Morgen, wie geht es dir?
+  translation: Утро, как вам? (Утро, как вам?)
+  rows: Guten→gut: хороший; добрый; качественный | Morgen→der Morgen: утро * | wie→wie: как; словно; будто | geht→gehen: идти; пойти; уходить / уйти | es→es: оно; это | dir→dir: тебе
+Das Kind hat Angst vor dem Hund.
+  translation: Деть боится собаки.   Существительное «das Kind» (деть) в немецком языке всегда переводится как «дети» или «ребёнок», а «Hund» — как «собака».
+  rows: Das→das: это; то; который | Kind→das Kind: детка * | hat→haben: иметь; владеть; получать | Angst→die Angst: страх; боязнь; тоска | vor→vor: назад; раньше; перед | dem→das: это; то; который | Hund→der Hund: собака *
+  ! Angst: not narrowed (страх; боязнь; тоска)
+Wann fängt der Film an?
+  translation: Когда начинается фильм?  Присоединяйтесь к немецкому словарю!
+  rows: Wann→wann: когда * | fängt→anfangen: начинать; начинаться | der→der: который; кто; что | Film→der Film: плёнка; кинокартина; кинофильм
+  ! fängt: not narrowed (начинать; начинаться)
+Ich höre gern Musik.
+  translation: Я люблю слушать музыку.  **Замечание:** В немецком языке " gern " означает "хорошо" или "хотел бы", но в контексте "Ich höre gern Musik" чаще всего используется "Ich höre Musik gern" (хорошо) или "Ich höre gerne Musik" (хотел бы), но "gern" в начале предложения обычно требует "хотел бы". Однако, в данном случае "gern" стоит в конце, что означает "хорошо".
+  rows: Ich→ich: я | höre→hören: слышать; слушать; слушаться | gern→gern: охотно; часто | Musik→die Musik: музыка *
+  ! höre: not narrowed (слышать; слушать; слушаться)
+Hör bitte auf!
+  translation: Пожалуйста, слушайте!   (Пожалуйста, прислушайтесь.)  **Грамматика:** Это глагол в форме Imperativ (приказание). В немецком языке он не требует окончания.
+  rows: Hör→aufhören: прекратить; закончить; прекращать | bitte→bitte: пожалуйста; не за что; прошу
+  ! Hör: not narrowed (прекратить; закончить; прекращать)
+Die Sonne geht um sechs Uhr auf.
+  translation: Солнце rises в шесть утра.  **Замечание:** Время глагола "gehen" в этом контексте указывает на время восхода солнца.
+  rows: Die→die: эта; эти | Sonne→die Sonne: солнце * | geht→aufgehen: открываться; распускаться; восходить | um→um: вокруг | sechs→sechs: шесть * | Uhr→die Uhr: часы; часов; час
+  ! geht: not narrowed (открываться; распускаться; восходить)
+Er geht jeden Tag zur Arbeit.
+  translation: Он каждый день работает.  Замечание: В немецком языке «jeden» (каждый) требует родительного падежа (Nominativ).
+  rows: Er→er: он | geht→gehen: идти; пойти; уходить / уйти | jeden→jeder: каждый | Tag→der Tag: день * | zur→zur: к; в; на | Arbeit→die Arbeit: работа *
+  ! geht: not narrowed (идти; пойти; уходить / уйти)
+Das geht nicht.
+  translation: Это не так.   Ошибочное утверждение.
+  rows: Das→das: это; то; который | geht→gehen: идти; пойти; уходить / уйти | nicht→nicht: не; нет; ни
+Ich bin dafür, dass wir früher anfangen.
+  translation: Я согласен, что мы начнем раньше. Это помогает нам лучше подготовиться к занятиям.
+  rows: Ich→ich: я | bin→sein: быть; существовать; случаться | dafür→dafür: за это; за; в пользу | dass→dass: что; чтобы; хоть бы | wir→wir: мы | früher→früh: ранний; давний | anfangen→anfangen: начинать; начинаться
+  ! anfangen: not narrowed (начинать; начинаться)
+expected items: 74; entry right: 74 (the rules without a translation: 73; the old list: 35)
+meanings expected: 59; narrowed right: 37, narrowed wrong: 0, left open: 22

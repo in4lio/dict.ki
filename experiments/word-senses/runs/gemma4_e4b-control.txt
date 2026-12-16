@@ -1,0 +1,77 @@
+dictionary entries: 225698 | model: Gemma 4 E4B | lang: ru
+model status: ready
+model prepared in 1.1s
+Ich hole dich um sieben Uhr ab.
+  translation: Я заберу тебя в семь часов. "Abholen" означает забрать кого-то.
+  rows: Ich→ich: я | hole→abholen: встречать; забирать; заходить | dich→dich: тебя | um→um: вокруг | sieben→sieben: семь * | Uhr→die Uhr: часы; часов; час
+  ! hole: not narrowed (встречать; забирать; заходить)
+Der Kiefer tut mir weh.
+  translation: У меня болит челюсть. "Kiefer" – это челюсть.
+  rows: Der→der: который; кто; что | Kiefer→der Kiefer: челюсть * | tut→tun: делать; класть; положить | mir→mir: мне | weh→weh: увы; горе
+Im Wald stehen viele Kiefern.
+  translation: В лесу стоят много сосен. "Kiefern" – это сосны.  --- *Если это было бы нужно, я бы добавил, что "stehen" здесь используется в значении "расположены".*
+  rows: Im→im: в | Wald→der Wald: лес * | stehen→stehen: стоять * | viele→viel: много * | Kiefern→die Kiefer: сосна
+  ! Kiefern: not narrowed (сосна)
+Sie hat das Geld auf der Bank.
+  translation: У нее деньги в банке. "Auf der Bank" означает, что деньги находятся в банке.
+  rows: Sie→sie: она; её; они | hat→haben: иметь; владеть; получать | das→das: это; то; который | Geld→das Geld: деньги * | auf→auf: на; в; по | der→der: который; кто; что | Bank→die Bank: банк *
+Der Hahn kräht jeden Morgen.
+  translation: Кобра кричит каждое утро. "Der Hahn" это "петух".
+  rows: Der→der: который; кто; что | Hahn→der Hahn: петух; кран; водоразборный кран | kräht→krähen: кукарекать; каркать | jeden→jeder: каждый | Morgen→der Morgen: утро *
+  ! Hahn: not narrowed (петух; кран; водоразборный кран)
+Dreh bitte den Hahn zu.
+  translation: Закрой кран. "Dreh" — повелительное наклонение от "drehen" (поворачивать).
+  rows: Dreh→zudrehen: завёртывать; прикручивать; поворачиваться | bitte→bitte: пожалуйста; не за что; прошу | den→den: того; этого; которого | Hahn→der Hahn: кран *
+Wir machen am Samstag einen Ausflug.
+  translation: Мы на экскурсию в субботу. "Ausflug" — это существительное мужского рода (der Ausflug).
+  rows: Wir→wir: мы | machen→machen: делать; совершать; выполнить | am→am: самый; наиболее; всего | Samstag→der Samstag: суббота * | einen→ein: один | Ausflug→der Ausflug: экскурсия *
+Mach bitte die Tür auf!
+  translation: Открой, пожалуйста, дверь! Это вежливая форма просьбы.
+  rows: Mach→aufmachen: открывать * | bitte→bitte: пожалуйста; не за что; прошу | die→die: эта; эти | Tür→die Tür: дверь *
+Das Messer ist sehr scharf.
+  translation: Нож очень острый. "Das Messer" - средний род, именительный падеж.
+  rows: Das→das: это; то; который | Messer→das Messer: нож * | ist→sein: быть; существовать; случаться | sehr→sehr: очень; весьма; крайне | scharf→scharf: острый *
+Er stellt die Flasche auf den Tisch.
+  translation: Он ставит бутылку на стол. "Auf den Tisch" – это дательный падеж, указывающий на место назначения.
+  rows: Er→er: он | stellt→stellen: ставить * | die→die: эта; эти | Flasche→die Flasche: бутылка * | auf→auf: на; в; по | den→den: того; этого; которого | Tisch→der Tisch: стол *
+Ich schlage vor, dass wir gehen.
+  translation: Я предлагаю, чтобы мы пошли. Konjunktiv используется здесь, чтобы выразить предложение.
+  rows: Ich→ich: я | schlage→vorschlagen: предлагать * | dass→dass: что; чтобы; хоть бы | wir→wir: мы | gehen→gehen: идти; пойти; уходить / уйти
+Das Kind schläft schon.
+  translation: Ребенок уже спит. Das ist Präsens, aber es beschreibt einen abgeschlossenen Zustand.
+  rows: Das→das: это; то; который | Kind→das Kind: ребёнок * | schläft→schlafen: спать; ночевать; переспать | schon→schon: уже *
+  ! schläft: not narrowed (спать; ночевать; переспать)
+Die Mutter weckt das Kind um sieben.
+  translation: Мать будит ребенка в семь. Die Präposition "um" указывает на точное время.
+  rows: Die→die: эта; эти | Mutter→die Mutter: мать * | weckt→wecken: будить * | das→das: это; то; который | Kind→das Kind: ребёнок * | um→um: вокруг | sieben→sieben: семь *
+Mein Vater arbeitet bei einer Bank.
+  translation: Мой отец работает в банке. "Bei einer Bank" означает, что он там работает.
+  rows: Mein→mein: мой | Vater→der Vater: отец * | arbeitet→arbeiten: работать * | bei→bei: у; при; возле | einer→ein: один | Bank→die Bank: банк *
+Der Himmel ist heute blau.
+  translation: Небо сегодня голубое. Глагол "ist" (есть) используется для описания состояния.
+  rows: Der→der: который; кто; что | Himmel→der Himmel: небо * | ist→sein: быть; существовать; случаться | heute→heute: сегодня * | blau→blau: голубой *
+Sie nimmt den Bus zur Arbeit.
+  translation: Она едет на автобусе на работу. "Sie nimmt den Bus" – это правильное употребление дательного падежа (Akkusativ).
+  rows: Sie→sie: она; её; они | nimmt→nehmen: брать; взять | den→den: того; этого; которого | Bus→der Bus: автобус * | zur→zur: к; в; на | Arbeit→die Arbeit: работа *
+Er nimmt seit einem Monat ab.
+  translation: Он похудевает в течение месяца. "seit" указывает на начальную точку в прошлом, а действие продолжается до сих пор.
+  rows: Er→er: он | nimmt→abnehmen: снять; снимать; отнимать | seit→seit: с; от; с тех пор как | einem→ein: один | Monat→der Monat: месяц *
+Die Preise steigen jedes Jahr.
+  translation: Цены растут каждый год. "Die Preise" во множественном числе, поэтому глагол "steigen" стоит в форме множественного числа.
+  rows: Die→die: эта; эти | Preise→der Preis: цена * | steigen→steigen: расти * | jedes→jedes: каждый; всякий | Jahr→das Jahr: год *
+Kommst du heute Abend mit?
+  translation: Ты идёшь сегодня вечером? Это приглашение. Можно ответить: Ja, ich komme. или Nein, ich komme nicht.
+  rows: Kommst→mitkommen: сопроводить; приходить; прибывать | du→du: ты | heute→heute: сегодня * | Abend→der Abend: вечер *
+Ich bringe dir das Buch morgen zurück.
+  translation: Я верну тебе книгу завтра. "zurückbringen" означает возвращать что-то.
+  rows: Ich→ich: я | bringe→zurückbringen: приносить обратно; возвращать; задерживать в развитии | dir→dir: тебе | das→das: это; то; который | Buch→das Buch: книга * | morgen→morgen: завтра *
+  ! bringe: not narrowed (приносить обратно; возвращать; задерживать в развитии)
+Der Strauß steht in der Vase.
+  translation: Букет стоит в вазе. "Der Strauß" - это именительный падеж, мужского рода.
+  rows: Der→der: который; кто; что | Strauß→der Strauß: букет * | steht→stehen: стоять * | in→in: в; на; за | der→der: который; кто; что | Vase→die Vase: ваза *
+Der Strauß kann nicht fliegen.
+  translation: Букет не может летать. "Strauß" может означать и "букет", и "стадо/сватайр".
+  rows: Der→der: который; кто; что | Strauß→der Strauß: букет * | kann→können: уметь | nicht→nicht: не; нет; ни | fliegen→fliegen: летать *
+  ! Strauß: narrowed to "букет", expected "страус"
+expected items: 37; entry right: 37 (the rules without a translation: 37; the old list: 20)
+meanings expected: 24; narrowed right: 18, narrowed wrong: 1, left open: 5

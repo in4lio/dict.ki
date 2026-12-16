@@ -1,0 +1,371 @@
+---
+name: dict.ki
+description: Offline German dictionary with a word trainer for iPhone. Two looks, Munich 72 and Sapporo 72.
+colors:
+  munich-ground: "#EAF4FB"
+  munich-ground-dark: "#0C1820"
+  munich-surface: "#FFFFFF"
+  munich-surface-dark: "#172530"
+  munich-well: "#EAF4FB"
+  munich-well-dark: "#0C1820"
+  munich-tint: "#1C6FB8"
+  munich-tint-dark: "#7FC0EE"
+  munich-button-fill: "#1C6FB8"
+  munich-model: "#6A4C9C"
+  munich-model-dark: "#A88EE0"
+  munich-secondary-ink: "#3C4B58"
+  munich-secondary-ink-dark: "#A9B8C4"
+  munich-started: "#4FA3DA"
+  munich-started-dark: "#4C8DB8"
+  munich-empty: "#D3DEE7"
+  munich-field-der: "#7CC0E8"
+  munich-field-die: "#F08A24"
+  munich-field-das: "#7DBB4E"
+  munich-field-none: "#CBD8E2"
+  munich-field-none-dark: "#9FB0BE"
+  munich-field-ink: "#14202B"
+  sapporo-ground: "#FFFFFF"
+  sapporo-ground-dark: "#04070B"
+  sapporo-surface: "#EAF2FA"
+  sapporo-surface-dark: "#1D2A3A"
+  sapporo-well: "#D6E4F2"
+  sapporo-well-dark: "#2D3F56"
+  sapporo-tint: "#1F5FBF"
+  sapporo-tint-dark: "#6FA8FF"
+  sapporo-button-fill: "#1F5FBF"
+  sapporo-button-fill-dark: "#2F6FD6"
+  sapporo-model: "#7A3FC4"
+  sapporo-model-dark: "#C39BFF"
+  sapporo-secondary-ink: "#475569"
+  sapporo-secondary-ink-dark: "#A6B4C6"
+  sapporo-started: "#5C97E6"
+  sapporo-started-dark: "#3F6FA8"
+  sapporo-empty: "#CBD8E6"
+  sapporo-article-der: "#0B4EA2"
+  sapporo-article-der-dark: "#8DBBFF"
+  sapporo-article-die: "#BE1E2D"
+  sapporo-article-die-dark: "#FF8A8A"
+  sapporo-article-das: "#55657A"
+  sapporo-article-das-dark: "#B4C0CE"
+  placeholder: "#5B6B78"
+  placeholder-dark: "#8494A3"
+  due: "#AD4E08"
+  due-dark: "#F08A24"
+  empty-stroke-dark: "#6F86A3"
+typography:
+  headword-munich:
+    fontFamily: "system"
+    fontSize: "34px"
+    fontWeight: 700
+  headword-sapporo:
+    fontFamily: "system"
+    fontSize: "28px"
+    fontWeight: 700
+  headword-compact:
+    fontFamily: "system"
+    fontSize: "22px"
+    fontWeight: 700
+rounded:
+  square: "2px"
+  form-cell: "6px"
+  block-munich: "10px"
+  field-sapporo: "12px"
+  block-sapporo: "14px"
+  toast: "22px"
+spacing:
+  speaker-gap: "3px"
+  capsule-gap: "6px"
+  block: "12px"
+  screen-margin: "16px"
+components:
+  capsule-button:
+    height: "36px"
+    padding: "0 11px"
+  clear-button:
+    size: "44px"
+  search-field:
+    padding: "11px 14px"
+  question-field:
+    padding: "8px 14px"
+  option-button:
+    padding: "13px 14px"
+    height: "48px"
+  progress-square:
+    size: "12px"
+    rounded: "{rounded.square}"
+---
+
+# Design System: dict.ki
+
+This file describes the interface as it ships. Every value comes from the Swift sources in `DictKI/` (mainly `Theme.swift`) and the colour sets in `DictKI/Assets.xcassets`. Lengths are SwiftUI points; the frontmatter writes them as `px` only because its format asks for it. "The owner" is the person who decides on the product.
+
+## Overview
+
+dict.ki is an offline German dictionary with a word trainer for iPhone (SwiftUI, iOS 27, portrait). The interface is in English and Russian. A learner types a word or a phrase, reads the dictionary's card, opens forms or examples, may ask the language model on the phone, and learns words from sets in the trainer.
+
+The decisions follow six principles:
+
+- **The source of every text is visible.** Dictionary content stands in a block with a book icon. What the model wrote stands in a violet-tinted block with sparkles. The icon always accompanies the fill, so colour never carries the source alone.
+- **Gender is shown before the word is read**, and never by colour alone: the article is always written.
+- **Few controls on screen.** A new function gets a gesture or a place in an existing control before it gets an icon.
+- **One main action per screen.** Only that action is a filled prominent button.
+- **Proportions are not squeezed to fit.** Padding and text size stay as designed. A row scrolls instead.
+- **System parts stay system parts**: navigation bars, lists, forms, dialogs, switches and segmented pickers are the platform's own.
+
+The app has two looks, chosen in Settings. The stored value is `munich` (the default) or `standard` (Sapporo 72, a historical name).
+
+| | Munich 72 | Sapporo 72 |
+|---|---|---|
+| Ground | light blue | white |
+| Blocks | white | icy blue |
+| Gender of a noun | a flat coloured field behind the headword | the ink of the written article |
+| Standing off the ground | outlines, no shadow anywhere | fills; one soft shadow, under the clear button |
+| Corner radius of a block | 10 | 14 |
+| Secondary button | outlined capsule, semibold | filled capsule (well colour), regular |
+| Headword on a card | 34, bold, without the article (the article is in the line above) | 28, bold, with the article |
+
+## Colors
+
+Each look has its own set. `Theme` returns the value for the current look and appearance. Blue marks what can be tapped and dictionary content, violet marks the model, orange marks repetition.
+
+### Shared roles
+
+| Token (`Theme`) | Munich 72 light | Munich 72 dark | Sapporo 72 light | Sapporo 72 dark | Used for |
+|---|---|---|---|---|---|
+| `ground` | `#EAF4FB` | `#0C1820` | `#FFFFFF` | `#04070B` | behind everything |
+| `surface` | `#FFFFFF` | `#172530` | `#EAF2FA` | `#1D2A3A` | a block of content, list rows, the search field |
+| `well` | `#EAF4FB` | `#0C1820` | `#D6E4F2` | `#2D3F56` | a form cell inside a block; the fill of Sapporo's capsule buttons |
+| `bubble` | = `surface` | = `surface` | = `well` | = `well` | the learner's own question, a notice |
+| `tint` | `#1C6FB8` | `#7FC0EE` | `#1F5FBF` | `#6FA8FF` | everything tappable, icons, a full progress square |
+| `buttonFill`, `toastFill` | `#1C6FB8` | `#1C6FB8` | `#1F5FBF` | `#2F6FD6` | prominent buttons and the confirmation line, with white text |
+| `dictionary` | = `tint` | = `tint` | `#1F5FBF` | `#6FA8FF` | the book icon and title of a dictionary block |
+| `model` | `#6A4C9C` | `#A88EE0` | `#7A3FC4` | `#C39BFF` | sparkles, title, outline and (at 10 % opacity) fill of model content |
+| `secondaryInk` | `#3C4B58` | `#A9B8C4` | `#475569` | `#A6B4C6` | translations, notes, captions |
+| `startedFill` | `#4FA3DA` | `#4C8DB8` | `#5C97E6` | `#3F6FA8` | progress square: started |
+| `emptyFill` | `#D3DEE7` | not drawn | `#CBD8E6` | not drawn | progress square: not started, light appearance |
+| `emptyStroke` | not drawn | `#6F86A3` | not drawn | `#6F86A3` | progress square: not started, dark appearance (outline) |
+| `placeholder` | `#5B6B78` | `#8494A3` | `#5B6B78` | `#8494A3` | prompt text and icons of the fields, the star of the empty favourites |
+| `due` | `#AD4E08` | `#F08A24` | `#AD4E08` | `#F08A24` | the repetition mark |
+
+Sapporo's `tint`, `buttonFill`, `dictionary` and `model` are the asset colours `AccentColor`, `ButtonFill`, `DictTint` and `ModelTint`. `Theme` also defines a dark `emptyFill` (`#2A3A46`, `#2C3A4C`) and a light `emptyStroke` (`#8FA3B8`); no view draws them.
+
+### Gender
+
+| Gender | Munich 72: field behind the headword | Sapporo 72: ink of the article, light | Sapporo 72: ink of the article, dark |
+|---|---|---|---|
+| der | `#7CC0E8` | `#0B4EA2` | `#8DBBFF` |
+| die | `#F08A24` | `#BE1E2D` | `#FF8A8A` |
+| das | `#7DBB4E` | `#55657A` | `#B4C0CE` |
+| none (not a noun, plural only) | `#CBD8E2` light, `#9FB0BE` dark | plain ink | plain ink |
+
+Munich's der, die and das fields have the same value in both appearances, and the ink on every field is `#14202B` in both. Sapporo's three inks are a proposal of the style reviewer after the emblem of the 1972 Winter Games; the code notes that no exact historical values are on record.
+
+### System colours in use
+
+The verdict of an exercise and the right and wrong states of an option use the system green and red. The government line of a trainer word (preposition and case) and its highlight in a sentence use the system orange. Errors in the trainer's list use the system red. The unselected radio circle in the model list uses the system secondary colour, and the chevron of a choice row the tertiary one.
+
+### Named Rules
+
+**The Source Rule.** Dictionary text stands on `surface` with the book icon. Model text stands on the model colour at 10 % opacity with sparkles. A translation the model wrote inside a dictionary block carries small sparkles of its own. No text is shown without one of the two marks.
+
+**The One Colour Rule.** What can be tapped has the look's `tint`, and so have icons that only inform (the "ready" tick, the session's tick, download and delete in the model list). Exceptions, each with a meaning: source icons, the orange repetition mark, green and red for a right and a wrong answer, dark ink on a gender field.
+
+## Typography
+
+The only typeface is the system font, set through SwiftUI text styles, so all text follows Dynamic Type. The point sizes of the text styles are the system's and are not written in the code. Explicit sizes appear in five places: the headword (34, 28, 22), the glyph of the clear button (17, medium), the tick of the summary (56), the star of the empty favourites (48).
+
+| Role | Style in code | Where |
+|---|---|---|
+| Headword | 34 bold relative to `largeTitle` (Munich card), 28 bold relative to `title` (Sapporo card), 22 bold relative to `title2` (feedback) | dictionary card, trainer card, feedback |
+| Meaning on a card | `title3` (Munich), `body` (Sapporo) | under the headword |
+| Sentence of an exercise | `title3` medium | exercise |
+| Summary title | `title2` semibold | "Session finished" |
+| Row and button titles | `headline` | trainer rows, study button, "Which one did you mean?", the toolbar title |
+| Body | `body`; semibold for a German word in a list, medium for a trainer word or an example sentence | rows, words of a sentence, favourites |
+| Secondary line | `subheadline`, mostly in `secondaryInk` | translations, form cells, hints, the confirmation line (medium), capsule buttons |
+| Line above the headword | `footnote` semibold (Munich field), `caption` semibold (block header) | gender or part of speech, block titles |
+| Small print | `footnote`, `caption`, `caption2` | notes, the model line, progress counts, the small sparkles |
+
+A headword stays on one line: `FittedWord` tries 100, 90, 80, 70 and 60 % of its size and wraps at 60 % only when nothing fits. Counts that change in place use monospaced digits (progress line, session heading, summary).
+
+## Layout
+
+- Screen margin: 16 at the sides of the feed, the fields, the bottom bar and the trainer's pages.
+- A block has 12 of padding inside and 12 of air above it. The air belongs to the block, so a lookup brought to the top of the screen keeps it.
+- Inside a block: 8 between the header line and the content, 6 between the icon and the title of a header.
+- A headword and its speaker are 3 apart (`Theme.speakerGap`). The speaker has 6 of padding of its own, so the icon stands 9 from the word. At 14 it looked detached.
+- Word header on a Munich gender field: 12 horizontal, 10 vertical, 2 between the label line and the word.
+- Capsule button: 36 high, 11 of horizontal padding (16 for the large variant), 6 between buttons in a row; the row of section buttons is at least 40 high.
+- Search field: 14 horizontal, 11 vertical inside. Question field: 14 horizontal, 8 vertical, which gives the same height because its send button is taller than a line of text.
+- Toolbar icons are drawn into boxes 27 high (27 wide; the graduation cap 32 wide and 3 lower, so that its board is level with the star). The title is set 2 lower than the system puts it.
+- Round clear button: 44 by 44, 16 from the right edge and 12 from the bottom of the feed. The feed ends with 76 of empty room so the last lines can be scrolled clear of it.
+- Trainer: progress squares 12 by 12 with 3 between them, wrapping to as many lines as needed; 16 between the parts of an exercise, 10 between options, 8 between the options and the verdict.
+
+## Elevation & Depth
+
+Munich 72 is flat: no shadow anywhere. A shape stands off the ground by its fill and, where it can be tapped or belongs to the model, by an outline: 2 for the search field, the question field and a model block; 1.5 for capsule buttons and the clear button; 1 at 40 % opacity for an answer option.
+
+Sapporo 72 has no outlines of its own. Blocks stand off the white ground by their icy fill. There is exactly one shadow: under the round clear button, black at 18 % opacity, radius 6, offset 2 down. In the dark appearance a shadow cannot be seen on the nearly black ground, so there the button takes the fill `#2D3F56` (white in light). An answer option carries the system separator colour at 50 % opacity as a 1-point edge.
+
+## Shapes
+
+| Shape | Radius |
+|---|---|
+| Block, card, bubble, notice (drawn by the app) | 10 in Munich 72, 14 in Sapporo 72 |
+| Search field, question field, answer option | 10 in Munich 72, 12 in Sapporo 72 |
+| Form cell inside a Munich card | 6 |
+| Progress square | 2 |
+| Confirmation line | 22 (a capsule while the text is one line) |
+| Secondary buttons | capsule |
+| Clear button | circle |
+| List rows, forms, prominent buttons, pickers | the system's own |
+
+## Components
+
+### Word card
+
+- Munich 72: a gender field from edge to edge (book icon and a label such as "die · feminine" in `footnote` semibold, the headword without article at 34, the speaker at `title2`), then on white the meaning in `title3` and the key forms as cells (label in `tint`, value in ink, `well` fill). The cells stand in a row, or in a column when the row does not fit. The whole card is clipped to the block radius.
+- Sapporo 72: one dictionary block. Header line: book icon and "noun · feminine" or the part of speech. Then the headword with its article at 28, the article in the ink of its gender, the speaker at `title3`; the meaning in `body`; the key forms as one grey line.
+- A plural-only noun has no gender: silver field in Munich 72, plain ink in Sapporo 72.
+- Other words with the same spelling follow in one block, "Other translations". A row opens that word.
+- A swipe to the left adds the word to the favourites or removes it (see Favourites).
+- Rule: the same header construction is used on the dictionary card, the trainer's card and the feedback. The article is always written. The colour only repeats it.
+
+### Dictionary and model blocks
+
+- Structure: a header line (`caption` semibold, source icon, optional title) and the content, 12 of padding, the block radius.
+- Dictionary: `surface` fill, header in the `dictionary` colour. Model: the `model` colour at 10 % opacity, header in `model`; Munich 72 adds a 2-point violet outline.
+- States: a model block shows a spinner until the first text arrives. A sentence waiting for the model's translation shows "translating…" with small sparkles. "Translate more" is a capsule button inside the block.
+- Related shapes on the ground: the learner's question (right-aligned, `bubble` fill), a notice (info icon, `footnote`, `bubble` fill), a list of choices (one `surface` row per candidate with a chevron), the words of a sentence (a two-column grid, German in `body` semibold, meaning in `secondaryInk`).
+- Rule: never show model text in a dictionary block without the sparkles, and never mark the source by colour without its icon.
+
+### Feed and clear button
+
+- The feed keeps everything found since it was last cleared. A new lookup is added below and brought to the top of the screen. While the model writes, the screen follows the text.
+- The clear button is a 44-point circle over the lower right corner of the feed with an eraser symbol (`eraser.line.dashed`, 17, medium) in `tint`. Munich 72: `surface` fill and a 1.5 outline. Sapporo 72: white fill (`#2D3F56` in dark) and the shadow. It is shown only when the feed has content.
+- Rule: clearing asks nothing. The undo line is the safety. The symbol is an eraser, not a bin: nothing kept is thrown away.
+
+### Confirmation and undo line
+
+- A line at the bottom of the feed: white `subheadline` medium text on `toastFill`, radius 22. It appears and leaves with a 0.2 s ease-out fade and a move from the bottom.
+- Plain confirmation ("Added to favourites"): 76 from each side, clear of the round button, gone after 1.8 s.
+- After a clearing ("Feed cleared"): 16 from each side with a bold "Undo" button at least 44 high, gone after 5 s.
+- At large text sizes the text wraps between words and the line grows downwards. The button stays whole.
+- Rule: the line has the fill of the look's main button, never a black shape. It stands at the bottom, because at the top it covered the header of the card it spoke about.
+
+### Search and question fields
+
+- Search field: magnifier and prompt in `placeholder`, `surface` fill; Munich 72 adds a 2-point `tint` outline. A clear-text button appears when there is text. It stands 6 under the toolbar, with a divider under it.
+- Question field: sparkles in `model` on the left, one to three lines of text, a send button (`arrow.up.circle.fill`, `title2`, `model`), disabled while empty or while the model is busy. Fill: `model` at 10 % opacity; Munich 72 adds the 2-point violet outline.
+- The question field lives in the bottom bar, which stands on `surface` in Munich 72 and on `ground` in Sapporo 72. A quiet line under it names the model that answers (`footnote`, `secondaryInk`); it is hidden while the keyboard is up.
+- Rule: the two fields have the same shape and height. The question field has the model's colours because what is typed there goes to the model.
+
+### Section buttons
+
+- Four capsule buttons above the question field when a word is open: Forms, Examples, Prepositions, Expressions. They are disabled (40 % opacity) while the model is busy.
+- Capsule style: `subheadline` (`body` for the large variant used by the examples on the empty screen), text in `tint`. Munich 72: semibold, 1.5 outline, clear fill, `tint` at 15 % when pressed. Sapporo 72: regular weight, `well` fill, 60 % of it when pressed.
+- Rule: the row scrolls horizontally. Padding and text size are never reduced to make it fit.
+
+### Favourites
+
+- Adding: a dictionary card is swiped to the left. Under the moving card a star with "Keep" (or a crossed star with "Remove") appears in `tint`. Letting go beyond 110 points toggles the favourite; before that the card returns and nothing happens. Past 110 the card follows the finger at 35 % of its speed, the icon grows from 0.9 to 1.15 and a medium haptic fires. The swipe begins only on a leftward movement at least three times more sideways than vertical, so it never competes with scrolling. The card returns with a 0.3 s spring.
+- The list page is a system list: the word in `body` semibold (article inked in Sapporo 72), the meaning in `subheadline`, system swipe-to-delete, a footer that says how a word is added. A row opens the card in the feed.
+- Empty list: a 48-point outline star in `placeholder` and one sentence. On the word screen, an empty feed shows the ten newest favourites in one block.
+- Rule: the card carries no favourites icon.
+
+### Settings
+
+- A sheet with a system form on the look's `ground`, rows on `surface`, "Done" in the toolbar.
+- Language and look are two segmented pickers in one section, each with a `footnote` line under it that names it.
+- Model list: a radio icon (`tint` when chosen), the name with a `tint` tick when the model is ready, details in `caption`, and download and delete icons in 32-by-32 slots at the right edge so they line up from row to row.
+- Rule: every icon of the model list has the colour of the look. Delete is not red; the confirmation dialog that follows has the red button.
+
+### Trainer tree, progress squares and repetition mark
+
+- Sets, groups and blocks are system list pages. A row: the German title in `headline`, the repetition mark on the right when words are due, the title in the learner's language in `subheadline`, the squares, and a `caption` line "started 3 of 12 · learned 1".
+- Squares: on a block one square is one word; on a group or set one square is one block. Full: `tint`. Started: `startedFill`. Not started: `emptyFill` in light, a 1.5 outline in `emptyStroke` in dark. In a block's word list each row starts with the same square, so the strip is the index of the list.
+- The page of a set, group or block opens with the squares and one prominent button whose title is the status: Study, Repeat and study, Repeat, All learned, Break until a date. It is disabled when there is nothing to do. The first trainer page has one more prominent button, "Repeat today", when words are due.
+- Repetition mark: the bare symbol `clock.arrow.circlepath` in `due`, `subheadline` semibold in a tree row, `footnote` in a word row.
+- A "…" menu on every page holds one action, the reset of the progress below that page, confirmed by a system dialog.
+- Rule: progress is always drawn as these squares, on every level and during a session. The study button has no status line under it.
+
+### Trainer word card
+
+- The word block is built like the dictionary card of the look (Munich 72: gender field with the word at 34; Sapporo 72: label line, the word with inked article at 28), followed by the form as the set writes it, the forms, the government line and the meaning.
+- A second block holds the example sentence with the studied word highlighted (bold on a wash of the accent colour at 18 % opacity), its speaker and the translation.
+- "I already know this" is a labelled system switch in a block of its own.
+- Rule: one inked article per card, on the headword. The lines under it are plain.
+
+### Exercise, verdict and feedback
+
+- A session is a full-screen cover. Toolbar: a close cross and a heading in `subheadline` semibold ("New words · 2 of 7", "Left: 9").
+- Exercise: the session's squares, a prompt in `secondaryInk`, the sentence in `title3` medium with the word highlighted, then the options.
+- Option: `surface` fill, at least 48 high, padding 14 by 13. Open: 1-point edge. Right: system green edge of 2, green fill at 14 % opacity, a tick. Wrong choice: system red edge of 2, red fill at 12 %, a cross. The other options drop to 50 % opacity. After the choice the options stop taking taps but are not disabled, so the right answer stays readable.
+- Verdict: 8 under the options, a filled green tick or red cross and the word "Right" or "Wrong" in ink (`subheadline` semibold).
+- Feedback: 16 under the verdict, the word as a compact card (headword at 22), the sentence and its translation. "Next" appears as a large prominent button at the bottom.
+- Rule: the verdict belongs to the options and stands apart from the word's card. The colour of the verdict is carried by the icon; its word stays in ink. Options are not inked by gender in Sapporo 72: a red "die" beside the red wrong state would read as the mistake.
+
+### Session summary
+
+- Centred: a 56-point tick in `tint`, "Session finished" in `title2` semibold, the counts of answers, mistakes and words marked as known in `secondaryInk`, and a large prominent "Done". The navigation heading is empty, because the page says it itself.
+- Rule: the tick has the look's colour. Green is kept for a right answer.
+
+## Accessibility
+
+Contrast figures recorded in the code comments (measured during the style reviews, not recomputed here):
+
+| Pair | Figure |
+|---|---|
+| White text on `buttonFill`, both looks and appearances | at least 4.5:1 |
+| `fieldInk` on Munich's gender fields | 6.7:1 to 8.5:1 |
+| Sapporo's article inks on ground, block and well, both appearances | 4.6:1 or more |
+| `due` on blocks | 4.8:1 or more in light, 5.8:1 or more in dark |
+| `emptyStroke` on the dark block | 4.2:1 in Munich 72, 3.9:1 in Sapporo 72 |
+
+The code also records what was replaced: the system placeholder (1.7:1 on the light fields), the system orange for the repetition mark (2.2:1 on a light block), green letters for the verdict (2.2:1 on white), and a filled empty square in dark (about 1.3:1 on its block).
+
+- **Tap areas.** Capsule buttons are 36 high and take taps over 44. Small glyphs get an invisible larger area through `tapArea`, without moving their neighbours: the clear-text button (12 extra on each side), the send button (8), the speaker (9, on top of its own padding). The clear button is 44 by 44, "Undo" at least 44 high, an answer option at least 48.
+- **Bold Text.** Text follows the system setting. Icons deliberately keep a thin line (`thinLine`): the toolbar icons, the speaker, the clear button, the trainer's "…" and the session's close cross. The model line steps one weight down when the setting is on, to stay quiet. The system's back chevron follows the system.
+- **Dynamic Type.** All text uses text styles. The headword scales with its style and shrinks to fit one line. The form cells of a Munich card fall into a column. The confirmation line wraps and grows. After an answer the verdict is scrolled into view. Fixed on purpose: the glyph and circle of the clear button, the toolbar icons, the progress squares, the summary's tick, the empty-favourites star. The model line stops growing at `xxLarge`, because its strip has a fixed height.
+- **Never colour alone.** Source: icon and fill. Gender: the written article, and its name in the line above the headword. Right and wrong: tick and cross. Progress in a word list: each square has a spoken label.
+- **VoiceOver labels set in code.** Source icons ("Dictionary", "Model") and the small sparkles ("prepared by AI", "translated by the model"); the toolbar buttons; "Clear the feed", "Clear text", "Ask"; the speaker ("Pronounce: …", with the hint that a second tap reads slowly); the "ready" tick; download and delete with the model's name; the trainer menu ("Actions") and "End the session"; the repetition mark with the number of words due; the square of a word row ("not started", "in progress", "learned"); the marks of a right and wrong option. The favourites swipe is offered as a named custom action on the card. Confirmation lines are posted as announcements. The strip of squares, the summary's tick and the hint under a swiped card are hidden from VoiceOver.
+
+Not verified: VoiceOver has not been tested on a device. The final review did not judge the swipe, the tap areas, motion, colours on a real screen, the English interface at large sizes, or Bold Text and large text in the dark appearance. The code does not read the Reduce Motion setting. No accessibility standard has been set as a requirement.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** read colours and the block radius from `Theme` through the environment. A new view must work in both looks and both appearances.
+- **Do** mark every new piece of content with its source: `SourceFrame` for a block, `PreparedMark` for a single line the model wrote.
+- **Do** use `CapsuleButtonStyle` for secondary actions and one system prominent button in `buttonFill` for a screen's main action.
+- **Do** give a small glyph its tap area with `tapArea`, and its thin line with `thinLine` when it stands beside the existing icons.
+- **Do** keep the written article wherever gender is shown.
+
+### Don't:
+
+These look like omissions or defects. Each was decided on purpose or settled in review.
+
+- **Don't** add a favourites icon to the word card. The screen is full enough. A swipe was chosen instead.
+- **Don't** add a number or a filled shape to the repetition mark. It should not shout. VoiceOver still reads the number.
+- **Don't** tighten the section row to fit the screen. On narrow screens the last button is cut by the edge and the row scrolls. A row that reduced its padding and text was tried and rejected.
+- **Don't** restyle the lists of the trainer, the favourites and Settings. They keep the system's list form and corner radius. Only blocks drawn by the app use the look's radius. In dark the two looks therefore differ little on these pages.
+- **Don't** make the capsule buttons 44 high. At 44 and at 40 they looked heavy around one word. The tap area is 44.
+- **Don't** let the icons follow Bold Text. The thin line was preferred in both looks.
+- **Don't** fill the empty progress square in dark. Filled, it could hardly be told from its block.
+- **Don't** add a confirmation dialog to the clear button or move the button. The undo line covers a wrong tap, and scrolling uncovers what the button hides.
+- **Don't** colour the delete icon of a model red, or bring green ticks back for "ready" and "finished".
+- **Don't** add a "not checked" tag to model blocks. Standing in the model block already says who wrote the text.
+- **Don't** ink more than one article per card in Sapporo 72, and do not ink the answer options.
+- **Don't** add a shadow to Munich 72 or an outline to Sapporo 72 to separate a shape. Each look has one way of standing off the ground.
+
+## Open points
+
+Facts about the build that are not rules of the system:
+
+- The trainer's government line and its highlight use the system orange. The code records 2.2:1 for the system orange on a light block and replaced it for the repetition mark, but not here.
+- The highlight of the studied word is written as `Color.accentColor` at 18 % opacity, not `Theme.tint`. How it resolves in Munich 72 was not determined from the code.
+- The two fills of Sapporo's clear button are literals in `LookupScreen.swift`, not `Theme` tokens.
+- The download and delete icons of the model list sit in 32-by-32 slots with no added tap area.
+- No contrast figure is recorded for `placeholder`, `secondaryInk`, `startedFill` or the system green, red and orange in their places.
+- The point sizes of the system text styles and the metrics of system lists, forms and prominent buttons are not in the code.

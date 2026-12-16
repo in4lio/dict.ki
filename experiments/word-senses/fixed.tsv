@@ -1,0 +1,25 @@
+# Fixed translations: a check of the matching itself, without a model.
+# Run: dicteval <dict.sqlite> none ru --word-senses <this file> --strict
+# Every line is a case met while the choice was tuned on 16 December 2026.
+Ich rufe dich morgen an.	rufe=anrufen:позвонить | morgen=morgen:завтра | -an	Я позвоню тебе завтра.
+Ich rufe dich morgen an.	rufe=anrufen:=звонить | morgen=morgen:завтра | -an	Ich rufe dich morgen an.\nЯ звоню тебе завтра.\nИспользуйте "rufen" для звонков.
+Die Bank ist heute geschlossen.	Bank=die Bank:=банк	Банк сегодня закрыт. "Die Bank" женского рода.
+Wir sitzen auf einer Bank im Park.	Bank=die Bank:скамейк | einer=ein	Мы сидим на скамейке в парке.
+Der Leiter der Abteilung ist krank.	Leiter=der Leiter:~	Начальник отдела болен.
+Er steigt auf die Leiter.	Leiter=die Leiter:лестниц	Он поднимается по лестнице.
+Ich steige an der nächsten Haltestelle aus.	steige=aussteigen:~ | -aus	Я снимаюсь на следующей остановке.
+Er trägt einen blauen Mantel.	blauen=blau:синий | trägt=tragen:носить	Он носит синее пальто.
+Die Miete ist in dieser Stadt sehr hoch.	Miete=die Miete | in=in:~	Аренда в этом городе очень высокая.
+Der Bus hält an jeder Ecke.	hält=halten | Ecke=die Ecke:~	Автобус останавливается на каждом углу.
+Ich bin dafür, dass wir früher anfangen.	anfangen=anfangen:~	Я за то, чтобы мы начали раньше.
+Das geht nicht.	geht=gehen:~	Не получается.
+Ich muss noch Steuern zahlen.	Steuern=die Steuer:налог	Мне ещё нужно заплатить налоги.
+Der See ist im Winter gefroren.	See=der See:озеро	Озеро зимой замерзает.
+An dieser Stelle ist der Fluss tief.	der=der:~ | Fluss=der Fluss:река	В этом месте река глубокая.
+Der Ton der Geige ist schön.	schön=schön:красивый | Ton=der Ton:звук	Звук скрипки красивый.
+Er hat ihn gesehen.	ihn=ihn	Он его видел.
+Der Hahn kräht jeden Morgen.	Hahn=der Hahn:~ | Morgen=der Morgen:утро	Курица крякает каждое утро.
+Sie hat das Geld auf der Bank.	Bank=die Bank:~	Она положила деньги на стол.
+Ich bringe dir das Buch morgen zurück.	bringe=zurückbringen | morgen=morgen:завтра | -zurück	Я верну тебе книгу завтра.
+Der Kiefer tut mir weh.	Kiefer=der Kiefer:челюсть	У меня болит челюсть.
+Im Wald stehen viele Kiefern.	Kiefern=die Kiefer:сосна	В лесу стоит много сосен.

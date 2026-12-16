@@ -1,0 +1,42 @@
+P1	Ich habe keine Zeit.	У меня нет времени. ⏎ В предложении используется отрицательный вид.	895
+P2	Es hängt davon ab, ob er kommt.	Это зависит от того, придет ли он. ⏎ В предложении используется зависимое местоимение.	993
+P3	Kannst du mir bitte helfen?	Могу ли я вам помочь? ⏎ В этом вопросе важно использовать правильное местоимение.	707
+P4	Ich freue mich auf das Wochenende.	Я рад выходному дню. ⏎ Употребление предлога auf в данном контексте естественное.	695
+P5	Er hat mich gestern angerufen.	Он меня звонил вчера.   ⏎ Употребление времени ответа — важный момент.	611
+P6	Wir müssen morgen früh aufstehen.	Мы должны встать рано завтра. ⏎ В предложении используется правильное расположение глагола после предлога.	669
+P7	Das kommt nicht in Frage.	Это не вопрос. ⏎ В данном случае используется отрицательный императив.	522
+P8	Ich bin damit einverstanden.	Я согласен. ⏎ Обратите внимание на формулировку согласия.	565
+P9	Sie kümmert sich um ihre Eltern.	Она заботится о своих родителях. ⏎ Грамматически верно, но лучше использовать более формальные выражения.	797
+P10	Könnten Sie das bitte wiederholen?	Можете повторить, пожалуйста? ⏎ Это форма просьбы, поэтому используйте её осторожно.	669
+P11	Ich habe mich an das Wetter gewöhnt.	Я привык к погоде. ⏎ В предложении используется форма настоящего времени.	552
+P12	Der Zug fährt um halb neun ab.	Потяг отправляется около полуночи. ⏎ В предложении используется неправильный вид глагола.	790
+P13	Obwohl es regnet, gehen wir spazieren.	Да, несмотря на дождь мы идем на прогулку.   ⏎ Употребление несовершенного времени указывает на продолжающееся действие.	756
+P14	Ich hätte gern einen Kaffee.	Хочу кофе.   ⏎ В предложении используется форма первого лица.	539
+P15	Er tut so, als ob er nichts wüsste.	Он действует так, будто ничего не знает. ⏎ Обратите внимание на расположение глагола после предлога.	690
+P16	Das ist mir egal.	Это мне не важно.   ⏎ В этом случае используйте формулировку с глаголом.	599
+P17	Ich drücke dir die Daumen.	Я желаю тебе удачи. ⏎ Это выражение используется в негативном смысле.	575
+P18	Wir haben uns lange nicht gesehen.	Мы не видели друг друга долгие годы. ⏎ В предложении используется форма прошедшего времени.	624
+P19	Worauf wartest du?	Что ждёшь ты?   ⏎ Убедись, что глагол в предложении находится в инфинитивном виде.	833
+P20	Ich bin gerade dabei, das Essen zu kochen.	Я сейчас готовил еду. ⏎ Употребление глагола в настоящем времени.	630
+P21	Sie hat den Termin leider absagen müssen.	Она вынуждена отменить встречу.   ⏎ Обращение к глаголу в третьем лице единственном числе требует соглашения.	862
+P22	Je mehr ich lerne, desto besser verstehe ich.	Чем больше я учусь, тем лучше понимаю. ⏎ В предложении используется зависимое местоимение.	749
+P23	Mach dir keine Sorgen.	Не волнуйся.   ⏎ В этом выражении используется форма второго лица.	561
+P24	Das Buch, das ich gerade lese, ist spannend.	Книга, которую я сейчас читаю, увлекательная. ⏎ Употребление прилагательного после глагола требует аккуратности.	872
+P25	Ich bin auf dem Weg nach Hause.	Я на пути домой. ⏎ В предложении используется предлог «на» в качестве местоимения.	731
+P26	Er ist mit dem falschen Fuß aufgestanden.	Он встал на неправильной ноге. ⏎ В предложении используется неправильное местоимение.	763
+P27	Wann sind Sie geboren?	Когда вы родились? ⏎ Вопрос о дате рождения требует нейтрального тона.	596
+P28	Ich nehme an dem Kurs teil.	Я участвую в курсе. ⏎ В предложении используется форма первого лица.	562
+P29	Lass uns das auf morgen verschieben.	Положим это на завтра. ⏎ В предложении используется форма будущего времени.	539
+P30	Es tut mir leid, dass ich zu spät bin.	Мне жаль, что я поздно. ⏎ В немецком языке важно использовать правильное время глагола.	735
+Q1	warten: С каким предлогом и падежом употребляется этот глагол?	С предлогом auf и падежом Akkusativ.   ⏎ Sie warten auf die Lieferung.	787
+Q2	Mädchen: Почему это слово среднего рода?	ERROR: The model's safety guardrails were triggered.	1114
+Q3	helfen: Какой падеж требует этот глагол?	Глагол требует дативи. Ich habe ihnen bei der Reparatur des Wagens geholfen.	767
+Q4	gehen: Как образуется Perfekt этого глагола?	Perfekt: ist gegangen. Beispiel: Der Mann ist gegangen.	731
+Q5	kennen: Чем этот глагол отличается от wissen?	glossen: kennen – ich kennte den Mann.   ⏎ wissen: wissen – ich weiß die Wahrheit.	816
+Q6	interessieren: С каким предлогом употребляется sich interessieren?	С помощью предлога sich interessieren используется с предлогом für + Akkusativ. Пример: Claudia interessiert sich für holländische Architektur.	900
+Q7	Tisch: Какое у этого слова множественное число?	ERROR: The model's safety guardrails were triggered.	190
+Q8	weil: Какой порядок слов после этого союза?	После союза weil обычно стоит подлежащее и сказуемое.   ⏎ Ich kann nicht kommen, weil ich krank bin.   ⏎ Er kommt heute nicht, weil er plötzlich erkrankt ist.	1133
+Q9	denken: Какие у этого глагола формы прошедшего времени?	Формы прошедшего времени: dachte, hat gedacht. ⏎ Примеры: Ich dachte tagelang an die Worte ihrer Mutter.	737
+Q10	Angst: С каким предлогом употребляется это слово?	Слово употребляется с предлогом vor + Dativ или um + Akkusativ.   ⏎ der Angst · die Ängste   ⏎ vor + Dativ (Ich habe Angst vor großen Hunden.)   ⏎ um + Akkusativ (Sie hat Angst um ihren Sohn.)	1250
+Q11	anrufen: Это отделяемый глагол? Приведи пример.	Да, это отдельный глагол.   ⏎ anrufen – ruft an · rief an · hat angerufen   ⏎ Ich habe ihn gerade angerufen.	902
+Q12	seit: Какой падеж после этого предлога?	После предлога seit используется родительный падеж.   ⏎ seit dem Start   ⏎ seit einer Woche	793

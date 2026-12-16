@@ -1,0 +1,282 @@
+import DictCore
+import SwiftUI
+import UIKit
+
+@main
+struct DictKIApp: App {
+    @State private var model = AppModel()
+    @State private var trainer = TrainerModel()
+
+    var body: some Scene {
+        WindowGroup {
+            LookupScreen()
+                .environment(model)
+                .environment(trainer)
+                .task {
+                    Automation.applyModelOverride(model)
+                    await model.start()
+                    await Automation.run(model)
+                }
+        }
+    }
+}
+
+/// Launch arguments used to drive the prototype from the command line (simulator screenshots, unattended self-test):
+///   -automodel <choice>   select a model before start
+///   -autotest             run the self-test and write Documents/selftest.txt
+///   -autoinput <text>     look a word up
+///   -autotype             with -autoinput: type the text letter by letter and put the keyboard down after the
+///                         search, as a learner would, for a screen recording
+///   -autoflush            for a screen recording: at the very end move the feed by one point and back, so that
+///                         the recorder, which writes a frame only when the screen changes, keeps the last frames
+///   -autopace <ms>        for a screen recording: wait this long between the steps of -autotraineranswers and
+///                         before -autoask and -autoshortcut
+///   -autoshortcut <kind>  then tap a shortcut (forms | examples | government | expressions)
+///   -autoask <question>   then ask a free question
+///   -autodump             finally write what is on screen to Documents/autodump.txt
+///   -autodownload <model> download an open model; progress goes to Documents/download.txt
+///   -autoanswers          experiment: phrase translation and free questions; writes Documents/answers.tsv
+///   -autohomonyms [words] experiment: the model chooses among same-spelling words; writes Documents/homonyms.tsv
+///   -autodemo <text>      simulator only: canned text instead of a model, to check how model content looks
+///   -autodemomodel <name> with -autodemo: the model that really wrote that text; the status line names it
+///   -autosettings         open the Settings sheet at start, to check it on a screenshot
+///   -autostyle <look>     standard | munich: the look of the app (the choice is kept, like one made in Settings)
+///   -autonofocus          do not put the cursor into the word field at start, so the keyboard stays down
+///   -autotrainer          open the word trainer at start
+///   -autotrainernode <id> with -autotrainer: open that set, group or block ("themen/01-01")
+///   -autotrainerstudy     with the two above: start a session in that block
+///   -autotrainerskipview  in a session: skip the viewing pass and go to the exercises
+///   -autotrainerchoose <n> in a session: choose option n (0 to 3) of the first exercise
+///   -autotrainerword      in a session: show the second exercise (choose the German word) first
+///   -autotraineranswers <n> in a session: answer the first n exercises rightly, to see the row of squares fill
+///   -autotrainerfirst <article> in a session: start with the first new word written with that article (der, die, das)
+///   -autotrainerwrong     in a session: answer the first exercise wrongly, to see the feedback after a mistake
+///   -autoclearicon <symbol> draw the clear button of the feed with that SF Symbol, to compare candidates
+///   -autospeak <text>     read the text aloud three times, as three taps in a row would, and write what the
+///                         synthesizer reports to Documents/speak.txt
+///   -autotrainerreset [now] with -autotrainernode: ask to reset the progress of that block; "now" resets it without asking
+///   -autothen <text>      after everything above: look another word up, to see the feed keep the first one
+///   -autofavorite         add the word found last to the favourites (or take it out when it is there)
+///   -autofavorites        open the list of favourites at start
+///   -autoswipe <points>   draw every card moved left by that much, to see what the swipe shows under it
+///   -autoresetfavorites   empty the favourites at start, to see the screen of a first launch
+///   -autoclear            finally clear the feed, to see the line that offers to bring it back
+///   -autoscroll <points>  before -autoclear or -autocleartap: move the feed up by that much, as a finger would
+///   -autocleartap         finally clear the feed the way a tap on the clear button does: the cursor goes into the
+///                         word field and the keyboard comes up
+///   -autoundo             after -autocleartap: bring the feed back, as a tap on "Undo" does
+///   -autoafterclear <a,b> after -autocleartap: look these up one after another, to see the feed work again
+@MainActor
+enum Automation {
+    static func value(_ flag: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
+    static func applyModelOverride(_ model: AppModel) {
+        if let raw = value("-automodel"), let choice = ModelChoice(rawValue: raw) { model.modelChoice = choice }
+        if let raw = value("-autolang"), let lang = ExplainLang(rawValue: raw) { model.lang = lang }
+        if let raw = value("-autostyle"), let style = AppStyle(rawValue: raw) { model.style = style }
+        if let raw = value("-automode"), let mode = LookupMode(rawValue: raw) { model.lookupMode = mode }
+        if ProcessInfo.processInfo.arguments.contains("-autoresetfavorites") { model.removeFavorites(at: IndexSet(model.favorites.indices)) }
+        #if targetEnvironment(simulator)
+        if let demo = value("-autodemo") { model.demoText = demo }
+        if let name = value("-autodemomodel") { model.demoModelName = name }
+        #endif
+    }
+
+    static func run(_ model: AppModel) async {
+        let args = ProcessInfo.processInfo.arguments
+        if let text = value("-autospeak") {
+            // Nothing on the Mac can hear the phone or the simulator, so the check is what the synthesizer reports.
+            let url = URL.documentsDirectory.appending(path: "speak.txt")
+            var lines: [String] = []
+            var readings = 1
+            Speaker.shared.onEvent = { line in
+                lines.append(line)
+                try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+                if line == "finished", readings < 3 {
+                    readings += 1
+                    Speaker.shared.say(text)
+                }
+            }
+            Speaker.shared.say(text)
+            return
+        }
+        if args.contains("-autotest") {
+            let runner = SelfTestRunner()
+            await runner.run(model)
+            return
+        }
+        if let raw = value("-autodownload"), let choice = ModelChoice(rawValue: raw) {
+            // Starts the download of an open model and reports progress to Documents/download.txt until it ends.
+            let url = URL.documentsDirectory.appending(path: "download.txt")
+            let memory = ModelProvider.availableMemoryGB.map { String(format: "%.1f GB", $0) } ?? "?"
+            model.download(choice)
+            while true {
+                let status = model.statuses[choice]
+                try? "\(choice.rawValue): \(String(describing: status)) | available memory at start: \(memory)".write(to: url, atomically: true, encoding: .utf8)
+                if case .downloading? = status { try? await Task.sleep(for: .seconds(2)); continue }
+                break
+            }
+            return
+        }
+        if args.contains("-autoanswers") {
+            // Experiment: phrase translation and free questions with the active model; answers go to Documents/answers.tsv.
+            let url = URL.documentsDirectory.appending(path: "answers.tsv")
+            guard let engine = model.engine, let lm = model.activeModel else {
+                try? "no model is ready".write(to: url, atomically: true, encoding: .utf8)
+                return
+            }
+            UIApplication.shared.isIdleTimerDisabled = true
+            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            var lines = await AnswerEval.run(engine: engine, lang: model.lang, model: lm) { lines in
+                try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+            }
+            lines.append("DONE\t\(model.modelChoice.rawValue)")
+            try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+            return
+        }
+        if args.contains("-autohomonyms") {
+            // Experiment: the active model chooses among same-spelling words; the picks go to Documents/homonyms.tsv.
+            // An optional comma-separated list of words limits the run.
+            guard let engine = model.engine, let lm = model.activeModel else {
+                try? "no model is ready".write(to: URL.documentsDirectory.appending(path: "homonyms.tsv"), atomically: true, encoding: .utf8)
+                return
+            }
+            let only = value("-autohomonyms").flatMap { $0.hasPrefix("-") ? nil : Set($0.split(separator: ",").map(String.init)) }
+            UIApplication.shared.isIdleTimerDisabled = true
+            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            let lang = model.lang
+            var lines = await HomonymJudge.run(db: engine.db, lang: lang, model: lm, fewShot: args.contains("-autofewshot"), lemmas: only) { lines in
+                try? lines.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "homonyms.tsv"), atomically: true, encoding: .utf8)
+            }
+            lines.append("DONE\t\(model.modelChoice.rawValue)")
+            try? lines.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "homonyms.tsv"), atomically: true, encoding: .utf8)
+            return
+        }
+        guard let text = value("-autoinput") else { return }
+        // Give a freshly selected model time to load before the first query.
+        if model.modelChoice != .none {
+            for _ in 0..<150 where model.statuses[model.modelChoice] != .ready {
+                try? await Task.sleep(for: .milliseconds(200))
+                await model.refreshStatuses()
+            }
+        }
+        let pace = value("-autopace").flatMap(Int.init) ?? 0
+        if args.contains("-autotype") {
+            // Long enough for a recording to start after the launch.
+            try? await Task.sleep(for: .milliseconds(2600))
+            for character in text {
+                model.input.append(character)
+                try? await Task.sleep(for: .milliseconds(character == " " ? 140 : 85))
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            model.submit()
+            model.dropFocus += 1
+        } else {
+            model.input = text
+            model.submit()
+        }
+        await waitUntilIdle(model)
+        if pace > 0 { try? await Task.sleep(for: .milliseconds(pace)) }
+        if let raw = value("-autoshortcut"), let kind = SectionKind(rawValue: raw) {
+            if case .chooser(let cs, let typed)? = model.blocks.last?.kind, let first = cs.first { model.choose(first, typed: typed) }
+            model.shortcut(kind)
+            await waitUntilIdle(model)
+        }
+        if let q = value("-autoask") {
+            if case .chooser(let cs, let typed)? = model.blocks.last?.kind, let first = cs.first { model.choose(first, typed: typed) }
+            model.question = q
+            model.ask()
+            await waitUntilIdle(model)
+        }
+        if let next = value("-autothen") {
+            model.input = next
+            model.submit()
+            await waitUntilIdle(model)
+        }
+        if args.contains("-autofavorite"), let entry = model.currentEntry { model.toggleFavorite(entry) }
+        if let points = value("-autoscroll").flatMap(Double.init) {
+            try? await Task.sleep(for: .milliseconds(800))
+            scrollFeed(to: points)
+        }
+        if args.contains("-autoclear") { model.next() }
+        if args.contains("-autocleartap") {
+            // A learner taps a while after the last answer, when the feed has come to rest.
+            try? await Task.sleep(for: .milliseconds(1500))
+            model.clearTaps += 1
+            if args.contains("-autoundo") {
+                try? await Task.sleep(for: .milliseconds(1500))
+                model.undoTaps += 1
+            }
+            for text in (value("-autoafterclear") ?? "").split(separator: ",") {
+                try? await Task.sleep(for: .milliseconds(1000))
+                model.input = String(text)
+                model.submit()
+                await waitUntilIdle(model)
+            }
+        }
+        if args.contains("-autodump") { dump(model) }
+        if args.contains("-autoflush") {
+            for step in [1.0, 0.0, 1.0, 0.0] {
+                try? await Task.sleep(for: .milliseconds(900))
+                nudgeFeed(by: step)
+            }
+        }
+    }
+
+    /// Moves the feed to `points` below where it stood when first called.
+    private static var feedRest: CGFloat?
+    static func nudgeFeed(by points: Double) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scroll = scenes.flatMap(\.windows).lazy.compactMap({ anyScroll(in: $0) }).first else { return }
+        let rest = feedRest ?? scroll.contentOffset.y
+        feedRest = rest
+        scroll.setContentOffset(CGPoint(x: 0, y: rest + points), animated: false)
+    }
+
+    private static func anyScroll(in view: UIView) -> UIScrollView? {
+        if let scroll = view as? UIScrollView, scroll.bounds.height > 200 { return scroll }
+        for child in view.subviews { if let found = anyScroll(in: child) { return found } }
+        return nil
+    }
+
+    /// Moves the feed the way a finger does: the scroll view itself is moved, and SwiftUI is not told.
+    static func scrollFeed(to points: Double) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scroll = scenes.flatMap(\.windows).lazy.compactMap({ tallScroll(in: $0) }).first else { return }
+        let last = max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+        scroll.setContentOffset(CGPoint(x: 0, y: min(points, last)), animated: false)
+    }
+
+    private static func tallScroll(in view: UIView) -> UIScrollView? {
+        if let scroll = view as? UIScrollView, scroll.bounds.height > 200, scroll.contentSize.height > scroll.bounds.height + 1 { return scroll }
+        for child in view.subviews { if let found = tallScroll(in: child) { return found } }
+        return nil
+    }
+
+    /// A text rendering of the screen, so an unattended run can be checked without a screenshot.
+    static func dump(_ model: AppModel) {
+        var lines = ["input: \(model.input)", "favourites: " + model.favorites.map(\.headword).joined(separator: ", "), "model: \(model.modelChoice.rawValue) status: \(String(describing: model.statuses[model.modelChoice])) lookup mode: \(model.lookupMode.rawValue) available memory: \(ModelProvider.availableMemoryGB.map { String(format: "%.1f GB", $0) } ?? "?")", "system bold text: \(UIAccessibility.isBoldTextEnabled)"]
+        for b in model.blocks {
+            switch b.kind {
+            case .card(let e, let note, let homonyms): lines.append("[DICT card] \(e.headword) (\(e.pos)) | \(model.engine?.db.displayGloss(e, model.lang).map { $0.text + ($0.ai ? " [AI]" : "") } ?? "-") | \(e.keyForms ?? "-") | note: \(note ?? "-") | homonyms: \(homonyms.count)")
+            case .chooser(let cs, _): lines.append("[CHOOSER] " + cs.map { "\($0.entry.headword) (\($0.entry.pos))" }.joined(separator: " | "))
+            case .dictionary(let title, let rows): lines.append("[DICT \(title)] " + rows.prefix(8).map { r in [r.label, r.value, r.translation.map { $0 + (r.ai ? " [AI]" : "") + (r.live ? " [MODEL]" : "") }].compactMap { $0 }.joined(separator: " = ") }.joined(separator: " ; "))
+            case .words(let rows): lines.append("[WORDS] " + rows.map { [$0.label, $0.value].compactMap { $0 }.joined(separator: " = ") }.joined(separator: " ; "))
+            case .model(let title, let text, let streaming, let unverified): lines.append("[MODEL \(title ?? "")\(unverified ? " UNVERIFIED" : "")\(streaming ? " STREAMING" : "")] \(text)")
+            case .user(let text): lines.append("[USER] \(text)")
+            case .notice(let text): lines.append("[NOTICE] \(text)")
+            }
+            if let t = b.timing { lines.append("    timing: \(t)") }
+        }
+        try? lines.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "autodump.txt"), atomically: true, encoding: .utf8)
+    }
+
+    static func waitUntilIdle(_ model: AppModel) async {
+        try? await Task.sleep(for: .milliseconds(300))
+        while model.busy { try? await Task.sleep(for: .milliseconds(200)) }
+    }
+}

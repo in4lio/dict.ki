@@ -1,0 +1,51 @@
+# Sentences for `dicteval <dict.sqlite> <model> ru --word-senses <this file>`; the format is described in
+# DictCore/Sources/dicteval/WordSensesEval.swift. Written on 16 December 2026 for the card "Words" under a translated
+# sentence. The expected meanings use the wording of the dictionary's Russian glosses.
+Ich rufe dich morgen an.	rufe=anrufen:звонить | morgen=morgen:завтра | -an
+Am Morgen trinke ich Kaffee.	Morgen=der Morgen:утро
+Die Bank ist heute geschlossen.	Bank=die Bank:банк
+Wir sitzen auf einer Bank im Park.	Bank=die Bank:скам/лавк
+Das Schloss an der Tür ist kaputt.	Schloss=das Schloss:замок
+Wir besuchen das Schloss am Wochenende.	Schloss=das Schloss:замок/дворец
+Der Zug kommt um acht Uhr an.	kommt=ankommen:прибы/приезж/прих | Zug=der Zug:поезд | -an
+Sie sieht heute sehr müde aus.	sieht=aussehen:выглядеть | -aus
+Ich mache das Licht aus.	mache=ausmachen:выключ/гас/туш | Licht=das Licht:свет | -aus
+Das Gericht schmeckt sehr gut.	Gericht=das Gericht:блюдо
+Das Gericht hat ihn verurteilt.	Gericht=das Gericht:суд
+Sie spielt Geige in einer Band.	Band=die Band:группа
+Das Band ist zu kurz.	Band=das Band:лента
+Ich muss noch Steuern zahlen.	Steuern=die Steuer:налог
+Der Leiter der Abteilung ist krank.	Leiter=der Leiter:руковод/директор/заведующ
+Er steigt auf die Leiter.	Leiter=die Leiter:лестниц
+Wir fahren im Sommer an die See.	See=die See:море
+Der See ist im Winter gefroren.	See=der See:озеро
+Ich steige an der nächsten Haltestelle aus.	steige=aussteigen:выходить/сходить | -aus
+Mein Bruder zieht nächsten Monat um.	zieht=umziehen:переезжать | -um
+Die Miete ist in dieser Stadt sehr hoch.	Miete=die Miete:плата/наём/найм
+Er trägt einen blauen Mantel.	trägt=tragen:носить | blauen=blau:синий/голубой | Mantel=der Mantel:пальто/плащ
+Die Kosten trägt die Firma.	trägt=tragen:нести
+Sie hat die Prüfung bestanden.	bestanden=bestehen:сдать/выдержать | Prüfung=die Prüfung:экзамен
+Das Team besteht aus fünf Personen.	besteht=bestehen:состоять
+Ich habe mich um die Stelle beworben.	Stelle=die Stelle:должность/рабочее место
+An dieser Stelle ist der Fluss tief.	Stelle=die Stelle:=место/=местность | Fluss=der Fluss:река
+Der Ton der Geige ist schön.	Ton=der Ton:звук/тон | schön=schön:красив/прекрас
+Die Vase ist aus Ton.	Ton=der Ton:глина
+Er hält eine Rede vor vielen Leuten.	hält=halten | Rede=die Rede:речь/выступление
+Der Bus hält an jeder Ecke.	hält=halten:остан
+Wir heben Geld am Automaten ab.	heben=abheben:снимать | -ab
+Das Flugzeug hebt pünktlich ab.	hebt=abheben:взлетать | -ab
+Sie nimmt an dem Kurs teil.	nimmt=teilnehmen:участ | Kurs=der Kurs:курс | -teil
+Ich lade dich zum Essen ein.	lade=einladen:приглашать | Essen=das Essen:еда/пища | -ein
+Der Strom ist ausgefallen.	Strom=der Strom:электр/ток
+Kannst du bitte das Fenster zumachen?	zumachen=zumachen:закрывать
+Er hat den Schlüssel verloren.	verloren=verlieren:потерять/терять | Schlüssel=der Schlüssel:=ключ
+Ich komme morgen früh zu dir.	morgen=morgen:завтра
+Guten Morgen, wie geht es dir?	Morgen=der Morgen:утро
+Das Kind hat Angst vor dem Hund.	Angst=die Angst:страх/боязнь
+Wann fängt der Film an?	fängt=anfangen:начина | -an
+Ich höre gern Musik.	höre=hören:слуш
+Hör bitte auf!	Hör=aufhören:перест/прекра | -auf
+Die Sonne geht um sechs Uhr auf.	geht=aufgehen:всход/восход | -auf
+Er geht jeden Tag zur Arbeit.	geht=gehen:идти/ходить | Arbeit=die Arbeit:работа
+Das geht nicht.	geht=gehen
+Ich bin dafür, dass wir früher anfangen.	anfangen=anfangen:начина

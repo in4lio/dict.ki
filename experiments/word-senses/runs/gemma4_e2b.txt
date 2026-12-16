@@ -1,0 +1,162 @@
+dictionary entries: 225698 | model: Gemma 4 E2B | lang: ru
+model status: ready
+model prepared in 0.8s
+Ich rufe dich morgen an.
+  translation: Я позвоню тебе завтра. Используется инфинитив с модальным глаголом.
+  rows: Ich→ich: я | rufe→anrufen: позвонить * | dich→dich: тебя | morgen→morgen: завтра *
+Am Morgen trinke ich Kaffee.
+  translation: Утром я пью кофе. Используется Präsens.
+  rows: Am→am: самый; наиболее; всего | Morgen→der Morgen: утро * | trinke→trinken: пить; выпивать; пьянствовать | ich→ich: я | Kaffee→der Kaffee: кофе *
+Die Bank ist heute geschlossen.
+  translation: Банк сегодня закрыт. Это простое повествовательное предложение.
+  rows: Die→die: эта; эти | Bank→die Bank: банк * | ist→sein: быть; существовать; случаться | heute→heute: сегодня * | geschlossen→schließen: закрывать; захлопывать; закрываться
+Wir sitzen auf einer Bank im Park.
+  translation: Мы сидим на скамейке в парке. Предлог "auf" требует дательного падежа.
+  rows: Wir→wir: мы | sitzen→sitzen: сидеть * | auf→auf: на; в; по | einer→ein: один | Bank→die Bank: скамейка * | im→im: в | Park→der Park: парк *
+Das Schloss an der Tür ist kaputt.
+  translation: Замок на двери сломан. Используется пассивный залог.
+  rows: Das→das: это; то; который | Schloss→das Schloss: замок * | an→an: у; на; в | der→der: который; кто; что | Tür→die Tür: дверь * | ist→sein: быть; существовать; случаться | kaputt→kaputt: сломанный *
+Wir besuchen das Schloss am Wochenende.
+  translation: Мы посетим замок на выходных. Глагол besuchen стоит в инфинитиве.
+  rows: Wir→wir: мы | besuchen→besuchen: посещать * | das→das: это; то; который | Schloss→das Schloss: замок * | am→am: самый; наиболее; всего | Wochenende→das Wochenende: выходные *
+Der Zug kommt um acht Uhr an.
+  translation: Поезд прибудет в восемь часов. Это простое предложение в настоящем времени.
+  rows: Der→der: который; кто; что | Zug→der Zug: поезд * | kommt→ankommen: прибывать; приезжать; приходить | um→um: вокруг | acht→acht: восемь * | Uhr→die Uhr: часы; часов; час
+  ! kommt: not narrowed (прибывать; приезжать; приходить)
+Sie sieht heute sehr müde aus.
+  translation: Она выглядит очень уставшей сегодня. Используется глагол sehen.
+  rows: Sie→sie: она; её; они | sieht→aussehen: выглядеть * | heute→heute: сегодня * | sehr→sehr: очень; весьма; крайне | müde→müde: уставший *
+Ich mache das Licht aus.
+  translation: Выключаю свет. Используется для обозначения действия.
+  rows: Ich→ich: я | mache→ausmachen: выключать * | das→das: это; то; который | Licht→das Licht: свет *
+Das Gericht schmeckt sehr gut.
+  translation: Блюдо очень вкусное. Используйте прилагательное в повелительном наклонении.
+  rows: Das→das: это; то; который | Gericht→das Gericht: блюдо * | schmeckt→schmecken: пробовать; пробовать на вкус; отведывать | sehr→sehr: очень; весьма; крайне | gut→gut: хороший; добрый; качественный
+Das Gericht hat ihn verurteilt.
+  translation: Суд осудил его. Глагол verurteilen стоит в форме прошедшего времени.
+  rows: Das→das: это; то; который | Gericht→das Gericht: суд * | hat→haben: иметь; владеть; получать | ihn→ihn: его | verurteilt→verurteilt: осуждённый; приговорённый; обречённый
+Sie spielt Geige in einer Band.
+  translation: Она играет на скрипке в группе. Глагол spielt требует винительного падежа.
+  rows: Sie→sie: она; её; они | spielt→spielen: играть * | Geige→die Geige: скрипка * | in→in: в; на; за | einer→ein: один | Band→die Band: группа *
+Das Band ist zu kurz.
+  translation: Пленка слишком короткая. Используйте "zu" для указания на недостаток.
+  rows: Das→das: это; то; который | Band→das Band: плёнка * | ist→sein: быть; существовать; случаться | zu→zu: к; на; в | kurz→kurz: короткий *
+  ! Band: narrowed to "плёнка", expected "лента"
+Ich muss noch Steuern zahlen.
+  translation: Мне нужно еще заплатить налоги. Это простое утверждение.
+  rows: Ich→ich: я | muss→müssen: долженствовать; быть должным; быть вынужденным | noch→noch: ещё * | Steuern→die Steuer: налог * | zahlen→zahlen: платить *
+Der Leiter der Abteilung ist krank.
+  translation: Руководитель отдела болен. Используется пассивный залог.
+  rows: Der→der: который; кто; что | Leiter→der Leiter: руководитель * | der→der: который; кто; что | Abteilung→die Abteilung: отдел * | ist→sein: быть; существовать; случаться | krank→krank: больной
+Er steigt auf die Leiter.
+  translation: Он забирается на лестницу. Глагол "steigen" используется для обозначения подъема.
+  rows: Er→er: он | steigt→steigen: подниматься; возвышаться; набирать высоту | auf→auf: на; в; по | die→die: эта; эти | Leiter→die Leiter: лестница *
+Wir fahren im Sommer an die See.
+  translation: Мы едем на море летом. Предлог "an" требует дательного падежа.
+  rows: Wir→wir: мы | fahren→fahren: ехать; возить; везти | im→im: в | Sommer→der Sommer: лето * | an→an: у; на; в | die→die: эта; эти | See→die See: море *
+Der See ist im Winter gefroren.
+  translation: Озеро замерзло зимой. Используется пассивный залог.
+  rows: Der→der: который; кто; что | See→der See: озеро * | ist→sein: быть; существовать; случаться | im→im: в | Winter→der Winter: зима * | gefroren→gefroren: замёрзший *
+Ich steige an der nächsten Haltestelle aus.
+  translation: Вы выходите на следующей остановке. Используйте Präposition mit "an" für Orte.
+  rows: Ich→ich: я | steige→aussteigen: выходить * | an→an: у; на; в | der→der: который; кто; что | nächsten→nah: близкий; ближний; недалёкий | Haltestelle→die Haltestelle: остановка *
+Mein Bruder zieht nächsten Monat um.
+  translation: Мой брат переезжает в следующем месяце. Предлог "nächsten Monat" требует падежа.
+  rows: Mein→mein: мой | Bruder→der Bruder: брат * | zieht→umziehen: переезжать * | nächsten→nah: близкий; ближний; недалёкий | Monat→der Monat: месяц *
+Die Miete ist in dieser Stadt sehr hoch.
+  translation: Аренда в этом городе очень высокая. Используйте "sein" для описания состояния.
+  rows: Die→die: эта; эти | Miete→die Miete: наём; найм; арендная плата | ist→sein: быть; существовать; случаться | in→in: в; на; за | dieser→dieser: этот | Stadt→die Stadt: город * | sehr→sehr: очень; весьма; крайне | hoch→hoch: высокий *
+  ! Miete: not narrowed (наём; найм; арендная плата)
+Er trägt einen blauen Mantel.
+  translation: Он носит синее пальто. Используется падеж Akkusativ.
+  rows: Er→er: он | trägt→tragen: носить * | einen→ein: один | blauen→blau: синий * | Mantel→der Mantel: пальто *
+Die Kosten trägt die Firma.
+  translation: Расходы несет фирма. Используется пассивная конструкция.
+  rows: Die→die: эта; эти | Kosten→die Kosten: расходы * | trägt→tragen: нести * | die→die: эта; эти | Firma→die Firma: фирма *
+Sie hat die Prüfung bestanden.
+  translation: Она сдала экзамен. Глагол "bestehen" используется в значении "сдать/пройти".
+  rows: Sie→sie: она; её; они | hat→haben: иметь; владеть; получать | die→die: эта; эти | Prüfung→die Prüfung: экзамен * | bestanden→bestehen: сдать *
+Das Team besteht aus fünf Personen.
+  translation: Команда состоит из пяти человек. Слово besteht используется для обозначения состава.
+  rows: Das→das: это; то; который | Team→das Team: команда * | besteht→bestehen: состоять * | aus→aus: из; с | fünf→fünf: пять * | Personen→die Person: человек *
+Ich habe mich um die Stelle beworben.
+  translation: Я подал заявку на эту должность. Глагол beworben стоит в Perfekt.
+  rows: Ich→ich: я | habe→haben: иметь; владеть; получать | mich→mich: личное местоимение; возвратное местоимение | um→um: вокруг | die→die: эта; эти | Stelle→die Stelle: должность * | beworben→bewerben: подавать заявление *
+An dieser Stelle ist der Fluss tief.
+  translation: На этом месте река глубока. Используйте падеж Dativ для указания места.
+  rows: An→an: у; на; в | dieser→dieser: этот | Stelle→die Stelle: место * | ist→sein: быть; существовать; случаться | der→der: который; кто; что | Fluss→der Fluss: река * | tief→tief: глубокий *
+Der Ton der Geige ist schön.
+  translation: Звук скрипки красив. Используется падеж, чтобы указать на источник звука.
+  rows: Der→der: который; кто; что | Ton→der Ton: звук * | der→der: который; кто; что | Geige→die Geige: скрипка * | ist→sein: быть; существовать; случаться | schön→schön: красивый *
+Die Vase ist aus Ton.
+  translation: Ваза сделана из глины. Используется пассивный залог.
+  rows: Die→die: эта; эти | Vase→die Vase: ваза * | ist→sein: быть; существовать; случаться | aus→aus: из; с | Ton→der Ton: глина *
+Er hält eine Rede vor vielen Leuten.
+  translation: Он произносит речь перед многими людьми. Глагол "vorführen" используется для обозначения публичного выступления.
+  rows: Er→er: он | hält→halten: держать; остановить; соблюдать | eine→ein: один | Rede→die Rede: речь * | vor→vor: назад; раньше; перед | vielen→viel: много * | Leuten→die Leute: люди; народ; люд
+Der Bus hält an jeder Ecke.
+  translation: Автобус останавливается на каждом углу. Используется простое настоящее время.
+  rows: Der→der: который; кто; что | Bus→der Bus: автобус * | hält→halten: держать; остановить; соблюдать | an→an: у; на; в | jeder→jeder: каждый | Ecke→die Ecke: угол; выступ; вершина угла
+  ! hält: not narrowed (держать; остановить; соблюдать)
+Wir heben Geld am Automaten ab.
+  translation: Мы снимаем деньги с банкомата. Глагол "abheben" используется для снятия денег.
+  rows: Wir→wir: мы | heben→abheben: снимать * | Geld→das Geld: деньги * | am→am: самый; наиболее; всего | Automaten→der Automat: автомат
+Das Flugzeug hebt pünktlich ab.
+  translation: Самолет взлетает вовремя. Глагол "abheben" используется для обозначения взлета.
+  rows: Das→das: это; то; который | Flugzeug→das Flugzeug: самолёт * | hebt→abheben: взлетать * | pünktlich→pünktlich: вовремя *
+Sie nimmt an dem Kurs teil.
+  translation: Она участвует в курсе. Глагол "teilnehmen" требует дательного падежа.
+  rows: Sie→sie: она; её; они | nimmt→teilnehmen: участвовать * | an→an: у; на; в | dem→das: это; то; который | Kurs→der Kurs: курс *
+Ich lade dich zum Essen ein.
+  translation: Я приглашаю тебя на ужин. Это повелительное наклонение.
+  rows: Ich→ich: я | lade→einladen: приглашать * | dich→dich: тебя | zum→zum: к; на; для | Essen→das Essen: еда; пища; продукты питания
+  ! Essen: not narrowed (еда; пища; продукты питания)
+Der Strom ist ausgefallen.
+  translation: Потерял электричество. Это пассивный залог.
+  rows: Der→der: который; кто; что | Strom→der Strom: течение; поток; струя | ist→sein: быть; существовать; случаться | ausgefallen→ausgefallen: необычайный; исключительный; вышедший из моды
+  ! Strom: not narrowed (течение; поток; струя)
+Kannst du bitte das Fenster zumachen?
+  translation: Можешь, пожалуйста, закрыть окно? Используется повелительное наклонение.
+  rows: Kannst→können: уметь | du→du: ты | bitte→bitte: пожалуйста; не за что; прошу | das→das: это; то; который | Fenster→das Fenster: окно * | zumachen→zumachen: закрывать *
+Er hat den Schlüssel verloren.
+  translation: Он потерял ключ. Глагол "verlieren" стоит в форме Perfekt.
+  rows: Er→er: он | hat→haben: иметь; владеть; получать | den→den: того; этого; которого | Schlüssel→der Schlüssel: ключ * | verloren→verlieren: потерять *
+Ich komme morgen früh zu dir.
+  translation: Я приду к тебе завтра рано. Используйте Präsens для выражения будущего действия.
+  rows: Ich→ich: я | komme→kommen: прибывать; приходить; идти | morgen→morgen: завтра * | früh→früh: ранний * | zu→zu: к; на; в | dir→dir: тебе
+Guten Morgen, wie geht es dir?
+  translation: Доброе утро, как дела? Приветствие, используется для выяснения состояния собеседника.
+  rows: Guten→gut: добрый * | Morgen→der Morgen: утро; доброе утро | wie→wie: как; словно; будто | geht→gehen: идти; пойти; уходить / уйти | es→es: оно; это | dir→dir: тебе
+  ! Morgen: not narrowed (утро; доброе утро)
+Das Kind hat Angst vor dem Hund.
+  translation: Ребенок боится собаки. Используется предлог dem с дательным падежом.
+  rows: Das→das: это; то; который | Kind→das Kind: ребёнок * | hat→haben: иметь; владеть; получать | Angst→die Angst: страх; боязнь; тоска | vor→vor: назад; раньше; перед | dem→das: это; то; который | Hund→der Hund: собака *
+  ! Angst: not narrowed (страх; боязнь; тоска)
+Wann fängt der Film an?
+  translation: Когда начинается фильм? Это вопрос о времени.
+  rows: Wann→wann: когда * | fängt→anfangen: начинать; начинаться | der→der: который; кто; что | Film→der Film: плёнка; кинокартина; кинофильм
+  ! fängt: not narrowed (начинать; начинаться)
+Ich höre gern Musik.
+  translation: Я люблю слушать музыку. Глагол hören стоит в инфинитиве.
+  rows: Ich→ich: я | höre→hören: слышать; слушать; слушаться | gern→gern: охотно; часто | Musik→die Musik: музыка *
+  ! höre: not narrowed (слышать; слушать; слушаться)
+Hör bitte auf!
+  translation: Пожалуйста, послушай меня! Используется повелительное наклонение.
+  rows: Hör→aufhören: прекратить; закончить; прекращать | bitte→bitte: пожалуйста; не за что; прошу
+  ! Hör: not narrowed (прекратить; закончить; прекращать)
+Die Sonne geht um sechs Uhr auf.
+  translation: Солнце восходит в шесть. Используйте Präsens для описания регулярных событий.
+  rows: Die→die: эта; эти | Sonne→die Sonne: солнце * | geht→aufgehen: восходить * | um→um: вокруг | sechs→sechs: шесть * | Uhr→die Uhr: часы; часов; час
+Er geht jeden Tag zur Arbeit.
+  translation: Он ходит на работу каждый день. Глагол "gehen" используется для обозначения движения.
+  rows: Er→er: он | geht→gehen: идти; пойти; уходить / уйти | jeden→jeder: каждый | Tag→der Tag: день * | zur→zur: к; в; на | Arbeit→die Arbeit: работа *
+  ! geht: not narrowed (идти; пойти; уходить / уйти)
+Das geht nicht.
+  translation: Не получается. Это простое отрицание.
+  rows: Das→das: это; то; который | geht→gehen: идти; пойти; уходить / уйти | nicht→nicht: не; нет; ни
+Ich bin dafür, dass wir früher anfangen.
+  translation: Я за то, чтобы мы начали раньше. Используйте Präsens для выражения мнения.
+  rows: Ich→ich: я | bin→sein: быть; существовать; случаться | dafür→dafür: за это; за; в пользу | dass→dass: что; чтобы; хоть бы | wir→wir: мы | früher→früh: ранний; давний | anfangen→anfangen: начинать; начинаться
+  ! anfangen: not narrowed (начинать; начинаться)
+expected items: 74; entry right: 74 (the rules without a translation: 73; the old list: 35)
+meanings expected: 59; narrowed right: 46, narrowed wrong: 1, left open: 12

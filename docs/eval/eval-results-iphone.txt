@@ -1,0 +1,279 @@
+Self-test and trial queries on an iPhone 17 Pro, 2026-12-11, build 0.1 (1), explanations in Russian.
+Started from a Mac with the arguments -autotest / -autoinput (see DictKI/DictKIApp.swift). No open model was downloaded to the phone.
+The app printed its labels in Russian: опечатка = typo, артикль = article, словоформа = word form, неоднозначность = ambiguity,
+русский / английский = Russian / English input, фраза = sentence, нет в словаре = not in the dictionary, выбор = a list to choose from.
+
+================ Apple's model, the model decides every query (approach A)
+model: Apple Intelligence
+correct: 56/65; instant search alone: 59/65
+held-out inputs only: 29/34; instant search alone: 29/34
+time per lookup ms: median 618, p90 1003, max 1350; over 5 s: 0
+  опечатка: 17/18
+  артикль: 8/8
+  словоформа: 11/12
+  неоднозначность: 0/5
+  русский: 8/8
+  английский: 3/4
+  фраза: 6/6
+  нет в словаре: 3/4
+OK   abhengen -> abhängen (verb) (1350 ms)
+FAIL Entschuldigun -> выбор: entschuldigen (verb) | die Entschuldigung (noun) (1247 ms)
+OK   Geschwindikeit -> die Geschwindigkeit (noun) (683 ms)
+OK   verstehn -> verstehen (verb) (938 ms)
+OK   Wonung -> die Wohnung (noun) (738 ms)
+OK   abhaengen -> abhängen (verb) (563 ms)
+OK   Strasse -> die Straße (noun) (580 ms)
+OK   Fruhstuck -> das Frühstück (noun) (627 ms)
+OK   der Mädchen -> das Mädchen (noun) (556 ms)
+OK   die Tisch -> der Tisch (noun) (568 ms)
+OK   das Haus -> das Haus (noun) (597 ms)
+OK   das Essen -> das Essen (noun) (571 ms)
+OK   gegangen -> gehen (verb) (567 ms)
+OK   Häusern -> das Haus (noun) (573 ms)
+FAIL hängt ab -> фраза (603 ms)
+OK   schöner -> schön (adj) (641 ms)
+OK   ist -> sein (verb) (580 ms)
+OK   Kinder -> das Kind (noun) (554 ms)
+FAIL essen -> essen (verb) (582 ms)
+FAIL leben -> leben (verb) (552 ms)
+OK   зависеть -> abhängen (verb) (903 ms)
+OK   девочка -> das Mädchen (noun) (1003 ms)
+OK   квартира -> die Wohnung (noun) (963 ms)
+OK   понимать -> verstehen (verb) (963 ms)
+OK   to depend -> abhängen (verb) (940 ms)
+OK   breakfast -> выбор: das Frühstück (noun) | der Zmorgen (noun) (682 ms)
+OK   es hängt davon ab -> фраза (609 ms)
+OK   ich habe keine Zeit -> фраза (606 ms)
+OK   ich möchte einen Kaffee bestellen -> фраза (584 ms)
+OK   xqzvbnm -> нет в словаре (581 ms)
+OK   Blorfenschtrumpf -> нет в словаре (618 ms)
+OK   Krankenhous -> das Krankenhaus (noun) (760 ms)
+OK   Arbiet -> die Arbeit (noun) (937 ms)
+OK   Schmeterling -> der Schmetterling (noun) (774 ms)
+OK   vieleicht -> vielleicht (adv) (1075 ms)
+OK   Wochenennde -> das Wochenende (noun) (793 ms)
+OK   gestren -> gestern (adv) (1048 ms)
+OK   Fahrad -> das Fahrrad (noun) (948 ms)
+OK   intresant -> interessant (adj) (802 ms)
+OK   Bibliotek -> die Bibliothek (noun) (678 ms)
+OK   enschuldigen -> entschuldigen (verb) (1198 ms)
+OK   die Auto -> das Auto (noun) (974 ms)
+OK   der Buch -> das Buch (noun) (614 ms)
+OK   das Lampe -> die Lampe (noun) (607 ms)
+OK   ein Hund -> der Hund (noun) (605 ms)
+OK   ging -> gehen (verb) (609 ms)
+OK   gesehen -> sehen (verb) (610 ms)
+OK   Büchern -> das Buch (noun) (572 ms)
+OK   größer -> groß (adj) (647 ms)
+OK   kam an -> ankommen (verb) (605 ms)
+OK   wusste -> wissen (verb) (577 ms)
+FAIL schreiben -> schreiben (verb) (607 ms)
+FAIL treffen -> treffen (verb) (609 ms)
+FAIL wissen -> wissen (verb) (610 ms)
+OK   собака -> der Hund (noun) (1043 ms)
+OK   работать -> arbeiten (verb) (974 ms)
+OK   красивый -> schön (adj) (983 ms)
+OK   школа -> die Schule (noun) (704 ms)
+FAIL house -> der House (noun) (579 ms)
+OK   to eat -> essen (verb) (985 ms)
+OK   kannst du mir bitte helfen -> фраза (616 ms)
+OK   ich komme morgen nicht -> фраза (624 ms)
+OK   das Wetter ist heute schön -> фраза (606 ms)
+FAIL Flurbnitz -> der Vorwitz (noun) (643 ms)
+OK   grmplfx -> нет в словаре (609 ms)
+
+================ Apple's model, the model only when the search is unsure
+model: Apple Intelligence (модель только при сомнении)
+correct: 62/65; instant search alone: 59/65
+held-out inputs only: 32/34; instant search alone: 29/34
+time per lookup ms: median 0, p90 100, max 1276; over 5 s: 0
+  опечатка: 17/18
+  артикль: 8/8
+  словоформа: 12/12
+  неоднозначность: 5/5
+  русский: 8/8
+  английский: 3/4
+  фраза: 6/6
+  нет в словаре: 3/4
+OK   abhengen -> abhängen (verb) (101 ms)
+FAIL Entschuldigun -> выбор: entschuldigen (verb) | die Entschuldigung (noun) (1276 ms)
+OK   Geschwindikeit -> die Geschwindigkeit (noun) (102 ms)
+OK   verstehn -> verstehen (verb) (57 ms)
+OK   Wonung -> die Wohnung (noun) (39 ms)
+OK   abhaengen -> abhängen (verb) (0 ms)
+OK   Strasse -> die Straße (noun) (0 ms)
+OK   Fruhstuck -> das Frühstück (noun) (0 ms)
+OK   der Mädchen -> das Mädchen (noun) (0 ms)
+OK   die Tisch -> der Tisch (noun) (0 ms)
+OK   das Haus -> das Haus (noun) (0 ms)
+OK   das Essen -> das Essen (noun) (0 ms)
+OK   gegangen -> gehen (verb) (0 ms)
+OK   Häusern -> das Haus (noun) (0 ms)
+OK   hängt ab -> abhängen (verb) (0 ms)
+OK   schöner -> schön (adj) (0 ms)
+OK   ist -> sein (verb) (0 ms)
+OK   Kinder -> das Kind (noun) (0 ms)
+OK   essen -> выбор: essen (verb) | das Essen (noun) (0 ms)
+OK   leben -> выбор: leben (verb) | das Leben (noun) (0 ms)
+OK   зависеть -> выбор: abhängen (verb) | liegen (verb) | beinhalten (verb) (0 ms)
+OK   девочка -> выбор: das Mädchen (noun) | das Mädel (noun) (0 ms)
+OK   квартира -> выбор: die Wohnung (noun) | das Apartment (noun) | das Quartier (noun) | das Heim (noun) | die Eigentumswohnung (noun) (0 ms)
+OK   понимать -> выбор: verstehen (verb) | kapieren (verb) | begreifen (verb) (0 ms)
+OK   to depend -> выбор: abhängen (verb) | ankommen (verb) | hängen (verb) | beruhen (verb) | liegen (verb) (0 ms)
+OK   breakfast -> выбор: das Frühstück (noun) | frühstücken (verb) (20 ms)
+OK   es hängt davon ab -> фраза (0 ms)
+OK   ich habe keine Zeit -> фраза (0 ms)
+OK   ich möchte einen Kaffee bestellen -> фраза (0 ms)
+OK   xqzvbnm -> нет в словаре (0 ms)
+OK   Blorfenschtrumpf -> нет в словаре (49 ms)
+OK   Krankenhous -> das Krankenhaus (noun) (59 ms)
+OK   Arbiet -> die Arbeit (noun) (908 ms)
+OK   Schmeterling -> der Schmetterling (noun) (100 ms)
+OK   vieleicht -> vielleicht (adv) (55 ms)
+OK   Wochenennde -> das Wochenende (noun) (70 ms)
+OK   gestren -> gestern (adv) (947 ms)
+OK   Fahrad -> das Fahrrad (noun) (24 ms)
+OK   intresant -> interessant (adj) (759 ms)
+OK   Bibliotek -> die Bibliothek (noun) (14 ms)
+OK   enschuldigen -> entschuldigen (verb) (89 ms)
+OK   die Auto -> das Auto (noun) (0 ms)
+OK   der Buch -> das Buch (noun) (0 ms)
+OK   das Lampe -> die Lampe (noun) (0 ms)
+OK   ein Hund -> der Hund (noun) (0 ms)
+OK   ging -> gehen (verb) (0 ms)
+OK   gesehen -> sehen (verb) (0 ms)
+OK   Büchern -> das Buch (noun) (0 ms)
+OK   größer -> groß (adj) (0 ms)
+OK   kam an -> ankommen (verb) (0 ms)
+OK   wusste -> wissen (verb) (0 ms)
+OK   schreiben -> выбор: schreiben (verb) | das Schreiben (noun) (0 ms)
+OK   treffen -> выбор: treffen (verb) | das Treffen (noun) (0 ms)
+OK   wissen -> выбор: wissen (verb) | das Wissen (noun) (0 ms)
+OK   собака -> der Hund (noun) (0 ms)
+OK   работать -> выбор: arbeiten (verb) | schaffen (verb) (0 ms)
+OK   красивый -> выбор: schön (adj) | hübsch (adj) (0 ms)
+OK   школа -> die Schule (noun) (0 ms)
+FAIL house -> der House (noun) (0 ms)
+OK   to eat -> выбор: essen (verb) | fressen (verb) (0 ms)
+OK   kannst du mir bitte helfen -> фраза (0 ms)
+OK   ich komme morgen nicht -> фраза (0 ms)
+OK   das Wetter ist heute schön -> фраза (0 ms)
+FAIL Flurbnitz -> der Vorwitz (noun) (21 ms)
+OK   grmplfx -> нет в словаре (1 ms)
+
+================ No model
+model: без модели
+correct: 59/65; instant search alone: 59/65
+held-out inputs only: 29/34; instant search alone: 29/34
+time per lookup ms: median 0, p90 75, max 108; over 5 s: 0
+  опечатка: 14/18
+  артикль: 8/8
+  словоформа: 12/12
+  неоднозначность: 5/5
+  русский: 8/8
+  английский: 3/4
+  фраза: 6/6
+  нет в словаре: 3/4
+OK   abhengen -> abhängen (verb) (95 ms)
+FAIL Entschuldigun -> выбор: entschuldigen (verb) | die Entschuldigung (noun) | Entschuldigung (intj) (76 ms)
+OK   Geschwindikeit -> die Geschwindigkeit (noun) (96 ms)
+OK   verstehn -> verstehen (verb) (64 ms)
+OK   Wonung -> die Wohnung (noun) (46 ms)
+OK   abhaengen -> abhängen (verb) (0 ms)
+OK   Strasse -> die Straße (noun) (0 ms)
+OK   Fruhstuck -> das Frühstück (noun) (0 ms)
+OK   der Mädchen -> das Mädchen (noun) (0 ms)
+OK   die Tisch -> der Tisch (noun) (0 ms)
+OK   das Haus -> das Haus (noun) (0 ms)
+OK   das Essen -> das Essen (noun) (0 ms)
+OK   gegangen -> gehen (verb) (0 ms)
+OK   Häusern -> das Haus (noun) (0 ms)
+OK   hängt ab -> abhängen (verb) (0 ms)
+OK   schöner -> schön (adj) (0 ms)
+OK   ist -> sein (verb) (0 ms)
+OK   Kinder -> das Kind (noun) (0 ms)
+OK   essen -> выбор: essen (verb) | das Essen (noun) (0 ms)
+OK   leben -> выбор: leben (verb) | das Leben (noun) (0 ms)
+OK   зависеть -> выбор: abhängen (verb) | liegen (verb) | beinhalten (verb) (0 ms)
+OK   девочка -> выбор: das Mädchen (noun) | das Mädel (noun) (0 ms)
+OK   квартира -> выбор: die Wohnung (noun) | das Apartment (noun) | das Quartier (noun) | das Heim (noun) | die Eigentumswohnung (noun) (0 ms)
+OK   понимать -> выбор: verstehen (verb) | kapieren (verb) | begreifen (verb) (0 ms)
+OK   to depend -> выбор: abhängen (verb) | ankommen (verb) | hängen (verb) | beruhen (verb) | liegen (verb) (0 ms)
+OK   breakfast -> выбор: das Frühstück (noun) | frühstücken (verb) (23 ms)
+OK   es hängt davon ab -> фраза (0 ms)
+OK   ich habe keine Zeit -> фраза (0 ms)
+OK   ich möchte einen Kaffee bestellen -> фраза (0 ms)
+OK   xqzvbnm -> нет в словаре (0 ms)
+OK   Blorfenschtrumpf -> нет в словаре (47 ms)
+OK   Krankenhous -> das Krankenhaus (noun) (55 ms)
+FAIL Arbiet -> выбор: die Arbeit (noun) | arbeiten (verb) | abraten (verb) (11 ms)
+OK   Schmeterling -> der Schmetterling (noun) (90 ms)
+OK   vieleicht -> vielleicht (adv) (51 ms)
+OK   Wochenennde -> das Wochenende (noun) (75 ms)
+FAIL gestren -> выбор: gestern (adv) | das Gestern (noun) | die Geste (noun) | gestreng (adj) (89 ms)
+OK   Fahrad -> das Fahrrad (noun) (21 ms)
+FAIL intresant -> выбор: interessant (adj) | interessant (adv) | intrigant (adj) | der Intrigant (noun) (61 ms)
+OK   Bibliotek -> die Bibliothek (noun) (16 ms)
+OK   enschuldigen -> entschuldigen (verb) (108 ms)
+OK   die Auto -> das Auto (noun) (0 ms)
+OK   der Buch -> das Buch (noun) (0 ms)
+OK   das Lampe -> die Lampe (noun) (0 ms)
+OK   ein Hund -> der Hund (noun) (0 ms)
+OK   ging -> gehen (verb) (0 ms)
+OK   gesehen -> sehen (verb) (0 ms)
+OK   Büchern -> das Buch (noun) (0 ms)
+OK   größer -> groß (adj) (0 ms)
+OK   kam an -> ankommen (verb) (0 ms)
+OK   wusste -> wissen (verb) (0 ms)
+OK   schreiben -> выбор: schreiben (verb) | das Schreiben (noun) (0 ms)
+OK   treffen -> выбор: treffen (verb) | das Treffen (noun) (0 ms)
+OK   wissen -> выбор: wissen (verb) | das Wissen (noun) (0 ms)
+OK   собака -> der Hund (noun) (0 ms)
+OK   работать -> выбор: arbeiten (verb) | schaffen (verb) (0 ms)
+OK   красивый -> выбор: schön (adj) | hübsch (adj) (0 ms)
+OK   школа -> die Schule (noun) (0 ms)
+FAIL house -> der House (noun) (0 ms)
+OK   to eat -> выбор: essen (verb) | fressen (verb) (0 ms)
+OK   kannst du mir bitte helfen -> фраза (0 ms)
+OK   ich komme morgen nicht -> фраза (0 ms)
+OK   das Wetter ist heute schön -> фраза (0 ms)
+FAIL Flurbnitz -> der Vorwitz (noun) (18 ms)
+OK   grmplfx -> нет в словаре (1 ms)
+
+================ A free question (Apple's model)
+input: warten
+model: apple status: Optional(DictCore.ModelStatus.ready)
+[DICT card] warten (verb) | ждать; ожидать; дожидаться; обслуживать | wartet · wartete · hat gewartet | note: - | homonyms: 0
+    timing: поиск 0 мс · модель 1.0 с
+[USER] С какими предлогами употребляется этот глагол?
+[MODEL ] С предлогом auf: sie wartet auf die Lieferung.
+    timing: модель: первый текст через 1.1 с, всего 1.1 с
+
+================ A sentence (Apple's model)
+input: es hängt davon ab, ob er kommt
+model: apple status: Optional(DictCore.ModelStatus.ready)
+[DICT Слова из словаря] es = оно; это ; hängen = висеть ; davon = этого; от этого ; ab = из; от; с ; ob = ли ; er = он ; kommen = прибывать; приходить; идти; приезжать; кончить; подходить
+    timing: поиск 1 мс · модель 1.0 с
+[MODEL Перевод] Относится ли он.
+В предложении используется зависимое местоимение.
+    timing: модель: первый текст через 0.7 с, всего 0.7 с
+
+================ A word that is not in the dictionary (Apple's model)
+input: Blorfenschtrumpf
+model: apple status: Optional(DictCore.ModelStatus.ready)
+[NOTICE] В словаре нет «Blorfenschtrumpf».
+    timing: поиск 111 мс · модель 0.8 с
+[MODEL  UNVERIFIED] Ошибка модели: The model's safety guardrails were triggered.
+
+================ The Examples button (Apple's model translates the examples)
+input: abhängen
+model: apple status: Optional(DictCore.ModelStatus.ready)
+[DICT card] abhängen (verb) | снимать; снять; оторваться; накрывать; перегораживать | hängt ab · hängte ab · hat abgehängt | note: - | homonyms: 1
+    timing: поиск 0 мс · модель 0.8 с
+[DICT Примеры] Ich habe die Bilder abgehängt. ; Der schnelle Läufer hat die Konkurrenten abgehängt. ; Mist, die haben uns abgehängt! ; Die Möbel waren mit Bettlaken abgehängt. ; eine abgehängte Decke
+[MODEL Перевод] 1. Я повесил картинки.
+2. Бывший конкурент повесил соперников.
+3. Ой, они нас повесили!
+4. Мебель была повешена с полотенцем.
+5. повешенная настенная ткань
+    timing: модель: первый текст через 0.9 с, всего 1.5 с

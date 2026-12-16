@@ -1,0 +1,199 @@
+# Decisions and measurements
+
+A summary, in English, of the project's decision log. The log itself was kept in Russian during the work. This file
+holds the decisions that shaped the app, each with the measurement or the reason behind it. Numbers are quoted as
+they were measured. Where a later change replaced a number, the later one is given and the earlier one is named as
+such.
+
+## 1. The search finds the word, not the model
+
+**Decided on 11 December 2026, after the first measurements.**
+
+The requirements said that the model on the phone consults the dictionary for every query. The prototype measured
+that plan against a plain dictionary search on a self-test of 65 inexact inputs, 34 of them held out from tuning.
+
+| Mode | Correct of 65 | Held-out, of 34 | Median time |
+|---|---|---|---|
+| Search alone (Mac and iPhone 17 Pro) | 59 | 29 | under 1 ms |
+| Model decides every query: Gemma 4 E4B (Mac) | 61 | 32 | 1,191 ms |
+| Model decides every query: Gemma 4 E2B (Mac) | 54 | 29 | 361 ms |
+| Model decides every query: Qwen 3 4B (Mac) | 57 | 28 | 1,787 ms |
+| Model decides every query: Qwen 3.5 2B (Mac) | 53 | 27 | 708 ms |
+| Model decides every query: the system's model (iPhone) | 56 | 29 | 618 ms |
+| Model only when the search is unsure: Gemma 4 E4B | 63 | 32 | 2 to 3 s per unsure input |
+| Model only when the search is unsure: the other four | 62 | 31 to 32 | 2 to 3 s per unsure input |
+
+The system's model, deciding every query, scored 0 of 5 on ambiguous spellings: it never asked "verb or noun?".
+Where the search was unsure, the model mostly returned the list the search already had. I first chose the
+mixed mode and then, the same day, removed the model from word lookup altogether: the search decides, and when it
+is unsure it shows its candidates at once. The two modes with a model stay in the code for measurements
+(`dicteval --hybrid`, `--always`). The logs of the first day are in `docs/eval/`.
+
+The self-test grew with every miss that was found and fixed: 65 inputs, then 71 (words typed with a preposition),
+72, 73 and 75. The current result is **71 of 75, and 30 of 34 on the held-out inputs** (Mac, no model,
+16 December). The self-test on the phone has not been run again since the first day.
+
+Time on the iPhone 17 Pro without a model, on the first day: median under 1 ms, 90th percentile 75 ms, maximum
+108 ms.
+
+## 2. How the search ranks
+
+- An exact match of the dictionary form or of any inflected form comes first.
+- Otherwise similar spellings are searched: up to 1 changed letter for words of up to 4 letters, 2 for words of 5 to
+  8 letters, 3 for longer ones. One changed letter scores 60, each further letter costs 6, and how common the word is
+  adds 0 to 10. The step is deliberately smaller than the frequency range: a learner who mistypes a word far more
+  often means a very common word two letters away than a rare one that happens to be one letter away.
+- Short words are also compared with about 108 thousand frequent spellings, so that a typo in a short word is not
+  taken for a rare word.
+- The candidates within 6 points of the best are shown as a list. The best one opens by itself only when it is
+  alone among them, or, for similar spellings, when it leads by 2.5 points.
+- A typed article and a capital first letter count as evidence for a noun. Lowercase is no evidence, because
+  learners often skip capitals on a phone keyboard.
+- A word typed with its preposition ("warten auf") is a lookup of the word, and its prepositions and cases are
+  shown at once.
+- A spelling that is its own entry and also a form of several pronouns or articles ("denen") opens its own entry.
+  The others stay reachable under the card.
+- A word typed without an article may be a noun or the same spelling in small letters ("Wiederholen"). The best
+  match opens, and the same spelling of another part of speech is listed under the card as another variant.
+
+## 3. Content that does not depend on the query is prepared at build time
+
+**Decided on 11 December.** A large model writes, once, what Wiktionary lacks. The phone only reads it.
+
+| Prepared | Count |
+|---|---|
+| Translations of fixed expressions | 24,073 |
+| Translations of example sentences | 19,929 |
+| Meanings for words without one | 11,856 |
+| Prepositions and cases | 1,704 patterns for 1,118 words; 2,429 more words checked, nothing to note |
+| Order of words with the same spelling | 562 groups |
+
+The work ran in 193 batches. Three models were compared on a batch of idioms and a batch of 280 examples: the
+strongest cost about 119 thousand tokens and 9 minutes for the idiom batch, the middle one 80 thousand and
+4 minutes, the smallest 65 thousand and 2 minutes. The smallest translated 6 of 6 hard idioms literally and made
+2 notable errors in the examples, and was not used. The hard batches went to the strongest model and the rest to
+the middle one.
+
+Nobody has reviewed this content line by line. The model marked 690 expressions and 89 meanings as unsure (779
+lines, marked `(?)`), and 186 of the 562 groups as disputed. In the app everything prepared this way carries a
+sparkle mark inside the dictionary block.
+
+## 4. Which word with the same spelling opens first
+
+For 562 groups of entries that share spelling and part of speech (`die Band`, `das Band`, `der Band`), one has to
+open first. A reference was built for 75 groups, where learner word lists for levels A1 to B1 name the main word
+clearly. An answer counted only when it was right in both orders of presentation.
+
+| Who picks | Right of 75 | With examples in the prompt |
+|---|---|---|
+| The build's rule (the richer, more frequent entry) | 63 | |
+| Gemma 4 E4B | 63 | 68 |
+| Gemma 4 E2B | 52 | 60 |
+| Qwen 3 4B | 53 | |
+| The system's model (iPhone) | 28 | 42 |
+| Qwen 3.5 2B | 21 | |
+| A large model, once, blind | 75 | |
+
+The small models are poor at choosing from a list, so the order was prepared at build time by the large model for
+all 562 groups (it matched the reference in 73 of 75 on that pass). The experiment's data is not published: its
+reference was derived from copyrighted word lists.
+
+## 5. What the model on the phone is for, and which model
+
+Phrases, free questions about a word, and words that are not in the dictionary. Thirty phrases and twelve questions
+were answered by each model and judged blind by a large model: 2 points for a right answer, 1 for a partly right
+one, 84 at most.
+
+| Model | Phrases: right / partly / wrong | Questions: right / partly / wrong | Score | Memory |
+|---|---|---|---|---|
+| Gemma 4 E4B (Mac) | 21 / 9 / 0 | 11 / 1 / 0 | 74 | 5.4 GB |
+| Gemma 4 E2B (Mac) | 21 / 8 / 1 | 5 / 3 / 4 | 63 | 4.0 GB |
+| Qwen 3 4B (Mac) | 12 / 12 / 6 | 9 / 0 / 3 | 54 | 3.3 GB |
+| The system's model (iPhone 17 Pro) | 10 / 17 / 3 | 6 / 1 / 5 | 50 | built in |
+| Qwen 3.5 2B (Mac) | 7 / 15 / 8 | 3 / 4 / 5 | 39 | 2.35 GB |
+
+An app on the iPhone 17 Pro gets about 3.3 GB of memory, or 6.0 GB with the increased memory entitlement. With
+Gemma 4 E4B on the phone the 42 answers came without a refusal, in a median of 1.4 s and 3.3 s at most. That run
+was not judged. The models are listed in Settings in the order of this table. The inputs, the reference answers and
+the runs are in `experiments/answer-experiment/`.
+
+A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
+0 of 4 cases.
+
+## 6. The words of a sentence
+
+**Decided on 15 December, measured on 16 December.** Under a translated sentence stands one card with the words of
+the sentence. I wanted the meaning each word has in this sentence, and no second question to the model.
+
+- Which entry: rules. A separable prefix at the end of a clause joins the first verb of the clause. Any capital
+  letter and the article before a word tell a noun from another part of speech. Closed-class words keep their own
+  entries.
+- Which meaning: the translation the model has already written. The meaning whose words occur in the translation
+  wins, if it wins clearly. Otherwise the first three meanings are shown.
+
+| | Tuning set: 48 sentences, 74 entries, 59 meanings | Control set, first run, blind: 37 entries, 24 meanings | English: 33 entries, 26 meanings |
+|---|---|---|---|
+| The earlier list: entries right | 35 | 20 | 12 |
+| The rules alone: entries right | 73 | 34 | 32 |
+| Gemma 4 E2B: entries; meanings right / wrong / open | 74; 46 / 1 / 12 | 35; 20 / 2 / 2 | 33; 22 / 1 / 3 |
+| Gemma 4 E4B | 74; 42 / 0 / 17 | 35; 20 / 1 / 3 | 33; 23 / 0 / 3 |
+| Qwen 3 4B | 74; 35 / 0 / 24 | 34; 13 / 2 / 9 | not measured |
+| Qwen 3.5 2B | 74; 37 / 0 / 22 | 34; 14 / 0 / 10 | not measured |
+
+A wrongly narrowed meaning repeats a mistake of the translation itself. After three fixes found on the control set
+all models reach 37 of 37 entries there, but that set is then no longer blind. The system's model was not measured.
+The sets and runs are in `experiments/word-senses/`.
+
+## 7. The trainer
+
+- The trainer's word sets are the learner's own lists and are kept apart from the dictionary. For every unit a
+  large model prepares the meaning in both languages and one example sentence with the word marked. The build script
+  checks each prepared line.
+- New words are first looked through as cards. Looking does not count as a repetition. Then come two multiple-choice
+  exercises. In the first a German sentence has the word marked, and the learner chooses the meaning. In the
+  second the sentence is in the learner's language, and the learner chooses the German word. The wrong options are words of the same kind from the same block, the similar spellings
+  first.
+- Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
+- New words are asked in random order: a block lists its words alphabetically, and that order hinted at the answer.
+- "I already know this" is a switch on the word's card. On, the word is learned for good. Off, it is new again.
+- The button that starts a session says what the session will be: learn, repeat and learn, repeat, a break until a
+  date, everything learned.
+- The rules are checked by 43 checks that run on a Mac (`dicteval --check-trainer`).
+
+## 8. The screen
+
+- Results collect in a feed. A new lookup comes to the top of the screen and the earlier ones stay above it.
+- The source of every block is shown by its icon and fill: a book for the dictionary, sparkles for the model.
+- A word is added to the favourites by a swipe on its card, deliberate and long, so that scrolling is never taken
+  for it. There is no icon for it on the card.
+- A second tap on the speaker reads the word slowly.
+- Two looks, each with its own way of showing gender: Munich 72 as a colour field behind the word, Sapporo 72 as the
+  colour of the article. The three variants considered for Sapporo 72 were built in the app and compared on
+  screenshots.
+- Details and the reasons are in `DESIGN.md`.
+
+## 9. State and known limits
+
+A prototype, verified on one iPhone 17 Pro and in the simulator.
+
+- The content prepared by the large model has not been reviewed by a person. 779 lines are marked as unsure, and 186
+  of the 562 same-spelling groups as disputed.
+- 70,777 of the 225,698 entries (31%) have neither an English nor a Russian meaning: Wiktionary has none for them,
+  and the prepared meanings cover only part of that gap.
+- Known misses of the search: English words that are also German words (`go`, `see`, `house`), short irregular
+  Russian forms, inflected English forms.
+- On the phone only Gemma 4 E4B and the system's model were tested. The other open models were measured on a Mac.
+  The open models can invent explanations and grammar, and the system's model sometimes refuses harmless words.
+- The trainer has two kinds of multiple-choice exercises.
+- Not verified: VoiceOver, and the self-test on the phone after the latest changes to the search.
+- The app has not been distributed through TestFlight or the App Store.
+
+## 10. Open
+
+- Whether the licence of the dictionary data (CC BY-SA 4.0) and the App Store's terms go together has not been
+  settled.
+- Typed answers and answers checked by the model in the trainer.
+- Word sets served from a server instead of being built into the app: public sets for everyone, personal ones
+  through a link that carries a key. Planned, not built. Today the app reads `wortschatz.json` from its bundle when it
+  was built with private sets, and the demo set otherwise.
+- A review of the model-prepared content by a person.

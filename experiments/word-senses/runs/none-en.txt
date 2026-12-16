@@ -1,0 +1,102 @@
+dictionary entries: 225698 | model: Без модели | lang: en
+Ich rufe dich morgen an.
+  translation: -
+  rows: Ich→ich: I; me | rufe→anrufen: call; ring; challenge | dich→dich: you; yourself | morgen→morgen: tomorrow
+  ! rufe: not narrowed (call; ring; challenge)
+  ! morgen: not narrowed (tomorrow)
+Am Morgen trinke ich Kaffee.
+  translation: -
+  rows: Am→am: Precedes the superlative in adverbial and predicate use | Morgen→der Morgen: morning; morgen; east | trinke→trinken: drink; imbibe; toast | ich→ich: I; me | Kaffee→der Kaffee: coffee; afternoon coffee; afternoon tea
+  ! Morgen: not narrowed (morning; morgen; east)
+Die Bank ist heute geschlossen.
+  translation: -
+  rows: Die→die: the | Bank→die Bank: bench; pew; workbench | ist→sein: be; exist; have | heute→heute: today; now; nowadays | geschlossen→schließen: shut; close; lock
+  ! Bank: not narrowed (bench; pew; workbench)
+Wir sitzen auf einer Bank im Park.
+  translation: -
+  rows: Wir→wir: we | sitzen→sitzen: sit; perch; stay | auf→auf: on; upon; onto | einer→ein: a; an; one | Bank→die Bank: bench; pew; workbench | im→im: in the | Park→der Park: park; grounds
+  ! Bank: not narrowed (bench; pew; workbench)
+Das Schloss an der Tür ist kaputt.
+  translation: -
+  rows: Das→das: who; that; this | Schloss→das Schloss: lock; padlock; bolt | an→an: on; upon; to | der→der: who; that; him | Tür→die Tür: door; doorway | ist→sein: be; exist; have | kaputt→kaputt: destroyed; broken; bust
+  ! Schloss: not narrowed (lock; padlock; bolt)
+Wir besuchen das Schloss am Wochenende.
+  translation: -
+  rows: Wir→wir: we | besuchen→besuchen: visit; see; attend | das→das: who; that; this | Schloss→das Schloss: lock; padlock; bolt | am→am: Precedes the superlative in adverbial and predicate use | Wochenende→das Wochenende: weekend
+  ! Schloss: not narrowed (lock; padlock; bolt)
+Der Zug kommt um acht Uhr an.
+  translation: -
+  rows: Der→der: who; that; him | Zug→der Zug: train; platoon; traction | kommt→ankommen: arrive; depend; climatize | um→um: about; around; round | acht→acht: eight | Uhr→die Uhr: hours; o'clock; clock
+  ! kommt: not narrowed (arrive; depend; climatize)
+Sie sieht heute sehr müde aus.
+  translation: -
+  rows: Sie→sie: she; her; it | sieht→aussehen: look; seem; look like | heute→heute: today; now; nowadays | sehr→sehr: very; positively; lot | müde→müde: tired; sleepy; tired of it
+  ! sieht: not narrowed (look; seem; look like)
+Ich mache das Licht aus.
+  translation: -
+  rows: Ich→ich: I; me | mache→ausmachen: turn off; switch off; put out | das→das: who; that; this | Licht→das Licht: light; candle; eye of game
+  ! mache: not narrowed (turn off; switch off; put out)
+Das Gericht schmeckt sehr gut.
+  translation: -
+  rows: Das→das: who; that; this | Gericht→das Gericht: court; judgement / judgment; court house | schmeckt→schmecken: taste; smack; enjoy | sehr→sehr: very; positively; lot | gut→gut: good; well; all right
+  ! Gericht: not narrowed (court; judgement / judgment; court house)
+Das Gericht hat ihn verurteilt.
+  translation: -
+  rows: Das→das: who; that; this | Gericht→das Gericht: court; judgement / judgment; court house | hat→haben: forms the perfect aspect; have; own | ihn→ihn: dative of sie; them; him | verurteilt→verurteilt: sentenced; condemned
+  ! Gericht: not narrowed (court; judgement / judgment; court house)
+Ich muss noch Steuern zahlen.
+  translation: -
+  rows: Ich→ich: I; me | muss→müssen: have to; must; have to do something implied | noch→noch: still; yet; eventually | Steuern→das Steuer: helm; rudder; steering wheel | zahlen→zahlen: pay; atone; pay out
+  ! Steuern: entry das Steuer, expected die Steuer
+  ! Steuern: not narrowed (helm; rudder; steering wheel)
+Er steigt auf die Leiter.
+  translation: -
+  rows: Er→er: he; it; she | steigt→steigen: ascend; climb; enter | auf→auf: on; upon; onto | die→die: the | Leiter→die Leiter: ladder
+  ! Leiter: not narrowed (ladder)
+Der See ist im Winter gefroren.
+  translation: -
+  rows: Der→der: who; that; him | See→der See: lake | ist→sein: be; exist; have | im→im: in the | Winter→der Winter: winter | gefroren→gefroren: frozen
+  ! See: not narrowed (lake)
+Wir fahren im Sommer an die See.
+  translation: -
+  rows: Wir→wir: we | fahren→fahren: go at speed; go; run | im→im: in the | Sommer→der Sommer: summer | an→an: on; upon; to | die→die: the | See→die See: sea; ocean; sea condition
+  ! See: not narrowed (sea; ocean; sea condition)
+Mein Bruder zieht nächsten Monat um.
+  translation: -
+  rows: Mein→mein: my | Bruder→der Bruder: brother; monk | zieht→umziehen: move; change clothes; get changed | nächsten→nah: near; close; nearby | Monat→der Monat: month
+  ! zieht: not narrowed (move; change clothes; get changed)
+Er trägt einen blauen Mantel.
+  translation: -
+  rows: Er→er: he; it; she | trägt→tragen: carry; bear; wear | einen→ein: a; an; one | blauen→blau: blue; drunk; boozed | Mantel→der Mantel: coat; overcoat; lateral surface
+  ! trägt: not narrowed (carry; bear; wear)
+  ! blauen: not narrowed (blue; drunk; boozed)
+Sie hat die Prüfung bestanden.
+  translation: -
+  rows: Sie→sie: she; her; it | hat→haben: forms the perfect aspect; have; own | die→die: the | Prüfung→die Prüfung: check; checking; examination | bestanden→bestehen: succeed; pass; consist
+  ! bestanden: not narrowed (succeed; pass; consist)
+Das Team besteht aus fünf Personen.
+  translation: -
+  rows: Das→das: who; that; this | Team→das Team: team; staff; personnel | besteht→bestehen: succeed; pass; consist | aus→aus: out of; from; of | fünf→fünf: five | Personen→die Person: person; individual
+  ! besteht: not narrowed (succeed; pass; consist)
+Die Vase ist aus Ton.
+  translation: -
+  rows: Die→die: the | Vase→die Vase: vase | ist→sein: be; exist; have | aus→aus: out of; from; of | Ton→der Ton: tone; sound; note
+  ! Ton: not narrowed (tone; sound; note)
+Der Bus hält an jeder Ecke.
+  translation: -
+  rows: Der→der: who; that; him | Bus→der Bus: bus; coach | hält→halten: hold; keep; stop | an→an: on; upon; to | jeder→jeder: each; every; everyone | Ecke→die Ecke: corner; edge; angle
+  ! hält: not narrowed (hold; keep; stop)
+Das Flugzeug hebt pünktlich ab.
+  translation: -
+  rows: Das→das: who; that; this | Flugzeug→das Flugzeug: aeroplane; airplane; aeroplane aircraft | hebt→abheben: lift off; cut; take off | pünktlich→pünktlich: punctual; on time
+  ! hebt: not narrowed (lift off; cut; take off)
+Wir heben Geld am Automaten ab.
+  translation: -
+  rows: Wir→wir: we | heben→abheben: lift off; cut; take off | Geld→das Geld: money; dough | am→am: Precedes the superlative in adverbial and predicate use | Automaten→der Automat: automaton; machine; vending machine
+  ! heben: not narrowed (lift off; cut; take off)
+Der Strom ist ausgefallen.
+  translation: -
+  rows: Der→der: who; that; him | Strom→der Strom: large river; current; stream | ist→sein: be; exist; have | ausgefallen→ausgefallen: original; fancy; unusual
+  ! Strom: not narrowed (large river; current; stream)
+expected items: 33; entry right: 32 (the rules without a translation: 32; the old list: 12)
+meanings expected: 26; narrowed right: 0, narrowed wrong: 0, left open: 26

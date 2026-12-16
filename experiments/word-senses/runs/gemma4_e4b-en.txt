@@ -1,0 +1,80 @@
+dictionary entries: 225698 | model: Gemma 4 E4B | lang: en
+model status: ready
+model prepared in 1.1s
+Ich rufe dich morgen an.
+  translation: I will call you tomorrow. "Anrufen" is a separable verb.
+  rows: Ich→ich: I; me | rufe→anrufen: call; ring; challenge | dich→dich: you; yourself | morgen→morgen: tomorrow *
+  ! rufe: not narrowed (call; ring; challenge)
+Am Morgen trinke ich Kaffee.
+  translation: In the morning I drink coffee. Simple present tense.
+  rows: Am→am: Precedes the superlative in adverbial and predicate use | Morgen→der Morgen: morning * | trinke→trinken: drink * | ich→ich: I; me | Kaffee→der Kaffee: coffee *
+Die Bank ist heute geschlossen.
+  translation: The bank is closed today. "geschlossen" is the past participle of "schließen" (to close).
+  rows: Die→die: the | Bank→die Bank: bank * | ist→sein: be; exist; have | heute→heute: today * | geschlossen→schließen: close *
+Wir sitzen auf einer Bank im Park.
+  translation: We are sitting on a bench in the park. "Wir" is the subject pronoun "we."
+  rows: Wir→wir: we | sitzen→sitzen: sit * | auf→auf: on; upon; onto | einer→ein: a; an; one | Bank→die Bank: bench * | im→im: in the | Park→der Park: park *
+Das Schloss an der Tür ist kaputt.
+  translation: The lock on the door is broken. "Schloss" can also mean "castle."
+  rows: Das→das: who; that; this | Schloss→das Schloss: lock * | an→an: on; upon; to | der→der: who; that; him | Tür→die Tür: door * | ist→sein: be; exist; have | kaputt→kaputt: broken *
+Wir besuchen das Schloss am Wochenende.
+  translation: We are visiting the castle this weekend. "Besuchen" means to visit.
+  rows: Wir→wir: we | besuchen→besuchen: visit * | das→das: who; that; this | Schloss→das Schloss: castle * | am→am: Precedes the superlative in adverbial and predicate use | Wochenende→das Wochenende: weekend *
+Der Zug kommt um acht Uhr an.
+  translation: The train arrives at eight o'clock. "um" indicates a specific time.
+  rows: Der→der: who; that; him | Zug→der Zug: train * | kommt→ankommen: arrive * | um→um: about; around; round | acht→acht: eight * | Uhr→die Uhr: hours; o'clock; clock
+Sie sieht heute sehr müde aus.
+  translation: She looks very tired today. "Sie" is the subject pronoun.
+  rows: Sie→sie: she; her; it | sieht→aussehen: look * | heute→heute: today * | sehr→sehr: very; positively; lot | müde→müde: tired; sleepy; tired of it
+Ich mache das Licht aus.
+  translation: I turn off the light. "Licht" can be masculine or neuter depending on context, but here it refers to the light switch/fixture.
+  rows: Ich→ich: I; me | mache→ausmachen: turn off * | das→das: who; that; this | Licht→das Licht: light *
+Das Gericht schmeckt sehr gut.
+  translation: The dish tastes very good. "Das Gericht" means "the dish."
+  rows: Das→das: who; that; this | Gericht→das Gericht: dish * | schmeckt→schmecken: taste good * | sehr→sehr: very; positively; lot | gut→gut: good *
+Das Gericht hat ihn verurteilt.
+  translation: The court sentenced him. "Das Gericht" means "the court."
+  rows: Das→das: who; that; this | Gericht→das Gericht: court * | hat→haben: forms the perfect aspect; have; own | ihn→ihn: dative of sie; them; him | verurteilt→verurteilt: sentenced *
+Ich muss noch Steuern zahlen.
+  translation: I still have to pay taxes. "Steuern zahlen" is the common phrase for paying taxes.
+  rows: Ich→ich: I; me | muss→müssen: have to * | noch→noch: still * | Steuern→die Steuer: tax * | zahlen→zahlen: pay *
+Er steigt auf die Leiter.
+  translation: He climbs the ladder. "Auf" indicates movement towards something.
+  rows: Er→er: he; it; she | steigt→steigen: climb * | auf→auf: on; upon; onto | die→die: the | Leiter→die Leiter: ladder
+  ! Leiter: not narrowed (ladder)
+Der See ist im Winter gefroren.
+  translation: The lake is frozen in winter. "Der See" is masculine singular.
+  rows: Der→der: who; that; him | See→der See: lake * | ist→sein: be; exist; have | im→im: in the | Winter→der Winter: winter * | gefroren→gefroren: frozen *
+Wir fahren im Sommer an die See.
+  translation: We are going to the sea in the summer. "an die See fahren" means to go to the sea.
+  rows: Wir→wir: we | fahren→fahren: go at speed; go; run | im→im: in the | Sommer→der Sommer: summer * | an→an: on; upon; to | die→die: the | See→die See: sea *
+Mein Bruder zieht nächsten Monat um.
+  translation: My brother is moving next month. "Umziehen" means to move house.
+  rows: Mein→mein: my | Bruder→der Bruder: brother * | zieht→umziehen: move * | nächsten→nah: near; close; nearby | Monat→der Monat: month *
+Er trägt einen blauen Mantel.
+  translation: He is wearing a blue coat. "Tragen" means to wear.
+  rows: Er→er: he; it; she | trägt→tragen: wear * | einen→ein: a; an; one | blauen→blau: blue * | Mantel→der Mantel: coat *
+Sie hat die Prüfung bestanden.
+  translation: She passed the exam. "Sie" is the third-person singular pronoun.
+  rows: Sie→sie: she; her; it | hat→haben: forms the perfect aspect; have; own | die→die: the | Prüfung→die Prüfung: exam * | bestanden→bestehen: pass *
+Das Team besteht aus fünf Personen.
+  translation: The team consists of five people. "besteht aus" means "to consist of."
+  rows: Das→das: who; that; this | Team→das Team: team * | besteht→bestehen: consist * | aus→aus: out of; from; of | fünf→fünf: five * | Personen→die Person: person; individual
+Die Vase ist aus Ton.
+  translation: The vase is made of clay. "aus" indicates material origin.
+  rows: Die→die: the | Vase→die Vase: vase * | ist→sein: be; exist; have | aus→aus: out of; from; of | Ton→der Ton: clay *
+Der Bus hält an jeder Ecke.
+  translation: The bus stops on every corner. "Hält an" means "stops at/in."
+  rows: Der→der: who; that; him | Bus→der Bus: bus * | hält→halten: stop * | an→an: on; upon; to | jeder→jeder: each; every; everyone | Ecke→die Ecke: corner *
+Das Flugzeug hebt pünktlich ab.
+  translation: The plane takes off on time. "Abheben" means to take off.
+  rows: Das→das: who; that; this | Flugzeug→das Flugzeug: plane * | hebt→abheben: take off * | pünktlich→pünktlich: on time *
+Wir heben Geld am Automaten ab.
+  translation: We withdraw money from the ATM. "Abheben" means to withdraw.
+  rows: Wir→wir: we | heben→abheben: withdraw * | Geld→das Geld: money * | am→am: Precedes the superlative in adverbial and predicate use | Automaten→der Automat: automaton; machine; vending machine
+Der Strom ist ausgefallen.
+  translation: The power has gone out. Stromausfall means power outage.
+  rows: Der→der: who; that; him | Strom→der Strom: large river; current; stream | ist→sein: be; exist; have | ausgefallen→ausgefallen: original; fancy; unusual
+  ! Strom: not narrowed (large river; current; stream)
+expected items: 33; entry right: 33 (the rules without a translation: 32; the old list: 12)
+meanings expected: 26; narrowed right: 23, narrowed wrong: 0, left open: 3

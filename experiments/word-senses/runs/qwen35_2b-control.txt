@@ -1,0 +1,83 @@
+dictionary entries: 225698 | model: Qwen 3.5 2B | lang: ru
+model status: ready
+model prepared in 0.5s
+Ich hole dich um sieben Uhr ab.
+  translation: В семь часов я возьму тебя. Я буду тебя в семь часов.
+  rows: Ich→ich: я | hole→abholen: встречать; забирать; заходить | dich→dich: тебя | um→um: вокруг | sieben→sieben: семь * | Uhr→die Uhr: часы; часов; час
+  ! hole: not narrowed (встречать; забирать; заходить)
+Der Kiefer tut mir weh.
+  translation: Зубы болят. Зубы болят.
+  rows: Der→der: который; кто; что | Kiefer→der Kiefer: челюсть | tut→tun: делать; класть; положить | mir→mir: мне | weh→weh: увы; горе
+  ! Kiefer: not narrowed (челюсть)
+Im Wald stehen viele Kiefern.
+  translation: В лесу стоят многие сосны. Закон: «viele» (много) используется с существительными множественного числа.
+  rows: Im→im: в | Wald→der Wald: лес * | stehen→stehen: стоять * | viele→viel: много * | Kiefern→die Kiefer: сосна *
+Sie hat das Geld auf der Bank.
+  translation: Ей на банке есть деньги.  Грамматика: В этом предложении используется глагол «hat» (именно с окончанием -t), что указывает на прошедшее время.
+  rows: Sie→sie: она; её; они | hat→haben: иметь; владеть; получать | das→das: это; то; который | Geld→das Geld: деньги * | auf→auf: на; в; по | der→der: который; кто; что | Bank→die Bank: банк *
+Der Hahn kräht jeden Morgen.
+  translation: Голубь кричит каждый день.   **Замечание:** Глагол «kräuchen» (кричать) в значении «кричать» используется только с существительным «Hahn» (голубь).
+  rows: Der→der: который; кто; что | Hahn→der Hahn: петух; кран; водоразборный кран | kräht→krähen: кукарекать; каркать | jeden→jeder: каждый | Morgen→der Morgen: утро; доброе утро
+  ! Hahn: not narrowed (петух; кран; водоразборный кран)
+  ! Morgen: not narrowed (утро; доброе утро)
+Dreh bitte den Hahn zu.
+  translation: Сделайте поворот, чтобы открыть птицу. Действуйте, чтобы открыть птицу.
+  rows: Dreh→zudrehen: завёртывать; прикручивать; поворачиваться | bitte→bitte: пожалуйста; не за что; прошу | den→den: того; этого; которого | Hahn→der Hahn: петух; кран; водоразборный кран
+  ! Hahn: not narrowed (петух; кран; водоразборный кран)
+Wir machen am Samstag einen Ausflug.
+  translation: Мы делаем выходной в субботу. Замечание: в немецкой речи время обычно пишется с большой буквы.
+  rows: Wir→wir: мы | machen→machen: делать * | am→am: самый; наиболее; всего | Samstag→der Samstag: суббота * | einen→ein: один | Ausflug→der Ausflug: экскурсия; прогулка; поход
+  ! Ausflug: not narrowed (экскурсия; прогулка; поход)
+Mach bitte die Tür auf!
+  translation: Откройте дверь!  Нужно сказать: «Откройте дверь!» (откройте дверь!).
+  rows: Mach→aufmachen: открывать; раскрывать; отворять | bitte→bitte: пожалуйста; не за что; прошу | die→die: эта; эти | Tür→die Tür: дверь *
+  ! Mach: not narrowed (открывать; раскрывать; отворять)
+Das Messer ist sehr scharf.
+  translation: Масло очень острую. Масло — это слово, обозначающее масло.
+  rows: Das→das: это; то; который | Messer→das Messer: нож; лезвие | ist→sein: быть; существовать; случаться | sehr→sehr: очень; весьма; крайне | scharf→scharf: острый *
+Er stellt die Flasche auf den Tisch.
+  translation: На столе.  Грамматика: В предложении используется глагол "stellen" (ставить) в настоящем времени.
+  rows: Er→er: он | stellt→stellen: ставить; помещать; устанавливать | die→die: эта; эти | Flasche→die Flasche: бутылка; бутыль; баллон | auf→auf: на; в; по | den→den: того; этого; которого | Tisch→der Tisch: стол *
+  ! stellt: not narrowed (ставить; помещать; устанавливать)
+Ich schlage vor, dass wir gehen.
+  translation: Предлагаю, что мы идем.  Это предложение использует конструкцию «Ich schlage vor, dass...», что означает «Предлагаю, что...». В немецком языке такая конструкция часто используется для выражения предложения другого человека или мнения.
+  rows: Ich→ich: я | schlage→vorschlagen: предлагать * | dass→dass: что; чтобы; хоть бы | wir→wir: мы | gehen→gehen: идти; пойти; уходить / уйти
+Das Kind schläft schon.
+  translation: Ребенок уже спит.  **Замечание:** Обратите внимание на окончание «-s» в «schläft», которое указывает на 3-е лицо.
+  rows: Das→das: это; то; который | Kind→das Kind: ребёнок * | schläft→schlafen: спать; ночевать; переспать | schon→schon: уже *
+  ! schläft: not narrowed (спать; ночевать; переспать)
+Die Mutter weckt das Kind um sieben.
+  translation: Мать будит ребенка в семь.  **Грамматика:** В предложении используется глагол "wecken" (будить), который в значении "будить" (один раз) часто ставится в настоящем времени.
+  rows: Die→die: эта; эти | Mutter→die Mutter: мать * | weckt→wecken: будить * | das→das: это; то; который | Kind→das Kind: ребёнок * | um→um: вокруг | sieben→sieben: семь *
+Mein Vater arbeitet bei einer Bank.
+  translation: Мой отец работает в банке. Пример: Mein Vater arbeitet bei einer Bank.
+  rows: Mein→mein: мой | Vater→der Vater: отец * | arbeitet→arbeiten: работать * | bei→bei: у; при; возле | einer→ein: один | Bank→die Bank: банк *
+Der Himmel ist heute blau.
+  translation: Сегодня небо голубое.   Обычно это выражение означает, что погода晴朗 (ясная).
+  rows: Der→der: который; кто; что | Himmel→der Himmel: небо * | ist→sein: быть; существовать; случаться | heute→heute: сегодня * | blau→blau: голубой *
+Sie nimmt den Bus zur Arbeit.
+  translation: Она ездит на автобусе на работу. Грамматическое правило: В немецком языке глагол "nehmen" в этом контексте используется в форме "sie nimmt" (3-е лицо), а не "sie nimmt". Это стандартная форма для обозначения действия в 3-м лице.
+  rows: Sie→sie: она; её; они | nimmt→nehmen: брать; взять | den→den: того; этого; которого | Bus→der Bus: автобус * | zur→zur: к; в; на | Arbeit→die Arbeit: работа *
+Er nimmt seit einem Monat ab.
+  translation: С начала месяца он не работает.  Грамматика: Времена глагола «nehmen» (в значении «работать») в этом контексте указывает на прекращение деятельности.
+  rows: Er→er: он | nimmt→abnehmen: снять; снимать; отнимать | seit→seit: с; от; с тех пор как | einem→ein: один | Monat→der Monat: месяц *
+Die Preise steigen jedes Jahr.
+  translation: Цены растут каждый год.   Грамматика: 2. Person, 1. Plural.
+  rows: Die→die: эта; эти | Preise→der Preis: цена * | steigen→steigen: расти * | jedes→jedes: каждый; всякий | Jahr→das Jahr: год *
+Kommst du heute Abend mit?
+  translation: Вы пойдете сегодня вечером?  Настоящее время с вопросительным знаком.
+  rows: Kommst→mitkommen: сопроводить; приходить; прибывать | du→du: ты | heute→heute: сегодня * | Abend→der Abend: вечер *
+Ich bringe dir das Buch morgen zurück.
+  translation: Я верю вам книгу завтра.  Это глагол «bringen» (везти/носить), который в значении «возвращать» часто используется с дательным падежом.
+  rows: Ich→ich: я | bringe→zurückbringen: приносить обратно; возвращать; задерживать в развитии | dir→dir: тебе | das→das: это; то; который | Buch→das Buch: книга * | morgen→morgen: завтра *
+  ! bringe: not narrowed (приносить обратно; возвращать; задерживать в развитии)
+Der Strauß steht in der Vase.
+  translation: Стручок стоит в вазе. Это пример существительного множественного числа с прилагательным в винительном падеже.
+  rows: Der→der: который; кто; что | Strauß→der Strauß: страус | steht→stehen: стоять * | in→in: в; на; за | der→der: который; кто; что | Vase→die Vase: ваза *
+  ! Strauß: not narrowed (страус)
+Der Strauß kann nicht fliegen.
+  translation: Слон не может летать.  Это грамматическая ошибка: слон — это млекопитающее, а не птица.
+  rows: Der→der: который; кто; что | Strauß→der Strauß: страус | kann→können: уметь | nicht→nicht: не; нет; ни | fliegen→fliegen: летать *
+  ! Strauß: not narrowed (страус)
+expected items: 37; entry right: 37 (the rules without a translation: 37; the old list: 20)
+meanings expected: 24; narrowed right: 12, narrowed wrong: 0, left open: 12

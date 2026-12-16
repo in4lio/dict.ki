@@ -1,0 +1,42 @@
+P1	Ich habe keine Zeit.	У меня нет времени. ⏎ Это простое отрицание.	452
+P2	Es hängt davon ab, ob er kommt.	Зависит от того, придет ли он. ⏎ Используется для выражения условия.	451
+P3	Kannst du mir bitte helfen?	Помоги мне, пожалуйста. ⏎ Используйте "bitte" для вежливости.	457
+P4	Ich freue mich auf das Wochenende.	Я рад выходным. ⏎ Глагол "sich freuen auf" требует винительного падежа.	489
+P5	Er hat mich gestern angerufen.	Он звонил мне вчера. ⏎ Прошедшее время, Perfekt.	406
+P6	Wir müssen morgen früh aufstehen.	Нам нужно встать рано завтра. ⏎ Это повелительное наклонение.	417
+P7	Das kommt nicht in Frage.	Не в дело. ⏎ Это выражение нереализуемости.	388
+P8	Ich bin damit einverstanden.	Я с этим согласен. ⏎ Это формальное согласие.	387
+P9	Sie kümmert sich um ihre Eltern.	Она заботится о своих родителях. ⏎ Глагол kümmern sich требует дательного падежа.	514
+P10	Könnten Sie das bitte wiederholen?	Могли бы вы это повторить? ⏎ Используйте Konjunktiv II для вежливости.	471
+P11	Ich habe mich an das Wetter gewöhnt.	Я привык к погоде. ⏎ Глагол "sich gewöhnen" требует дательного падежа.	512
+P12	Der Zug fährt um halb neun ab.	Поезд отправляется в половине девятого. ⏎ Спряжение глагола "fahren" в Präsens.	491
+P13	Obwohl es regnet, gehen wir spazieren.	Хотя идет дождь, мы идем гулять. ⏎ Используется придаточное предложение.	469
+P14	Ich hätte gern einen Kaffee.	Хочу кофе. ⏎ Это вежливая форма просьбы.	388
+P15	Er tut so, als ob er nichts wüsste.	Он ведет себя так, как будто ничего не знает. ⏎ Используется для описания маски или притворства.	505
+P16	Das ist mir egal.	Мне всё равно. ⏎ Это выражение используется для обозначения безразличия.	416
+P17	Ich drücke dir die Daumen.	Надеюсь, что у тебя всё получится. ⏎ Используется как пожелание удачи.	462
+P18	Wir haben uns lange nicht gesehen.	У нас давно не виделись. ⏎ Используется Perfekt.	396
+P19	Worauf wartest du?	Что ты ждешь? ⏎ Это вопрос о том, что человек ожидает.	431
+P20	Ich bin gerade dabei, das Essen zu kochen.	Я сейчас готовлю еду. ⏎ Глагол "kochen" используется для приготовления пищи.	464
+P21	Sie hat den Termin leider absagen müssen.	Она вынуждена была отменить встречу. ⏎ Глагол absagen требует пассивной конструкции.	493
+P22	Je mehr ich lerne, desto besser verstehe ich.	Чем больше я учу, тем лучше понимаю. ⏎ Это сравнительная конструкция.	400
+P23	Mach dir keine Sorgen.	Не волнуйся. ⏎ Это повелительное наклонение.	386
+P24	Das Buch, das ich gerade lese, ist spannend.	Книга, которую я сейчас читаю, захватывающая. ⏎ Используйте придаточное предложение.	484
+P25	Ich bin auf dem Weg nach Hause.	Я в пути домой. ⏎ Это простое повествовательное предложение.	412
+P26	Er ist mit dem falschen Fuß aufgestanden.	Он встал не на ту ногу. ⏎ Используется пассивная конструкция.	448
+P27	Wann sind Sie geboren?	Когда вы родились? ⏎ Это вопрос о дате рождения.	389
+P28	Ich nehme an dem Kurs teil.	Я участвую в курсе. ⏎ Используйте Präsens.	395
+P29	Lass uns das auf morgen verschieben.	Давай перенесем это на завтра. ⏎ Используется модальный глагол "lassen" в повелительном наклонении.	541
+P30	Es tut mir leid, dass ich zu spät bin.	Мне жаль, что я опоздал. ⏎ Используйте "zu spät sein" для выражения опоздания.	516
+Q1	warten: С каким предлогом и падежом употребляется этот глагол?	глагол warten требует предлога auf с винительным падежом (Akkusativ).	732
+Q2	Mädchen: Почему это слово среднего рода?	Das Mädchen ist Neutrum. Es bezeichnet eine junge Frau oder eine weibliche Hausangestellte.	688
+Q3	helfen: Какой падеж требует этот глагол?	Требует Дательного падежа. ⏎ Governs: + Dativ. ⏎ Пример: Ich habe ihnen bei der Reparatur des Wagens geholfen.	940
+Q4	gehen: Как образуется Perfekt этого глагола?	Perfekt образуется с помощью вспомогательного глагола haben или sein и причастия прошедшего времени.	969
+Q5	kennen: Чем этот глагол отличается от wissen?	kennen bedeutet eher persönliche Bekanntschaft. ⏎ wissen ist allgemeинere, более широкая форма знания. ⏎ kennen oft impliziert личное знакомство. ⏎ zum Beispiel: Ich kenne diesen Mann.	992
+Q6	interessieren: С каким предлогом употребляется sich interessieren?	С интересieren используется предлог für. ⏎ Пример: Claudia interessiert sich für holländische Architektur.	834
+Q7	Tisch: Какое у этого слова множественное число?	Множественное число - die Tische. ⏎ Пример: Ich brauche zwei Tische.	790
+Q8	weil: Какой порядок слов после этого союза?	weil вводит придаточное предложение. ⏎ Hauptsatz vor dem Nebensatz. ⏎ Пример: Ich kann nicht kommen, weil ich krank bin.	931
+Q9	denken: Какие у этого глагола формы прошедшего времени?	Формы прошедшего времени: denkt, dachte, hat gedacht.	710
+Q10	Angst: С каким предлогом употребляется это слово?	Слово die Angst управляется предлогом vor в Дативе. Пример: Ich habe Angst vor großen Hunden.	780
+Q11	anrufen: Это отделяемый глагол? Приведи пример.	Это глагол. Пример: Ich habe ihn gerade angerufen.	826
+Q12	seit: Какой падеж после этого предлога?	seit используется как предлог. Он требует дательного падежа (Dativ) или винительного падежа (Akkusativ), в зависимости от контекста.	845

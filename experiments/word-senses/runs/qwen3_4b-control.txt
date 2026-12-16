@@ -1,0 +1,83 @@
+dictionary entries: 225698 | model: Qwen 3 4B | lang: ru
+model status: ready
+model prepared in 0.6s
+Ich hole dich um sieben Uhr ab.
+  translation: Ich hole dich um sieben Uhr ab.   Я заберу тебя в семь часов.   Употребление глагола "hole" в настоящем времени.
+  rows: Ich→ich: я | hole→abholen: встречать; забирать; заходить | dich→dich: тебя | um→um: вокруг | sieben→sieben: семь * | Uhr→die Uhr: часы; часов; час
+  ! hole: not narrowed (встречать; забирать; заходить)
+Der Kiefer tut mir weh.
+  translation: Дер Кифер тут мы.   Немецкое выражение, означающее "мне больно в челюсти".
+  rows: Der→der: который; кто; что | Kiefer→der Kiefer: челюсть | tut→tun: делать; класть; положить | mir→mir: мне | weh→weh: увы; горе
+  ! Kiefer: not narrowed (челюсть)
+Im Wald stehen viele Kiefern.
+  translation: Im Wald stehen viele Kiefern.   В лесу стоят много лиственниц.   Глагол "stehen" используется для обозначения положения объекта.
+  rows: Im→im: в | Wald→der Wald: лес * | stehen→stehen: стоять * | viele→viel: много * | Kiefern→die Kiefer: сосна
+  ! Kiefern: not narrowed (сосна)
+Sie hat das Geld auf der Bank.
+  translation: Она положила деньги на стол. Глагол «haben» в форме третьего лица единственного числа.
+  rows: Sie→sie: она; её; они | hat→haben: иметь; владеть; получать | das→das: это; то; который | Geld→das Geld: деньги * | auf→auf: на; в; по | der→der: который; кто; что | Bank→die Bank: скамейка; скамья; прилавок
+  ! Bank: not narrowed (скамейка; скамья; прилавок)
+Der Hahn kräht jeden Morgen.
+  translation: Der Hahn kräht jeden Morgen.   Соловьёчко поёт каждый день.   Глагол "kräht" в третьем лице ед. ч. в настоящем времени.
+  rows: Der→der: который; кто; что | Hahn→der Hahn: петух; кран; водоразборный кран | kräht→krähen: кукарекать; каркать | jeden→jeder: каждый | Morgen→der Morgen: утро; доброе утро
+  ! Hahn: not narrowed (петух; кран; водоразборный кран)
+  ! Morgen: not narrowed (утро; доброе утро)
+Dreh bitte den Hahn zu.
+  translation: Dreh bitte den Hahn zu.   Пожалуйста, поверните кран.   Верните кран вверх.
+  rows: Dreh→zudrehen: завёртывать; прикручивать; поворачиваться | bitte→bitte: пожалуйста; не за что; прошу | den→den: того; этого; которого | Hahn→der Hahn: кран *
+Wir machen am Samstag einen Ausflug.
+  translation: Wir machen am Samstag einen Ausflug.   Мы делаем поход в субботу.   Предложение использует глагол "machen" в настоящем времени.
+  rows: Wir→wir: мы | machen→machen: делать * | am→am: самый; наиболее; всего | Samstag→der Samstag: суббота * | einen→ein: один | Ausflug→der Ausflug: поход *
+Mach bitte die Tür auf!
+  translation: Пожалуйста, открой дверь!   Вербальном приказе используется imperativ.
+  rows: Mach→aufmachen: открывать * | bitte→bitte: пожалуйста; не за что; прошу | die→die: эта; эти | Tür→die Tür: дверь *
+Das Messer ist sehr scharf.
+  translation: Das Messer ist sehr scharf. – Острый нож.   Глагол "sein" используется для описания состояния предмета.
+  rows: Das→das: это; то; который | Messer→das Messer: нож * | ist→sein: быть; существовать; случаться | sehr→sehr: очень; весьма; крайне | scharf→scharf: острый *
+Er stellt die Flasche auf den Tisch.
+  translation: Er stellt die Flasche auf den Tisch.   Его ставит бутылку на стол.   Глагол "stellen" в третьем лице ед. ч.   "auf den Tisch" – на стол.   Предмет "die Flasche" – бутылка.
+  rows: Er→er: он | stellt→stellen: ставить * | die→die: эта; эти | Flasche→die Flasche: бутылка * | auf→auf: на; в; по | den→den: того; этого; которого | Tisch→der Tisch: стол *
+Ich schlage vor, dass wir gehen.
+  translation: Я предлагаю, чтобы мы пошли.   Инфинитив после "schlagen" используется для предложения, выражает совет.
+  rows: Ich→ich: я | schlage→vorschlagen: предлагать * | dass→dass: что; чтобы; хоть бы | wir→wir: мы | gehen→gehen: идти; пойти; уходить / уйти
+Das Kind schläft schon.
+  translation: Дети уже спят.   Нужно использовать глагол "schlafen" в форме "schlafen" (для третьего лица единственного числа).
+  rows: Das→das: это; то; который | Kind→das Kind: детка * | schläft→schlafen: спать; ночевать; переспать | schon→schon: уже *
+  ! schläft: not narrowed (спать; ночевать; переспать)
+Die Mutter weckt das Kind um sieben.
+  translation: Die Mutter weckt das Kind um sieben.   Мать встает ребенка в семь.   Нужно использовать "weckt" (действительный залог) для описания действия.
+  rows: Die→die: эта; эти | Mutter→die Mutter: мать * | weckt→wecken: будить; пробуждать; возбуждать | das→das: это; то; который | Kind→das Kind: ребёнок * | um→um: вокруг | sieben→sieben: семь *
+  ! weckt: not narrowed (будить; пробуждать; возбуждать)
+Mein Vater arbeitet bei einer Bank.
+  translation: Мой отец работает в банке.   Глагол "arbeiten" в третьем лице ед. ч. с частицей "bei".
+  rows: Mein→mein: мой | Vater→der Vater: отец * | arbeitet→arbeiten: работать * | bei→bei: у; при; возле | einer→ein: один | Bank→die Bank: банк *
+Der Himmel ist heute blau.
+  translation: Сегодня небо голубое.   Нормальный глагол 'sein' с прилагательным 'blau'.
+  rows: Der→der: который; кто; что | Himmel→der Himmel: небо * | ist→sein: быть; существовать; случаться | heute→heute: сегодня * | blau→blau: голубой *
+Sie nimmt den Bus zur Arbeit.
+  translation: Она ездит на автобусе на работу.   Глагол "nehmen" здесь в форме 3-го лица единственного числа.
+  rows: Sie→sie: она; её; они | nimmt→nehmen: брать; взять | den→den: того; этого; которого | Bus→der Bus: автобус * | zur→zur: к; в; на | Arbeit→die Arbeit: работа *
+Er nimmt seit einem Monat ab.
+  translation: Он несёт с момента прошлого месяца. Немецкое глагол в форме 3-го лица ед. ч. с частицей "seit" обозначает прямой смысл действия, которое началось в прошлом и продолжается.
+  rows: Er→er: он | nimmt→abnehmen: снять; снимать; отнимать | seit→seit: с; от; с тех пор как | einem→ein: один | Monat→der Monat: месяц *
+Die Preise steigen jedes Jahr.
+  translation: Die Preise steigen jedes Jahr.   Слово "jedes Jahr" означает "каждый год".   Грамматически верно, "jedes Jahr" используется для обозначения каждого года.
+  rows: Die→die: эта; эти | Preise→der Preis: цена; награда; приз | steigen→steigen: подниматься; возвышаться; набирать высоту | jedes→jedes: каждый; всякий | Jahr→das Jahr: год *
+  ! steigen: not narrowed (подниматься; возвышаться; набирать высоту)
+  ! Preise: not narrowed (цена; награда; приз)
+Kommst du heute Abend mit?
+  translation: Комст ду ёти абенд мит?   Вопрос о прибытии сегодня вечером.   Используется "kommst du" для спроса о прибытии.
+  rows: Kommst→mitkommen: сопроводить; приходить; прибывать | du→du: ты | heute→heute: сегодня; днесь; ныне | Abend→der Abend: вечер; вечернее время; запад
+Ich bringe dir das Buch morgen zurück.
+  translation: Ich bringe dir das Buch morgen zurück.   Я верну тебе книгу завтра.   Глагол "bringen" в форме 2-го лица, именительный падеж.
+  rows: Ich→ich: я | bringe→zurückbringen: приносить обратно; возвращать; задерживать в развитии | dir→dir: тебе | das→das: это; то; который | Buch→das Buch: книга * | morgen→morgen: завтра *
+  ! bringe: not narrowed (приносить обратно; возвращать; задерживать в развитии)
+Der Strauß steht in der Vase.
+  translation: Der Strauß steht in der Vase.   Растение стоит в вазе.   Правильное употребление глагола "stehen" для описания положения предмета.
+  rows: Der→der: который; кто; что | Strauß→der Strauß: страус | steht→stehen: стоять * | in→in: в; на; за | der→der: который; кто; что | Vase→die Vase: ваза *
+  ! Strauß: not narrowed (страус)
+Der Strauß kann nicht fliegen.
+  translation: Der Strauß kann nicht fliegen.   Страус не может летать.   Глагол "fliegen" в форме третьего лица одногласного числа.
+  rows: Der→der: который; кто; что | Strauß→der Strauß: страус * | kann→können: уметь | nicht→nicht: не; нет; ни | fliegen→fliegen: летать *
+expected items: 37; entry right: 37 (the rules without a translation: 37; the old list: 20)
+meanings expected: 24; narrowed right: 12, narrowed wrong: 0, left open: 12

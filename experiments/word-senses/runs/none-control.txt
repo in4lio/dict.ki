@@ -1,0 +1,93 @@
+dictionary entries: 225698 | model: Без модели | lang: ru
+Ich hole dich um sieben Uhr ab.
+  translation: -
+  rows: Ich→ich: я | hole→abholen: встречать; забирать; заходить | dich→dich: тебя | um→um: вокруг | sieben→sieben: семь | Uhr→die Uhr: часы; часов; час
+  ! hole: not narrowed (встречать; забирать; заходить)
+Der Kiefer tut mir weh.
+  translation: -
+  rows: Der→der: который; кто; что | Kiefer→der Kiefer: челюсть | tut→tun: делать; класть; положить | mir→mir: мне | weh→weh: увы; горе
+  ! Kiefer: not narrowed (челюсть)
+Im Wald stehen viele Kiefern.
+  translation: -
+  rows: Im→im: в | Wald→der Wald: лес | stehen→stehen: стоять; находиться; располагаться | viele→viel: много; гораздо | Kiefern→die Kiefer: сосна
+  ! Kiefern: not narrowed (сосна)
+Sie hat das Geld auf der Bank.
+  translation: -
+  rows: Sie→sie: она; её; они | hat→haben: иметь; владеть; получать | das→das: это; то; который | Geld→das Geld: деньги | auf→auf: на; в; по | der→der: который; кто; что | Bank→die Bank: скамейка; скамья; прилавок
+  ! Bank: not narrowed (скамейка; скамья; прилавок)
+Der Hahn kräht jeden Morgen.
+  translation: -
+  rows: Der→der: который; кто; что | Hahn→der Hahn: петух; кран; водоразборный кран | kräht→krähen: кукарекать; каркать | jeden→jeder: каждый | Morgen→der Morgen: утро; доброе утро
+  ! Hahn: not narrowed (петух; кран; водоразборный кран)
+  ! Morgen: not narrowed (утро; доброе утро)
+Dreh bitte den Hahn zu.
+  translation: -
+  rows: Dreh→zudrehen: завёртывать; прикручивать; поворачиваться | bitte→bitte: пожалуйста; не за что; прошу | den→den: того; этого; которого | Hahn→der Hahn: петух; кран; водоразборный кран
+  ! Hahn: not narrowed (петух; кран; водоразборный кран)
+Wir machen am Samstag einen Ausflug.
+  translation: -
+  rows: Wir→wir: мы | machen→machen: делать; совершать; выполнить | am→am: самый; наиболее; всего | Samstag→der Samstag: суббота | einen→ein: один | Ausflug→der Ausflug: экскурсия; прогулка; поход
+  ! Ausflug: not narrowed (экскурсия; прогулка; поход)
+Mach bitte die Tür auf!
+  translation: -
+  rows: Mach→aufmachen: открывать; раскрывать; отворять | bitte→bitte: пожалуйста; не за что; прошу | die→die: эта; эти | Tür→die Tür: дверь; дверца
+  ! Mach: not narrowed (открывать; раскрывать; отворять)
+Das Messer ist sehr scharf.
+  translation: -
+  rows: Das→das: это; то; который | Messer→das Messer: нож; лезвие | ist→sein: быть; существовать; случаться | sehr→sehr: очень; весьма; крайне | scharf→scharf: острый; резкий; тонкий
+  ! scharf: not narrowed (острый; резкий; тонкий)
+Er stellt die Flasche auf den Tisch.
+  translation: -
+  rows: Er→er: он | stellt→stellen: ставить; помещать; устанавливать | die→die: эта; эти | Flasche→die Flasche: бутылка; бутыль; баллон | auf→auf: на; в; по | den→den: того; этого; которого | Tisch→der Tisch: стол; обед; трапеза
+  ! stellt: not narrowed (ставить; помещать; устанавливать)
+Ich schlage vor, dass wir gehen.
+  translation: -
+  rows: Ich→ich: я | schlage→vorschlagen: предлагать | dass→dass: что; чтобы; хоть бы | wir→wir: мы | gehen→gehen: идти; пойти; уходить / уйти
+  ! schlage: not narrowed (предлагать)
+Das Kind schläft schon.
+  translation: -
+  rows: Das→das: это; то; который | Kind→das Kind: ребёнок; дитя; ребёнок сын | schläft→schlafen: спать; ночевать; переспать | schon→schon: уже; пожар; ну
+  ! schläft: not narrowed (спать; ночевать; переспать)
+Die Mutter weckt das Kind um sieben.
+  translation: -
+  rows: Die→die: эта; эти | Mutter→die Mutter: мать; мама; матка | weckt→wecken: будить; пробуждать; возбуждать | das→das: это; то; который | Kind→das Kind: ребёнок; дитя; ребёнок сын | um→um: вокруг | sieben→sieben: семь
+  ! weckt: not narrowed (будить; пробуждать; возбуждать)
+Mein Vater arbeitet bei einer Bank.
+  translation: -
+  rows: Mein→mein: мой | Vater→der Vater: отец; папа; праотцы | arbeitet→arbeiten: работать; трудиться; заниматься | bei→bei: у; при; возле | einer→ein: один | Bank→die Bank: скамейка; скамья; прилавок
+  ! Bank: not narrowed (скамейка; скамья; прилавок)
+Der Himmel ist heute blau.
+  translation: -
+  rows: Der→der: который; кто; что | Himmel→der Himmel: небо; небосвод; небеса | ist→sein: быть; существовать; случаться | heute→heute: сегодня; днесь; ныне | blau→blau: синий; голубой; лазурный
+  ! Himmel: not narrowed (небо; небосвод; небеса)
+  ! blau: not narrowed (синий; голубой; лазурный)
+Sie nimmt den Bus zur Arbeit.
+  translation: -
+  rows: Sie→sie: она; её; они | nimmt→nehmen: брать; взять | den→den: того; этого; которого | Bus→der Bus: автобус | zur→zur: к; в; на | Arbeit→die Arbeit: работа; труд; дело
+  ! Bus: not narrowed (автобус)
+Er nimmt seit einem Monat ab.
+  translation: -
+  rows: Er→er: он | nimmt→abnehmen: снять; снимать; отнимать | seit→seit: с; от; с тех пор как | einem→ein: один | Monat→der Monat: месяц; месячник
+Die Preise steigen jedes Jahr.
+  translation: -
+  rows: Die→die: эта; эти | Preise→der Preis: цена; награда; приз | steigen→steigen: подниматься; возвышаться; набирать высоту | jedes→jedes: каждый; всякий | Jahr→das Jahr: год
+  ! steigen: not narrowed (подниматься; возвышаться; набирать высоту)
+  ! Preise: not narrowed (цена; награда; приз)
+Kommst du heute Abend mit?
+  translation: -
+  rows: Kommst→mitkommen: сопроводить; приходить; прибывать | du→du: ты | heute→heute: сегодня; днесь; ныне | Abend→der Abend: вечер; вечернее время; запад
+Ich bringe dir das Buch morgen zurück.
+  translation: -
+  rows: Ich→ich: я | bringe→zurückbringen: приносить обратно; возвращать; задерживать в развитии | dir→dir: тебе | das→das: это; то; который | Buch→das Buch: книга; сценарий | morgen→morgen: завтра
+  ! bringe: not narrowed (приносить обратно; возвращать; задерживать в развитии)
+  ! morgen: not narrowed (завтра)
+Der Strauß steht in der Vase.
+  translation: -
+  rows: Der→der: который; кто; что | Strauß→der Strauß: страус | steht→stehen: стоять; находиться; располагаться | in→in: в; на; за | der→der: который; кто; что | Vase→die Vase: ваза
+  ! Strauß: not narrowed (страус)
+Der Strauß kann nicht fliegen.
+  translation: -
+  rows: Der→der: который; кто; что | Strauß→der Strauß: страус | kann→können: уметь | nicht→nicht: не; нет; ни | fliegen→fliegen: лететь; летать; вылететь
+  ! Strauß: not narrowed (страус)
+expected items: 37; entry right: 37 (the rules without a translation: 37; the old list: 20)
+meanings expected: 24; narrowed right: 0, narrowed wrong: 0, left open: 24

@@ -1,0 +1,24 @@
+# A control set for `--word-senses`: written on 16 December 2026 after the choice was tuned on sentences.tsv and
+# not used for tuning. Run it once per model; do not tune on it.
+Ich hole dich um sieben Uhr ab.	hole=abholen:забирать/заезжать/заходить/встречать | -ab
+Der Kiefer tut mir weh.	Kiefer=der Kiefer:челюсть
+Im Wald stehen viele Kiefern.	Kiefern=die Kiefer:сосна
+Sie hat das Geld auf der Bank.	Bank=die Bank:=банк
+Der Hahn kräht jeden Morgen.	Hahn=der Hahn:=петух | Morgen=der Morgen:утро
+Dreh bitte den Hahn zu.	Hahn=der Hahn:кран | Dreh=zudrehen | -zu
+Wir machen am Samstag einen Ausflug.	Ausflug=der Ausflug:экскурсия/прогулка/поход
+Mach bitte die Tür auf!	Mach=aufmachen:открывать | -auf
+Das Messer ist sehr scharf.	scharf=scharf:острый
+Er stellt die Flasche auf den Tisch.	stellt=stellen:ставить
+Ich schlage vor, dass wir gehen.	schlage=vorschlagen:предлагать | -vor
+Das Kind schläft schon.	schläft=schlafen:спать | schon=schon
+Die Mutter weckt das Kind um sieben.	weckt=wecken:будить
+Mein Vater arbeitet bei einer Bank.	Bank=die Bank:=банк | arbeitet=arbeiten
+Der Himmel ist heute blau.	Himmel=der Himmel:небо | blau=blau:синий/голубой
+Sie nimmt den Bus zur Arbeit.	nimmt=nehmen | Bus=der Bus:автобус
+Er nimmt seit einem Monat ab.	nimmt=abnehmen | -ab
+Die Preise steigen jedes Jahr.	steigen=steigen:расти/подниматься | Preise=der Preis:цена
+Kommst du heute Abend mit?	Kommst=mitkommen | -mit
+Ich bringe dir das Buch morgen zurück.	bringe=zurückbringen:возвращать/приносить обратно | morgen=morgen:завтра | -zurück
+Der Strauß steht in der Vase.	Strauß=der Strauß:букет
+Der Strauß kann nicht fliegen.	Strauß=der Strauß:страус

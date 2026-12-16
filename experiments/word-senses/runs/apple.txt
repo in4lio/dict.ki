@@ -1,0 +1,3 @@
+dictionary entries: 225698 | model: Apple Intelligence | lang: ru
+model status: unavailable("Модель Apple ещё загружается системой")
+model not available on this machine

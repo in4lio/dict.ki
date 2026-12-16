@@ -1,0 +1,42 @@
+P1	Ich habe keine Zeit.	У меня нет времени. ⏎ Дословно: Ich habe keine Zeit.	2379
+P2	Es hängt davon ab, ob er kommt.	Это зависит от того, придёт ли он. ⏎ Konjunktiv II (если бы он приходил) не нужен, так как это простое условие.	1872
+P3	Kannst du mir bitte helfen?	Можешь мне помочь? ⏎ Это вежливая форма обращения.	893
+P4	Ich freue mich auf das Wochenende.	Я с нетерпением жду выходных. ⏎ Буквально: Ich freue mich auf... (Я радуюсь чему-либо).	1547
+P5	Er hat mich gestern angerufen.	Он мне вчера позвонил. ⏎ Perfekt или Präteritum, оба варианта возможны.	1137
+P6	Wir müssen morgen früh aufstehen.	Нам нужно завтра рано встать. ⏎ "Aufstehen" – это устойчивое выражение.	1098
+P7	Das kommt nicht in Frage.	Это не в моих планах. ⏎ Буквально: "Это не в вопросе/рассматривается".	1343
+P8	Ich bin damit einverstanden.	Я согласен. ⏎ Это дословный и очень часто используемый оборот.	1020
+P9	Sie kümmert sich um ihre Eltern.	Она заботится о своих родителях. ⏎ "Sich kümmern um" – это возвратный глагол с предлогом "um".	1640
+P10	Könnten Sie das bitte wiederholen?	Не могли бы вы это повторить? ⏎ Это вежливая форма просьбы о повторении.	1205
+P11	Ich habe mich an das Wetter gewöhnt.	Я привык к погоде. ⏎ Perfekt с глаголом "sich gewöhnen" требует Präposition "an".	1457
+P12	Der Zug fährt um halb neun ab.	Поезд отправляется в половине девятого. ⏎ "Abfahren" означает "отправляться".	1174
+P13	Obwohl es regnet, gehen wir spazieren.	Хотя идёт дождь, мы идём гулять. ⏎ "Obwohl" требует придаточного предложения.	1303
+P14	Ich hätte gern einen Kaffee.	Я бы хотел кофе. ⏎ Вежливая форма просьбы.	894
+P15	Er tut so, als ob er nichts wüsste.	Он как будто ничего не знает. ⏎ Konjunktiv II (als ob) используется для выражения предположения.	1264
+P16	Das ist mir egal.	Мне все равно. ⏎ Дословно: Это мне безразлично.	942
+P17	Ich drücke dir die Daumen.	Я тебе удачи желаю. ⏎ Дословно это значит "Я держу за тебя кулаки", но в таком контексте это просто пожелание удачи.	1762
+P18	Wir haben uns lange nicht gesehen.	Мы давно не виделись. ⏎ Это очень естественная и вежливая фраза.	1113
+P19	Worauf wartest du?	На что ты ждешь? ⏎ Это очень распространенный вопрос.	960
+P20	Ich bin gerade dabei, das Essen zu kochen.	Я как раз готовлю еду. ⏎ Konjugation von "kochen" in Präsens.	1248
+P21	Sie hat den Termin leider absagen müssen.	Ей, к сожалению, пришлось отменить встречу. ⏎ "Absagen" требует Akkusativ (wen oder was?).	1443
+P22	Je mehr ich lerne, desto besser verstehe ich.	Чем больше я учу, тем лучше я понимаю. ⏎ Это пример конструкции "Je... desto..." (чем... тем...).	1378
+P23	Mach dir keine Sorgen.	Не волнуйся. ⏎ Это очень распространенная и вежливая форма.	1045
+P24	Das Buch, das ich gerade lese, ist spannend.	Книга, которую я сейчас читаю, интересная. ⏎ "Das Buch" - средний род, дательный падеж.	1538
+P25	Ich bin auf dem Weg nach Hause.	Я иду домой. ⏎ "Auf dem Weg" означает "в пути".	1073
+P26	Er ist mit dem falschen Fuß aufgestanden.	Он встал не с той ноги. ⏎ Дословно: Он встал с не той ноги.	1217
+P27	Wann sind Sie geboren?	Когда вы родились? ⏎ Формально вежливый вопрос о дате рождения.	1147
+P28	Ich nehme an dem Kurs teil.	Я участвую в курсе. ⏎ Die Präposition "an" mit Dativ ist hier richtig.	1271
+P29	Lass uns das auf morgen verschieben.	Давай перенесём это на завтра. ⏎ "Verschieben" означает отложить или перенести.	1310
+P30	Es tut mir leid, dass ich zu spät bin.	Мне жаль, что я опоздал. ⏎ Это вежливая форма извинения.	1233
+Q1	warten: С каким предлогом и падежом употребляется этот глагол?	Глагол часто употребляется с предлогом auf. ⏎ Он требует винительного падежа (Akkusativ). ⏎ Например: auf die Lieferung warten.	2340
+Q2	Mädchen: Почему это слово среднего рода?	Это слово всегда среднего рода. ⏎ Род в немецком языке не всегда совпадает с родом в русском. ⏎ Das Mädchen — это нейтральное слово, обозначающее девочку. ⏎ Оно грамматически нейтрально, хотя обозначает женщину.	2954
+Q3	helfen: Какой падеж требует этот глагол?	Глагол helfen требует дательного падежа (Dativ). ⏎ Он может употребляться с дательным падежом или с предлогом bei + дательный падеж. ⏎ Ich habe ihnen geholfen. ⏎ Ich habe ihnen bei der Reparatur geholfen.	3297
+Q4	gehen: Как образуется Perfekt этого глагола?	Perfekt образуется с глаголом sein. ⏎ Partizip II от gehen — gegangen. ⏎ Пример: Ich bin gegangen. ⏎ Это один из таких глаголов движения.	2756
+Q5	kennen: Чем этот глагол отличается от wissen?	kennen относится к личному знакомству или местности. ⏎ wissen относится к фактам или информации. ⏎ Ich kenne ihn, но не weiß, wo er wohnt. ⏎ Ich weiß, wo er wohnt, aber ich kenne ihn nicht.	2997
+Q6	interessieren: С каким предлогом употребляется sich interessieren?	С глаголом interessieren часто используется предлог für. ⏎ Es gibt auch andere Konstruktionen. ⏎ Например, sich für etwas interessieren. ⏎ Claudia interessiert sich für holländische Architektur.	2683
+Q7	Tisch: Какое у этого слова множественное число?	Множественное число: die Tische. ⏎ Это слово может означать и сам предмет мебели, и трапезу.	1985
+Q8	weil: Какой порядок слов после этого союза?	После weil в придаточном предложении глагол уходит в конец. ⏎ Ich kann nicht kommen, weil ich krank bin. ⏎ Es ist wichtig, dass du das weißt.	2571
+Q9	denken: Какие у этого глагола формы прошедшего времени?	Глагол denken имеет несколько форм прошедшего времени. ⏎ Прошедшее время (Präteritum): ich dachte. ⏎ Прошедшее совершенное время (Perfekt): ich habe gedacht.	2605
+Q10	Angst: С каким предлогом употребляется это слово?	С этим словом используются предлоги vor и um. ⏎ Vor + Dativ: Ich habe Angst vor großen Hunden. ⏎ Um + Akkusativ: Sie hat Angst um ihren Sohn.	2509
+Q11	anrufen: Это отделяемый глагол? Приведи пример.	Да, это отделяемый глагол. ⏎ При изменении он разделяется. ⏎ Например: Ich rufe ihn an. ⏎ Ich habe ihn angerufen.	2609
+Q12	seit: Какой падеж после этого предлога?	Предлог seit всегда требует дательного падежа (Dativ). ⏎ Например: seit letzter Woche. ⏎ Ich bin seit einer Woche krank.	2048

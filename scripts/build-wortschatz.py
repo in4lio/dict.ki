@@ -1,0 +1,839 @@
+#!/usr/bin/python3 -I
+# -*- coding: utf-8 -*-
+"""Builds the file the app's trainer reads from a folder of word sets.
+
+    /usr/bin/python3 -I scripts/build-wortschatz.py            # builds the sets and writes the file for the app
+    /usr/bin/python3 -I scripts/build-wortschatz.py --report   # the same, and prints coverage and differences
+    /usr/bin/python3 -I scripts/build-wortschatz.py --tasks    # the same, and writes one task file per block
+    /usr/bin/python3 -I scripts/build-wortschatz.py --check <sets>/prepared/themen/01-01.tsv ...
+                                                               # checks these prepared files only; writes nothing
+    /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets --app my-sets/build/wortschatz.json
+                                                               # another folder of sets, another file for the app
+
+Which sets: private/wortschatz when that folder is there (the owner's own sets; they are not part of the public
+repository), otherwise demo-set. --sets <folder> names another folder; it takes the sets, the prepared files and
+build/ from there.
+
+Which file for the app: DictKI/Resources/wortschatz.json for the private sets (git ignores it; the app reads it when it
+is there) and DictKI/Resources/wortschatz-demo.json for the demo set. Any other folder is written to
+<folder>/build/wortschatz.json unless --app <file> names a file. The file holds the tree of groups and blocks, and for
+every unit what the trainer shows and the answer options of the two choice exercises.
+
+Reads <sets>/wortschatz_*.md (the source; this script never changes it) and DictKI/Resources/dict.sqlite.
+A line of a set is "- <German> — <Russian>"; "## " starts a group and "### " a block. A heading is
+"<German> — <Russian>"; a set that has English titles too writes "<German> — <Russian> — <English>".
+A folder of sets can hold order.txt, one set per line ("themen" for wortschatz_themen.md): the order of the sets in
+the app. Without that file the order is SET_ORDER.
+
+For every word of a line the script finds the dictionary entry with the same spelling and part of speech and copies
+its English meaning, key forms, frequency rank, a few examples and its prepositions. It does not check that the
+dictionary entry and its examples carry the meaning the set gives: that needs a reader, human or model.
+
+Sentences in the meaning of the set, their translations and the English meanings are prepared by a large language
+model, block by block: a task file from <sets>/build/tasks/ and the instructions for prepared lines go in, a file
+<sets>/prepared/<set>/<group>-<block>.tsv comes back. The script checks every such line and copies the lines that
+pass into sets.json.
+
+Standard library only.
+"""
+import collections
+import datetime
+import glob
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The owner's own sets are not part of the public repository: they lie in private/wortschatz when that folder is there.
+# Without it the script builds the demo set.
+PRIVATE_SETS = os.path.join(REPO, 'private', 'wortschatz')
+DEMO_SETS = os.path.join(REPO, 'demo-set')
+SETS = PRIVATE_SETS if os.path.isdir(PRIVATE_SETS) else DEMO_SETS
+OUT = os.path.join(SETS, 'build', 'sets.json')
+DICT = os.path.join(REPO, 'DictKI', 'Resources', 'dict.sqlite')
+
+ARTICLES = ('der', 'die', 'das')
+PREPOSITIONS = ('als', 'an', 'auf', 'aus', 'bei', 'durch', 'für', 'gegen', 'gegenüber', 'hinter', 'in', 'mit', 'nach', 'neben',
+                'ohne', 'über', 'um', 'unter', 'von', 'vor', 'wegen', 'zu', 'zwischen')
+PREP = '|'.join(PREPOSITIONS)
+GOVERNMENT = re.compile(r'\b(%s)\b\s*\+\s*(Akk|Dat|Gen)\.' % PREP)
+EXAMPLES_PER_WORD = 3
+RESOURCES = os.path.join(REPO, 'DictKI', 'Resources')
+
+
+def app_file_for(sets):
+    """-> the file inside the app that a folder of sets is built into. The app reads wortschatz.json when it is there
+    (private sets; the file is ignored by git) and wortschatz-demo.json otherwise. Any other folder gets a file of its
+    own, so that it cannot replace either by accident."""
+    if os.path.abspath(sets) == PRIVATE_SETS:
+        return os.path.join(RESOURCES, 'wortschatz.json')
+    if os.path.abspath(sets) == DEMO_SETS:
+        return os.path.join(RESOURCES, 'wortschatz-demo.json')
+    return os.path.join(sets, 'build', 'wortschatz.json')
+
+
+APP = app_file_for(SETS)
+# a set whose file holds several groups needs a name of its own; the other sets are named by their one group
+SET_TITLES = {'themen': {'de': 'Themen', 'ru': 'Тематическая лексика', 'en': 'Topics'}}
+SET_ORDER = ('themen', 'unregelmaessige_verben', 'praepositionen', 'nomen_verb_verbindungen')
+WRONG_OPTIONS = 6
+NEAR_UNITS = 8
+PREPARED = os.path.join(SETS, 'prepared')
+TASKS = os.path.join(SETS, 'build', 'tasks')
+PREPARED_FIELDS = ('item', 'en', 'sentence_de', 'sentence_ru', 'sentence_en', 'source', 'short_ru', 'short_de')
+REFLEXIVE = {'mich', 'dich', 'sich', 'uns', 'euch', 'mir', 'dir'}
+# forms of haben, sein and werden: beside one of them, a form like "besucht" is the participle, not "er besucht"
+AUXILIARIES = set('habe hast hat haben habt hatte hattest hatten hattet hätte hättest hätten hättet '
+                  'bin bist ist sind seid war warst waren wart wäre wärst wären wärt sei seien gewesen '
+                  'werde wirst wird werden werdet wurde wurdest wurden wurdet würde würden worden'.split())
+# which cell of a verb's table a form stands for when it fits several: "übersetzt" is "er übersetzt" before "du übersetzt"
+TENSES = ('Präsens', 'Präteritum', 'Konjunktiv II', 'Imperativ')
+PERSONS = ('er/sie/es', 'sie', 'wir', 'ich', 'ihr', 'du')
+# preposition + article written as one word
+CONTRACTED = {'am': 'an', 'ans': 'an', 'aufs': 'auf', 'beim': 'bei', 'durchs': 'durch', 'fürs': 'für', 'im': 'in',
+              'ins': 'in', 'übers': 'über', 'ums': 'um', 'unterm': 'unter', 'vom': 'von', 'vorm': 'vor', 'zum': 'zu', 'zur': 'zu'}
+
+
+def strip_marks(word):
+    return word.strip(' ,;()…')
+
+
+def words_of(segment):
+    """A head or one ' · ' part of a line -> [(lemma, part of speech or None, article or None, reflexive, as written)],
+    or None for a phrase."""
+    found = []
+    for alternative in [a.strip() for a in segment.split(' / ')]:
+        written = alternative
+        reflexive = bool(re.match(r'^\(?sich\)? ', alternative))
+        alternative = re.sub(r'\(.*?\)', ' ', alternative).strip()
+        alternative = re.sub(r',\s*(Pl\..*|[-–]\w*)$', '', alternative).strip()
+        words = alternative.split()
+        if not words:
+            continue
+        if words[0] in ARTICLES and len(words) == 2:
+            found.append((strip_marks(words[1]), 'noun', words[0], False, written))
+        elif words[0] == 'sich' and len(words) == 2:
+            found.append((strip_marks(words[1]), 'verb', None, True, written))
+        elif len(words) == 1:
+            word = strip_marks(words[0])
+            found.append((word, 'noun' if word[:1].isupper() else None, None, reflexive, written))
+        else:
+            return None
+    return found
+
+
+def plural_of(lemma, head):
+    """The plural the set gives for a noun, written out; None when the set gives none."""
+    m = re.search(r',\s*Pl\.\s*(?:die\s+)?([^\s/]+)', head)
+    if m:
+        return strip_marks(m.group(1))
+    m = re.search(r'%s,\s*([-–])(\w*)' % re.escape(lemma), head)
+    if m:
+        return lemma + m.group(2)
+    return None
+
+
+def parse(kind, german):
+    item = {'words': [], 'phrase': None, 'forms': None, 'case': [],
+            'government': [m.group(1) + ' + ' + m.group(2) + '.' for m in GOVERNMENT.finditer(german)]}
+    parts = [p.strip() for p in german.split(' · ')]
+    if kind == 'praepositionen':
+        # verb · noun · adjective · prepositions: the last part is the prepositions
+        item['family'] = True
+        item['parts'] = len(parts) - 1
+        after_noun = False
+        for number, part in enumerate(parts[:-1]):
+            alternatives = words_of(part) or []
+            for position, (lemma, pos, article, reflexive, written) in enumerate(alternatives):
+                if pos is None and after_noun and not reflexive:
+                    pos = 'adj'
+                item['words'].append({'lemma': lemma, 'pos': pos, 'article': article, 'reflexive': reflexive,
+                                      # a part with one word keeps its text; "der Entschluss / die Entschlossenheit" gives two keys
+                                      'written': part if len(alternatives) == 1 else written,
+                                      'part': number, 'alternative': position, 'alternatives': len(alternatives)})
+            after_noun = after_noun or any(a[1] == 'noun' for a in alternatives)
+        return item
+    head = parts[0]
+    if len(parts) > 1:
+        item['forms'] = parts[1]
+    core = GOVERNMENT.sub('', head)
+    # a case without a preposition: "bereuen + Akk."
+    item['case'] = [c + '.' for c in re.findall(r'\+\s*(Akk|Dat|Gen)\.', core)]
+    core = re.sub(r'\(?\+\s*(Akk|Dat|Gen)\.\)?', '', core)
+    if item['government']:
+        core = re.sub(r'\b(%s)\b(?=\s*(/|$))' % PREP, '', core)    # what "zu / mit + Dat." leaves behind
+    core = re.sub(r'(\s*/\s*)+$', '', core).strip(' ,')
+    single = words_of(core)
+    if single is None:
+        item['phrase'] = core
+        words = [strip_marks(w) for w in re.sub(r'\(.*?\)', ' ', core).split()]
+        words = [w for w in words if w and w not in ('zu', 'dass', '/')]
+        # an infinitive phrase ends with its verb; nouns are written with a capital letter
+        if words and words[-1][:1].islower() and (words[-1].endswith(('en', 'ln', 'rn')) or words[-1] in ('sein', 'tun')):
+            item['words'].append({'lemma': words[-1], 'pos': 'verb', 'article': None, 'reflexive': core.startswith('sich ')})
+        for word in words[:-1]:
+            if word[:1].isupper():
+                item['words'].append({'lemma': word, 'pos': 'noun', 'article': None, 'reflexive': False})
+        return item
+    for lemma, pos, article, reflexive, _ in single:
+        if item['forms'] and pos is None:
+            pos = 'verb'
+        word = {'lemma': lemma, 'pos': pos, 'article': article, 'reflexive': reflexive}
+        if pos == 'noun':
+            plural = plural_of(lemma, head)
+            if plural:
+                word['plural'] = plural
+        item['words'].append(word)
+    return item
+
+
+class Dictionary:
+    def __init__(self, path):
+        self.db = sqlite3.connect('file:%s?mode=ro' % path, uri=True)
+        self.db.row_factory = sqlite3.Row
+
+    ENTRY = ('SELECT e.id, e.lemma, e.pos, e.article, e.key_forms, e.freq_rank, COALESCE(e.en, g.en) AS en, '
+             'COALESCE(e.ru, g.ru) AS ru, (SELECT 1 FROM homonym_main h WHERE h.entry_id = e.id) AS main '
+             'FROM entry e LEFT JOIN gloss_ai g ON g.entry_id = e.id ')
+
+    def find(self, word):
+        """-> (entry row or None, how it was found)."""
+        lemma, pos, article = word['lemma'], word['pos'], word['article']
+        rows = self.db.execute(self.ENTRY + 'WHERE e.lemma = ?', (lemma,)).fetchall()
+        how = 'lemma'
+        if not rows:
+            # a plural or another form inside a phrase ("Sorgen"), or a participle used as an adjective ("erholt")
+            rows = self.db.execute(self.ENTRY + 'WHERE e.id IN (SELECT entry_id FROM form WHERE form = ?)', (lemma,)).fetchall()
+            how = 'form'
+        if not rows:
+            return None, None
+
+        def rank(row):
+            return ((pos is None or row['pos'] == pos) * 8 + (article is not None and row['article'] == article) * 4
+                    + bool(row['main']) * 2 + bool(row['ru']), -(row['freq_rank'] or 10 ** 9))
+        best = max(rows, key=rank)
+        if how == 'lemma' and pos and pos != 'adj' and best['pos'] != pos:
+            return None, None
+        return best, how
+
+    def forms(self, entry_id):
+        return {token.lower() for (form,) in self.db.execute('SELECT form FROM form WHERE entry_id = ?', (entry_id,)) for token in form.split()}
+
+    def paradigm(self, entry_id):
+        """-> [(label, [the form and its variants])] in the order of the dictionary's table of forms."""
+        rows = self.db.execute('SELECT label, value FROM forms_table WHERE entry_id = ? ORDER BY ord', (entry_id,))
+        return [(label, [v.strip() for v in value.split(' / ')]) for label, value in rows]
+
+    def examples(self, entry_id):
+        rows = self.db.execute('SELECT de, ru, en FROM example WHERE entry_id = ? AND length(de) BETWEEN 15 AND 140', (entry_id,)).fetchall()
+        rows.sort(key=lambda r: (not r['ru'], not r['en'], abs(len(r['de']) - 60)))
+        return [{'de': r['de'], 'ru': r['ru'], 'en': r['en']} for r in rows[:EXAMPLES_PER_WORD]]
+
+    def government(self, entry_id):
+        rows = self.db.execute('SELECT pattern, example_de, example_ru, example_en FROM government WHERE entry_id = ? ORDER BY ord', (entry_id,))
+        return [{'pattern': r['pattern'], 'de': r['example_de'], 'ru': r['example_ru'], 'en': r['example_en']} for r in rows]
+
+    def expression(self, phrase):
+        key = re.sub(r'\(.*?\)', ' ', phrase)
+        key = re.sub(r'\b(jemandem|jemanden|jemand|etwas)\b', ' ', key)
+        key = ' '.join(key.replace('…', ' ').replace(',', ' ').lower().split())
+        row = self.db.execute('SELECT de, ru, en FROM expression WHERE lower(de) = ? LIMIT 1', (key,)).fetchone()
+        return {'de': row['de'], 'ru': row['ru'], 'en': row['en']} if row else None
+
+
+def title(text):
+    """"German — Russian", or "German — Russian — English": the English title is there only when the set gives it."""
+    german, _, rest = text.partition(' — ')
+    russian, _, english = rest.partition(' — ')
+    found = {'de': german.strip(), 'ru': russian.strip() or None}
+    if english.strip():
+        found['en'] = english.strip()
+    return found
+
+
+def read_sets(dictionary):
+    groups = []
+    # only the files of the sets: a README beside them is not a set
+    for path in sorted(glob.glob(os.path.join(SETS, 'wortschatz_*.md'))):
+        kind = os.path.basename(path)[len('wortschatz_'):-len('.md')]
+        group = block = None
+        for line in open(path, encoding='utf-8'):
+            line = line.rstrip('\n')
+            if line.startswith('## '):
+                group = dict(title(line[3:]), file=kind, blocks=[])
+                group['n'] = 1 + sum(g['file'] == kind for g in groups)
+                groups.append(group)
+            elif line.startswith('### '):
+                block = dict(title(line[4:]), items=[])
+                block['id'] = '%02d-%02d' % (group['n'], len(group['blocks']) + 1)
+                group['blocks'].append(block)
+            elif line.startswith('- ') and ' — ' in line:
+                german, russian = line[2:].split(' — ', 1)
+                item = dict({'de': german, 'ru': russian}, **parse(kind, german))
+                for word in item['words']:
+                    entry, how = dictionary.find(word)
+                    if entry is None:
+                        word['dict'] = None
+                        continue
+                    word['dict'] = {
+                        '_id': entry['id'], 'lemma': entry['lemma'], 'pos': entry['pos'], 'article': entry['article'], 'found_by': how,
+                        'key_forms': entry['key_forms'], 'freq_rank': entry['freq_rank'], 'en': entry['en'], 'ru': entry['ru'],
+                        'examples': dictionary.examples(entry['id']), 'government': dictionary.government(entry['id']),
+                    }
+                if item['phrase']:
+                    item['expression'] = dictionary.expression(item['phrase'])
+                block['items'].append(item)
+    return groups
+
+
+def units_of_item(item):
+    """What a learner studies in one line: the line itself, or every word of a family line.
+    -> [(key, word or None, Russian meaning)]"""
+    if not item.get('family'):
+        return [(item['de'], item['words'][0] if len(item['words']) == 1 and not item['phrase'] else None, item['ru'])]
+    russian = [p.strip() for p in item['ru'].split(' · ')]
+    result = []
+    for word in item['words']:
+        meaning = item['ru']
+        if len(russian) == item['parts']:
+            meaning = russian[word['part']]
+            choices = [c.strip() for c in meaning.split(' / ')]
+            if word['alternatives'] > 1 and len(choices) == word['alternatives']:
+                meaning = choices[word['alternative']]
+        result.append((word['written'] + ' | ' + item['de'], word, meaning))
+    return result
+
+
+def unit_kind(item, word):
+    """What a unit is: a phrase, or the part of speech of its word."""
+    if item['phrase']:
+        return 'phrase'
+    if (word or {}).get('pos') == 'adj':
+        return 'adj'
+    found = word['dict'] if word and word['dict'] else {}
+    return found.get('pos') or (word or {}).get('pos') or 'word'
+
+
+def write_tasks(groups):
+    os.makedirs(TASKS, exist_ok=True)
+    written = 0
+    for group in groups:
+        for block in group['blocks']:
+            lines = []
+            for item in block['items']:
+                for key, word, meaning in units_of_item(item):
+                    found = word['dict'] if word and word['dict'] else None
+                    kind = unit_kind(item, word)
+                    forms = item['forms'] or (found or {}).get('key_forms') or '-'
+                    candidates = ' ## '.join('D%d: %s || %s' % (n + 1, e['de'], e['ru'] or '')
+                                             for n, e in enumerate((found or {}).get('examples') or [])) or '-'
+                    government = '; '.join(item['government']) or ' '.join('+ ' + c for c in item['case']) or '-'
+                    lines.append('\t'.join([key, meaning, kind, forms, government, candidates]))
+            with open(os.path.join(TASKS, '%s-%s.txt' % (group['file'], block['id'])), 'w', encoding='utf-8') as out:
+                out.write('\n'.join(lines) + '\n')
+            written += 1
+    return written
+
+
+def marked(text, left, right):
+    return re.findall(re.escape(left) + r'(.*?)' + re.escape(right), text)
+
+
+def plain(text):
+    return re.sub(r'[\[\]{}]', '', text).replace(' (?)', '').strip()
+
+
+def check_prepared(row, item, word, dictionary):
+    """-> list of what is wrong with one prepared line; empty when it passes."""
+    wrong = []
+    if any(not row[f].strip() for f in PREPARED_FIELDS):
+        wrong.append('an empty field')
+    for field in ('sentence_de', 'sentence_ru', 'sentence_en'):
+        if row[field].count('[') != row[field].count(']') or not marked(row[field], '[', ']'):
+            wrong.append('%s: no marked word, or brackets do not match' % field)
+    # every marked German word must be a form of a word of the item, a word of the phrase, or a reflexive pronoun
+    allowed = set(REFLEXIVE)
+    unknown = []
+    for w in ([word] if word else item['words']):
+        allowed.add(w['lemma'].lower())
+        if w.get('plural'):
+            allowed.add(w['plural'].lower())
+        if w['dict']:
+            allowed |= dictionary.forms(w['dict']['_id'])
+        else:
+            unknown.append(w['lemma'].lower())
+    if item['phrase']:
+        allowed |= {strip_marks(t).lower().strip('.!?') for t in item['phrase'].split()}
+    for span in marked(row['sentence_de'], '[', ']'):
+        for token in span.split():
+            token = strip_marks(token).lower().strip('.!?')
+            if token and token not in allowed and not any(token == 'zu' + a or (a.endswith(token) and len(token) > 3) for a in allowed) \
+                    and not any(token.startswith(u) and len(token) - len(u) <= 3 for u in unknown) \
+                    and not any(len(a) > 4 and token.startswith(a) and token[len(a):] in ('e', 'en', 'er', 'es', 'em') for a in allowed):
+                wrong.append('marked "%s" is not a known form of the item' % token)
+    if item['government']:
+        spans = marked(row['sentence_de'], '{', '}')
+        wanted = {g.split(' + ')[0] for g in item['government']}
+        first = [CONTRACTED.get(s.split()[0].lower(), s.split()[0].lower()) for s in spans if s.split()]
+        if not spans:
+            wrong.append('no {preposition} although the item has one')
+        elif not any(f in wanted for f in first):
+            wrong.append('{%s} is not a preposition of the item (%s)' % (spans[0], ', '.join(sorted(wanted))))
+    elif '{' in row['sentence_de']:
+        wrong.append('curly braces although the item has no preposition')
+    source = row['source'].strip()
+    if not re.fullmatch(r'D[1-3]|N', source):
+        wrong.append('source "%s"' % source)
+    elif source != 'N':
+        candidates = (word or (item['words'][0] if item['words'] else {})).get('dict') or {}
+        examples = candidates.get('examples') or []
+        n = int(source[1]) - 1
+        if n >= len(examples) or plain(row['sentence_de']) != examples[n]['de'].strip():
+            wrong.append('source %s, but the sentence is not that candidate unchanged' % source)
+    is_verb = bool(item['forms']) or bool(word and (word['pos'] == 'verb' or (word['pos'] is None and (word['dict'] or {}).get('pos') == 'verb')))
+    if is_verb and (row['short_ru'].strip() == '-' or row['short_de'].strip() == '-'):
+        wrong.append('a verb without the short pair')
+    return wrong
+
+
+def load_prepared(groups, dictionary):
+    """Copies the prepared lines that pass the check into the items. -> (counts, problems)"""
+    count, problems = collections.Counter(), []
+    for group in groups:
+        for block in group['blocks']:
+            expected = {}
+            for item in block['items']:
+                for key, word, _ in units_of_item(item):
+                    expected[key] = (item, word)
+                    count['units'] += 1
+            path = os.path.join(PREPARED, group['file'], block['id'] + '.tsv')
+            if not os.path.exists(path):
+                continue
+            count['blocks prepared'] += 1
+            where = os.path.relpath(path, REPO)
+            seen = set()
+            for number, line in enumerate(open(path, encoding='utf-8'), 1):
+                line = line.rstrip('\n')
+                if not line:
+                    continue
+                fields = line.split('\t')
+                if len(fields) != len(PREPARED_FIELDS):
+                    problems.append('%s:%d: %d fields, not %d' % (where, number, len(fields), len(PREPARED_FIELDS)))
+                    continue
+                row = dict(zip(PREPARED_FIELDS, fields))
+                if row['item'] not in expected:
+                    problems.append('%s:%d: not an item of this block: %s' % (where, number, row['item']))
+                    continue
+                if row['item'] in seen:
+                    problems.append('%s:%d: the item appears twice: %s' % (where, number, row['item']))
+                    continue
+                seen.add(row['item'])
+                item, word = expected[row['item']]
+                wrong = check_prepared(row, item, word, dictionary)
+                if wrong:
+                    problems += ['%s:%d: %s: %s' % (where, number, row['item'], w) for w in wrong]
+                    count['units that failed the check'] += 1
+                    continue
+                content = {f: row[f] for f in PREPARED_FIELDS[1:]}
+                content['unsure'] = any('(?)' in v for v in content.values())
+                count['units prepared'] += 1
+                count['units marked unsure'] += content['unsure']
+                count['units with a dictionary sentence'] += row['source'] != 'N'
+                (word if word is not None and item.get('family') else item)['prepared'] = content
+            for key in expected:
+                if key not in seen:
+                    problems.append('%s: no line for: %s' % (where, key))
+    return count, problems
+
+
+# ---- the file for the app ----
+
+def unit_id(file, key):
+    return hashlib.sha1((file + '\n' + key).encode('utf-8')).hexdigest()[:12]
+
+
+def joined(form):
+    """"gab auf" -> "aufgab": a separable verb at the end of a subordinate clause."""
+    parts = form.split()
+    return ''.join(reversed(parts)) if len(parts) == 2 else form
+
+
+def bare(form):
+    """A verb form of the dictionary without the reflexive pronoun some cells carry: "kennen sich aus" -> "kennen aus"."""
+    return ' '.join(t for t in form.split() if t.lower() not in REFLEXIVE)
+
+
+def without_doubt(text):
+    """A prepared field without the mark the model adds when it is not sure."""
+    return text.replace(' (?)', '')
+
+
+def none_if_dash(text):
+    return None if text.strip() == '-' else text
+
+
+def app_units(groups):
+    """-> every unit as the app needs it, plus what is needed here to build the answer options."""
+    units = []
+    for group in groups:
+        for block in group['blocks']:
+            for item in block['items']:
+                for key, word, meaning in units_of_item(item):
+                    prepared = (word if word is not None and item.get('family') else item).get('prepared')
+                    if prepared is None:
+                        continue
+                    found = word['dict'] if word and word['dict'] else None
+                    kind = unit_kind(item, word)
+                    head = item['de'].split(' · ')[0]
+                    if item.get('family'):
+                        shown, government, line = word['written'], item['de'].split(' · ')[-1], item['de']
+                    else:
+                        shown, government, line = head, None, None
+                    forms = item['forms'] or ((found or {}).get('key_forms') if kind == 'verb' else None)
+                    # how the word is named in an answer option: "aufgeben", "sich einleben", "die Beziehung", the phrase
+                    if word is None:
+                        # a phrase as `parse` cleaned it; a line with two nouns is not a phrase and is cleaned here
+                        base = item['phrase'] or re.sub(r'\s*\(?\+\s*(Akk|Dat|Gen)\.\)?', '', GOVERNMENT.sub('', head)).strip(' ,')
+                    elif kind == 'noun':
+                        article = word['article'] or (found or {}).get('article')
+                        base = (article + ' ' if article else '') + word['lemma']
+                    else:
+                        base = ('sich ' if word['reflexive'] and not word['written' if item.get('family') else 'lemma'].startswith('(') else '') + word['lemma']
+                    unit = {
+                        'id': unit_id(group['file'], key), 'de': shown, 'forms': forms, 'gov': government, 'line': line,
+                        'ru': meaning, 'en': without_doubt(prepared['en']), 'kind': kind,
+                        'sDe': without_doubt(prepared['sentence_de']), 'sRu': without_doubt(prepared['sentence_ru']),
+                        'sEn': without_doubt(prepared['sentence_en']),
+                        'shortRu': none_if_dash(prepared['short_ru']), 'shortDe': none_if_dash(prepared['short_de']),
+                    }
+                    units.append({'unit': unit, 'file': group['file'], 'group': group['n'], 'block': block['id'], 'base': base,
+                                  'lemma': (word or {}).get('lemma') or base, 'entry': (found or {}).get('_id'),
+                                  'reflexive': bool(word and word['reflexive'])})
+    return units
+
+
+def with_ending(lemma, ending):
+    """An adjective with an ending: "flexibel" + "e" -> "flexible", "teuer" -> "teure", "leise" -> "leise"."""
+    if lemma == 'hoch':
+        return 'hoh' + ending
+    if lemma.endswith('e'):
+        return lemma[:-1] + ending
+    if lemma.endswith(('auer', 'euer')) or (lemma.endswith('el') and lemma not in ('parallel', 'fidel')):
+        return lemma[:-2] + lemma[-1] + ending
+    return lemma + ending
+
+
+def auxiliary_beside(sentence):
+    """Whether a form of haben, sein or werden stands in the clause of the marked word, outside the marks."""
+    for clause in re.split(r'[,;:–—]', sentence):
+        if '[' in clause:
+            outside = re.sub(r'\[.*?\]', ' ', clause).replace('{', '').replace('}', '')
+            if any(strip_marks(t).strip('.!?"„“').lower() in AUXILIARIES for t in outside.split()):
+                return True
+    return False
+
+
+def verb_cell_rank(label, participle_first):
+    tense, _, person = label.partition(' · ')
+    if tense == 'Partizip II':
+        return (-1 if participle_first else len(TENSES), 0)
+    return (TENSES.index(tense) if tense in TENSES else len(TENSES), PERSONS.index(person) if person in PERSONS else len(PERSONS))
+
+
+def form_in_sentence(info, dictionary):
+    """In which form the sentence uses the unit. -> (text shown as the form, how to give another unit the same form)
+    The second value is None when other units cannot be put into that form; then every option shows the base alone."""
+    spans = [strip_marks(t).strip('.!?') for span in marked(info['unit']['sDe'], '[', ']') for t in span.split()]
+    tokens = [t for t in spans if t.lower() not in REFLEXIVE]
+    reflexive = len(tokens) != len(spans)
+    kind, lemma = info['unit']['kind'], info['lemma']
+    if not tokens or info['entry'] is None or kind not in ('verb', 'noun', 'adj'):
+        return None, None
+    text = ' '.join(tokens)
+    if kind == 'adj':
+        low = text.lower()
+        if len(tokens) == 1 and low != lemma.lower():
+            for ending in ('e', 'en', 'er', 'es', 'em'):
+                if with_ending(lemma, ending).lower() == low:
+                    return text, ('ending', ending)
+        return None, None
+    table = dictionary.paradigm(info['entry'])
+    if kind == 'noun':
+        if len(tokens) != 1 or text == lemma:
+            return None, None
+        hits = [(label, [v.split()[-1:] == [text] for v in variants]) for label, variants in table]
+        labels = [label for label, hit in hits if any(hit)]
+        if len({label.split()[-1] for label in labels}) > 1:
+            # the old dative "dem Berichte" must not hide the plural: here a singular cell counts with its first form only
+            labels = [label for label, hit in hits if (hit[:1] == [True] if 'Singular' in label else any(hit))]
+        # "den Artgenossen" can be one or many: then the options show the base form alone
+        return (text, ('noun', labels[0])) if len({label.split()[-1] for label in labels}) == 1 else (None, None)
+    if text.lower() == lemma.lower():
+        return None, None
+    cells = []
+    for label, variants in table:
+        if label in ('Hilfsverb', 'Partizip I') or label.startswith('Perfekt'):
+            continue
+        for v in map(bare, variants):
+            if v.lower() == text.lower():
+                cells.append((label, v, False))
+            elif len(tokens) == 1 and joined(v).lower() == text.lower():
+                cells.append((label, v, True))
+    if not cells:
+        return None, None
+    participle_first = auxiliary_beside(info['unit']['sDe'])
+    label, v, together = min(cells, key=lambda cell: verb_cell_rank(cell[0], participle_first))
+    return (('sich ' if reflexive else '') + (joined(v) if together else v)), ('verb', label, together, reflexive)
+
+
+def same_form(info, how, dictionary):
+    """Another unit in the form described by `how`; None when it has no such form."""
+    if info['entry'] is None:
+        return None
+    if how[0] == 'ending':
+        return with_ending(info['lemma'], how[1])
+    for label, variants in dictionary.paradigm(info['entry']):
+        if label == how[1] and variants and variants[0] not in ('', '-', '—'):
+            if how[0] == 'noun':
+                return variants[0].split()[-1]
+            form = joined(bare(variants[0])) if how[2] else bare(variants[0])
+            return ('sich ' if info['reflexive'] else '') + form
+    return None
+
+
+def common_prefix(a, b):
+    return len(os.path.commonprefix([a, b]))
+
+
+def common_suffix(a, b):
+    return common_prefix(a[::-1], b[::-1])
+
+
+def node(identifier, titled, **rest):
+    """A group or a block as the app reads it; "en" only when the set gives an English title."""
+    return dict({'id': identifier, 'de': titled['de'], 'ru': titled['ru']}, **({'en': titled['en']} if 'en' in titled else {}), **rest)
+
+
+def block_nodes(name, group, ids):
+    return [node('%s/%s' % (name, b['id']), b, children=[], units=ids.get((name, group['n'], b['id']), [])) for b in group['blocks']]
+
+
+def write_app_file(groups, dictionary):
+    """-> (counts for the report, the units of the previous file that are gone)"""
+    assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is not named in SET_ORDER: its units would be in no block'
+    everywhere = app_units(groups)
+    # the same line can stand in two blocks of one set ("aussterben"): it is one unit, learned once, listed in both
+    infos, first = [], {}
+    for info in everywhere:
+        if info['unit']['id'] in first:
+            info['unit'] = first[info['unit']['id']]['unit']
+        else:
+            first[info['unit']['id']] = info
+            infos.append(info)
+    # wrong options come from units of the same kind; the few adverbs, prepositions and unclassified words share one pool
+    def pool(info):
+        return info['unit']['kind'] if info['unit']['kind'] in ('verb', 'noun', 'adj', 'phrase') else 'other'
+    by_kind = collections.defaultdict(list)
+    for info in infos:
+        by_kind[pool(info)].append(info)
+
+    def closeness(a, b):
+        la, lb = a['lemma'].lower(), b['lemma'].lower()
+        return ((a['file'] == b['file']) + 2 * (a['file'] == b['file'] and a['group'] == b['group'])
+                + 3 * (a['file'] == b['file'] and a['group'] == b['group'] and a['block'] == b['block'])
+                + 4 * (common_suffix(la, lb) >= 4) + 2 * (common_prefix(la, lb) >= 4))
+
+    count = collections.Counter()
+    for info in infos:
+        unit = info['unit']
+        others = [o for o in by_kind[pool(info)]
+                  if o is not info and o['lemma'].lower() != info['lemma'].lower() and o['unit']['ru'] != unit['ru']]
+        others.sort(key=lambda o: (-closeness(info, o), o['unit']['id']))
+        # one unit per word: the same word can stand in several sets
+        near, seen = [], set()
+        for o in others:
+            if o['lemma'].lower() not in seen:
+                seen.add(o['lemma'].lower())
+                near.append(o)
+        unit['near'] = [o['unit']['id'] for o in near[:NEAR_UNITS]]
+        form, how = form_in_sentence(info, dictionary)
+        wrong = []
+        if how is not None:
+            # prefer verbs that are reflexive like the unit, so that "sich" does not give the answer away
+            for o in sorted(near, key=lambda o: o['reflexive'] != info['reflexive']):
+                other = same_form(o, how, dictionary)
+                if other and other.lower() != form.lower():
+                    wrong.append({'unit': o['unit']['id'], 'text': other if other == o['base'] else '%s (%s)' % (other, o['base'])})
+                if len(wrong) == WRONG_OPTIONS:
+                    break
+        if len(wrong) >= 3:
+            unit['answer'] = form if form == info['base'] else '%s (%s)' % (form, info['base'])
+            count['options show the form'] += 1
+        else:
+            unit['answer'] = info['base']
+            wrong = [{'unit': o['unit']['id'], 'text': o['base']} for o in near[:WRONG_OPTIONS]]
+            count['options show the base form only'] += 1
+        unit['wrong'] = wrong
+        count['units'] += 1
+        count['units with fewer than 3 wrong options'] += len(wrong) < 3
+
+    ids = {(i['file'], i['group'], i['block']): [] for i in everywhere}
+    for info in everywhere:
+        ids[(info['file'], info['group'], info['block'])].append(info['unit']['id'])
+    nodes = []
+    for name in SET_ORDER:
+        mine = [g for g in groups if g['file'] == name]
+        if name in SET_TITLES:
+            nodes.append(dict(SET_TITLES[name], id=name, units=[], children=[
+                node('%s/%02d' % (name, g['n']), g, units=[], children=block_nodes(name, g, ids)) for g in mine]))
+        else:
+            for g in mine:
+                nodes.append(node(name, g, units=[], children=block_nodes(name, g, ids)))
+    document = {'version': 1, 'nodes': nodes, 'units': [i['unit'] for i in infos]}
+    assert len({u['id'] for u in document['units']}) == len(document['units']), 'two units have the same id'
+    # a unit's id comes from its German line: a line edited in a set is a new unit for the app, and the progress
+    # the learner saved for the old one no longer applies
+    try:
+        with open(APP, encoding='utf-8') as old:
+            before = {u['id']: u['de'] for u in json.load(old)['units']}
+    except (OSError, ValueError, KeyError):
+        before = {}
+    os.makedirs(os.path.dirname(APP), exist_ok=True)
+    with open(APP, 'w', encoding='utf-8') as out:
+        json.dump(document, out, ensure_ascii=False, separators=(',', ':'))
+        out.write('\n')
+    return count, sorted(de for i, de in before.items() if i not in first)
+
+
+def forms_set(text):
+    """"gibt auf, gab auf, hat / ist gezogen" -> the set of forms, auxiliaries dropped, variants split."""
+    text = re.sub(r'\bhat\b|\bist\b|\bsich\b|…', ' ', text)
+    return {' '.join(p.split()) for p in re.split(r'[,·/]', text) if p.strip()}
+
+
+def report(groups):
+    count = collections.Counter()
+    missing, articles, forms, plurals = [], [], [], []
+    for group in groups:
+        for block in group['blocks']:
+            for item in block['items']:
+                count['items'] += 1
+                found = [w for w in item['words'] if w['dict']]
+                count['words'] += len(item['words'])
+                count['words found'] += len(found)
+                count['words found through another form'] += sum(w['dict']['found_by'] == 'form' for w in found)
+                count['words with an English meaning'] += sum(bool(w['dict']['en']) for w in found)
+                count['items with an example'] += any(w['dict']['examples'] for w in found)
+                count['items with an example translated to Russian'] += any(e['ru'] for w in found for e in w['dict']['examples'])
+                count['items with nothing found'] += not found
+                if item['phrase']:
+                    count['phrases'] += 1
+                    count['phrases found as a dictionary expression'] += bool(item.get('expression'))
+                if item['government']:
+                    count['items with a preposition and case'] += 1
+                    wanted = {g.split(' + ')[0] for g in item['government']}
+                    count['… where the dictionary lists the same preposition'] += any(
+                        re.search(r'\b%s\b' % p, g['pattern']) for w in found for g in w['dict']['government'] for p in wanted)
+                for word in item['words']:
+                    d = word['dict']
+                    if d is None:
+                        missing.append('%s  (%s)' % (word['lemma'], item['de']))
+                        continue
+                    if word['article'] and d['pos'] == 'noun' and d['article'] and d['article'] != word['article']:
+                        articles.append('%s %s: the dictionary has "%s"' % (word['article'], word['lemma'], d['article']))
+                    if item['forms'] and d['pos'] == 'verb' and d['key_forms'] and d['found_by'] == 'lemma' and len(item['words']) == 1:
+                        mine, theirs = forms_set(item['forms']), forms_set(d['key_forms'])
+                        if not (mine <= theirs or theirs <= mine):
+                            forms.append('%s: set "%s", dictionary "%s"' % (word['lemma'], item['forms'], d['key_forms']))
+                    if word.get('plural') and d['pos'] == 'noun' and d['key_forms'] and d['found_by'] == 'lemma':
+                        if not re.search(r'\b%s\b' % re.escape(word['plural']), d['key_forms']):
+                            plurals.append('%s: set "%s", dictionary "%s"' % (word['lemma'], word['plural'], d['key_forms']))
+    for name in ('items', 'items with nothing found', 'items with an example', 'items with an example translated to Russian',
+                 'words', 'words found', 'words found through another form', 'words with an English meaning',
+                 'items with a preposition and case', '… where the dictionary lists the same preposition',
+                 'phrases', 'phrases found as a dictionary expression'):
+        print('%5d  %s' % (count[name], name))
+    for name, lines in (('words not in the dictionary', missing), ('articles that differ', articles),
+                        ('verb forms that differ', forms), ('plurals that differ', plurals)):
+        print('\n%s: %d' % (name, len(lines)))
+        for line in lines:
+            print('   ', line)
+
+
+def option(name):
+    """Takes "<name> <path>" out of the command line. -> the path, or None when the option is not given."""
+    if name not in sys.argv[1:]:
+        return None
+    at = sys.argv.index(name)
+    if at + 1 == len(sys.argv):
+        sys.exit('%s needs a path' % name)
+    path = os.path.abspath(sys.argv[at + 1])
+    del sys.argv[at:at + 2]
+    return path
+
+
+def main():
+    global SETS, OUT, PREPARED, TASKS, APP, SET_ORDER
+    sets, app_file = option('--sets'), option('--app')
+    if sets:
+        SETS = sets
+        OUT, PREPARED, TASKS = os.path.join(SETS, 'build', 'sets.json'), os.path.join(SETS, 'prepared'), os.path.join(SETS, 'build', 'tasks')
+        APP = app_file_for(SETS)
+    if app_file:
+        APP = app_file
+    # a folder of sets can give its own order of the sets
+    if os.path.exists(os.path.join(SETS, 'order.txt')):
+        with open(os.path.join(SETS, 'order.txt'), encoding='utf-8') as order:
+            SET_ORDER = tuple(line.strip() for line in order if line.strip())
+    dictionary = Dictionary(DICT)
+    groups = read_sets(dictionary)
+    prepared, problems = load_prepared(groups, dictionary)
+    if '--check' in sys.argv[1:]:
+        files = [os.path.relpath(os.path.abspath(f), REPO) for f in sys.argv[sys.argv.index('--check') + 1:]]
+        mine = [p for p in problems if any(p.startswith(f + ':') for f in files)]
+        absent = [f for f in files if not os.path.exists(os.path.join(REPO, f))]
+        for line in mine + ['%s: no such file' % f for f in absent]:
+            print(line)
+        print('%d files checked: %s' % (len(files), 'no problems' if not mine and not absent else '%d problems' % (len(mine) + len(absent))))
+        sys.exit(1 if mine or absent else 0)
+    app, gone = write_app_file(groups, dictionary)
+    for group in groups:
+        for block in group['blocks']:
+            for item in block['items']:
+                for word in item['words']:
+                    if word['dict']:
+                        del word['dict']['_id']
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    document = {
+        'made': datetime.date.today().isoformat(),
+        'note': 'Made by scripts/build-wortschatz.py from %s/*.md and the dictionary. Do not edit; edit the sets and run the script.'
+                % os.path.relpath(SETS, REPO),
+        'groups': groups,
+    }
+    with open(OUT, 'w', encoding='utf-8') as out:
+        json.dump(document, out, ensure_ascii=False, indent=1)
+        out.write('\n')
+    if '--report' in sys.argv[1:]:
+        report(groups)
+    if '--tasks' in sys.argv[1:]:
+        print('\nwrote %d task files to %s' % (write_tasks(groups), os.path.relpath(TASKS, REPO)))
+    print('\nprepared by the large model: %d of %d units in %d blocks; %d from the dictionary, %d marked unsure, %d failed the check'
+          % (prepared['units prepared'], prepared['units'], prepared['blocks prepared'], prepared['units with a dictionary sentence'],
+             prepared['units marked unsure'], prepared['units that failed the check']))
+    for problem in problems:
+        print('   ', problem)
+    print('\nfor the app: %d units; the options of the second exercise show the form for %d and the base form alone for %d; '
+          '%d units have fewer than 3 wrong options'
+          % (app['units'], app['options show the form'], app['options show the base form only'], app['units with fewer than 3 wrong options']))
+    if gone:
+        print('\n%d units of the previous file for the app are gone or have a new id; progress saved for them on the phone no longer applies:' % len(gone))
+        for de in gone:
+            print('   ', de)
+    print('\nwrote %s and %s' % (os.path.relpath(OUT, REPO), os.path.relpath(APP, REPO)))
+
+
+if __name__ == '__main__':
+    main()

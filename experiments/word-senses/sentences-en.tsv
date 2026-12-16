@@ -1,0 +1,26 @@
+# The same check with English as the learner's language: a smaller set, to see that the matching works for English
+# words too. Run: dicteval <dict.sqlite> <model> en --word-senses <this file>
+Ich rufe dich morgen an.	rufe=anrufen:call/ring | morgen=morgen:tomorrow | -an
+Am Morgen trinke ich Kaffee.	Morgen=der Morgen:morning
+Die Bank ist heute geschlossen.	Bank=die Bank:=bank
+Wir sitzen auf einer Bank im Park.	Bank=die Bank:bench
+Das Schloss an der Tür ist kaputt.	Schloss=das Schloss:lock
+Wir besuchen das Schloss am Wochenende.	Schloss=das Schloss:castle/palace
+Der Zug kommt um acht Uhr an.	kommt=ankommen:arrive | -an
+Sie sieht heute sehr müde aus.	sieht=aussehen:look | -aus
+Ich mache das Licht aus.	mache=ausmachen:turn off/switch off | -aus
+Das Gericht schmeckt sehr gut.	Gericht=das Gericht:dish
+Das Gericht hat ihn verurteilt.	Gericht=das Gericht:court
+Ich muss noch Steuern zahlen.	Steuern=die Steuer:tax
+Er steigt auf die Leiter.	Leiter=die Leiter:ladder
+Der See ist im Winter gefroren.	See=der See:lake
+Wir fahren im Sommer an die See.	See=die See:sea
+Mein Bruder zieht nächsten Monat um.	zieht=umziehen:move | -um
+Er trägt einen blauen Mantel.	trägt=tragen:wear | blauen=blau:blue
+Sie hat die Prüfung bestanden.	bestanden=bestehen:pass
+Das Team besteht aus fünf Personen.	besteht=bestehen:consist
+Die Vase ist aus Ton.	Ton=der Ton:clay
+Der Bus hält an jeder Ecke.	hält=halten:stop
+Das Flugzeug hebt pünktlich ab.	hebt=abheben:take off/lift off | -ab
+Wir heben Geld am Automaten ab.	heben=abheben:withdraw | -ab
+Der Strom ist ausgefallen.	Strom=der Strom:electric

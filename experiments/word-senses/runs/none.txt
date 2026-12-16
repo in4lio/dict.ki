@@ -1,0 +1,207 @@
+dictionary entries: 225698 | model: Без модели | lang: ru
+Ich rufe dich morgen an.
+  translation: -
+  rows: Ich→ich: я | rufe→anrufen: позвать; окликать; звонить | dich→dich: тебя | morgen→morgen: завтра
+  ! rufe: not narrowed (позвать; окликать; звонить)
+  ! morgen: not narrowed (завтра)
+Am Morgen trinke ich Kaffee.
+  translation: -
+  rows: Am→am: самый; наиболее; всего | Morgen→der Morgen: утро; доброе утро | trinke→trinken: пить; выпивать; пьянствовать | ich→ich: я | Kaffee→der Kaffee: кофе
+  ! Morgen: not narrowed (утро; доброе утро)
+Die Bank ist heute geschlossen.
+  translation: -
+  rows: Die→die: эта; эти | Bank→die Bank: скамейка; скамья; прилавок | ist→sein: быть; существовать; случаться | heute→heute: сегодня; днесь; ныне | geschlossen→schließen: закрывать; захлопывать; закрываться
+  ! Bank: not narrowed (скамейка; скамья; прилавок)
+Wir sitzen auf einer Bank im Park.
+  translation: -
+  rows: Wir→wir: мы | sitzen→sitzen: сидеть; находиться; иметь местожительство | auf→auf: на; в; по | einer→ein: один | Bank→die Bank: скамейка; скамья; прилавок | im→im: в | Park→der Park: парк
+  ! Bank: not narrowed (скамейка; скамья; прилавок)
+Das Schloss an der Tür ist kaputt.
+  translation: -
+  rows: Das→das: это; то; который | Schloss→das Schloss: замок; дворец; затвор | an→an: у; на; в | der→der: который; кто; что | Tür→die Tür: дверь; дверца | ist→sein: быть; существовать; случаться | kaputt→kaputt: сломанный; разбитый; испорченный
+  ! Schloss: not narrowed (замок; дворец; затвор)
+Wir besuchen das Schloss am Wochenende.
+  translation: -
+  rows: Wir→wir: мы | besuchen→besuchen: посещать; навещать; наведываться | das→das: это; то; который | Schloss→das Schloss: замок; дворец; затвор | am→am: самый; наиболее; всего | Wochenende→das Wochenende: выходные; конец недели; уик-энд
+  ! Schloss: not narrowed (замок; дворец; затвор)
+Der Zug kommt um acht Uhr an.
+  translation: -
+  rows: Der→der: который; кто; что | Zug→der Zug: поезд; состав; сквозняк | kommt→ankommen: прибывать; приезжать; приходить | um→um: вокруг | acht→acht: восемь | Uhr→die Uhr: часы; часов; час
+  ! kommt: not narrowed (прибывать; приезжать; приходить)
+  ! Zug: not narrowed (поезд; состав; сквозняк)
+Sie sieht heute sehr müde aus.
+  translation: -
+  rows: Sie→sie: она; её; они | sieht→aussehen: выглядеть | heute→heute: сегодня; днесь; ныне | sehr→sehr: очень; весьма; крайне | müde→müde: усталый; уставший; истощённый
+  ! sieht: not narrowed (выглядеть)
+Ich mache das Licht aus.
+  translation: -
+  rows: Ich→ich: я | mache→ausmachen: выключать; тушить; гасить | das→das: это; то; который | Licht→das Licht: свет; освещение; источник света
+  ! mache: not narrowed (выключать; тушить; гасить)
+  ! Licht: not narrowed (свет; освещение; источник света)
+Das Gericht schmeckt sehr gut.
+  translation: -
+  rows: Das→das: это; то; который | Gericht→das Gericht: суд | schmeckt→schmecken: пробовать; пробовать на вкус; отведывать | sehr→sehr: очень; весьма; крайне | gut→gut: хороший; добрый; качественный
+  ! Gericht: not narrowed (суд)
+Das Gericht hat ihn verurteilt.
+  translation: -
+  rows: Das→das: это; то; который | Gericht→das Gericht: суд | hat→haben: иметь; владеть; получать | ihn→ihn: его | verurteilt→verurteilt: осуждённый; приговорённый; обречённый
+  ! Gericht: not narrowed (суд)
+Sie spielt Geige in einer Band.
+  translation: -
+  rows: Sie→sie: она; её; они | spielt→spielen: играть | Geige→die Geige: скрипка | in→in: в; на; за | einer→ein: один | Band→die Band: группа
+  ! Band: not narrowed (группа)
+Das Band ist zu kurz.
+  translation: -
+  rows: Das→das: это; то; который | Band→das Band: лента; плёнка; конвейер | ist→sein: быть; существовать; случаться | zu→zu: к; на; в | kurz→kurz: короткий; краткий; непродолжительный
+  ! Band: not narrowed (лента; плёнка; конвейер)
+Ich muss noch Steuern zahlen.
+  translation: -
+  rows: Ich→ich: я | muss→müssen: долженствовать; быть должным; быть вынужденным | noch→noch: ещё; по-прежнему; пока | Steuern→das Steuer: штурвал; руль | zahlen→zahlen: платить
+  ! Steuern: entry das Steuer, expected die Steuer
+  ! Steuern: not narrowed (штурвал; руль)
+Der Leiter der Abteilung ist krank.
+  translation: -
+  rows: Der→der: который; кто; что | Leiter→der Leiter: директор; руководитель; проводник | der→der: который; кто; что | Abteilung→die Abteilung: отдел | ist→sein: быть; существовать; случаться | krank→krank: больной
+  ! Leiter: not narrowed (директор; руководитель; проводник)
+Er steigt auf die Leiter.
+  translation: -
+  rows: Er→er: он | steigt→steigen: подниматься; возвышаться; набирать высоту | auf→auf: на; в; по | die→die: эта; эти | Leiter→die Leiter: лестница-стремянка; лестница
+  ! Leiter: not narrowed (лестница-стремянка; лестница)
+Wir fahren im Sommer an die See.
+  translation: -
+  rows: Wir→wir: мы | fahren→fahren: ехать; возить; везти | im→im: в | Sommer→der Sommer: лето | an→an: у; на; в | die→die: эта; эти | See→die See: море
+  ! See: not narrowed (море)
+Der See ist im Winter gefroren.
+  translation: -
+  rows: Der→der: который; кто; что | See→der See: озеро | ist→sein: быть; существовать; случаться | im→im: в | Winter→der Winter: зима | gefroren→gefroren: замёрзший; замороженный; мёрзлый
+  ! See: not narrowed (озеро)
+Ich steige an der nächsten Haltestelle aus.
+  translation: -
+  rows: Ich→ich: я | steige→aussteigen: выходить; сходить; высаживаться | an→an: у; на; в | der→der: который; кто; что | nächsten→nah: близкий; ближний; недалёкий | Haltestelle→die Haltestelle: остановка
+  ! steige: not narrowed (выходить; сходить; высаживаться)
+Mein Bruder zieht nächsten Monat um.
+  translation: -
+  rows: Mein→mein: мой | Bruder→der Bruder: брат; собрат; приятель | zieht→umziehen: переезжать; переодеваться | nächsten→nah: близкий; ближний; недалёкий | Monat→der Monat: месяц; месячник
+  ! zieht: not narrowed (переезжать; переодеваться)
+Die Miete ist in dieser Stadt sehr hoch.
+  translation: -
+  rows: Die→die: эта; эти | Miete→die Miete: наём; найм; арендная плата | ist→sein: быть; существовать; случаться | in→in: в; на; за | dieser→dieser: этот | Stadt→die Stadt: город; население города; администрация | sehr→sehr: очень; весьма; крайне | hoch→hoch: высокий; знатный; в степени
+  ! Miete: not narrowed (наём; найм; арендная плата)
+Er trägt einen blauen Mantel.
+  translation: -
+  rows: Er→er: он | trägt→tragen: носить; нести; переносить | einen→ein: один | blauen→blau: синий; голубой; лазурный | Mantel→der Mantel: пальто; мантия; плащ
+  ! trägt: not narrowed (носить; нести; переносить)
+  ! blauen: not narrowed (синий; голубой; лазурный)
+  ! Mantel: not narrowed (пальто; мантия; плащ)
+Die Kosten trägt die Firma.
+  translation: -
+  rows: Die→die: эта; эти | Kosten→die Kosten: издержки; расходы; затраты | trägt→tragen: носить; нести; переносить | die→die: эта; эти | Firma→die Firma: фирма
+  ! trägt: not narrowed (носить; нести; переносить)
+Sie hat die Prüfung bestanden.
+  translation: -
+  rows: Sie→sie: она; её; они | hat→haben: иметь; владеть; получать | die→die: эта; эти | Prüfung→die Prüfung: испытание; проверка; контроль | bestanden→bestehen: сдать; пройти; выдержать
+  ! bestanden: not narrowed (сдать; пройти; выдержать)
+  ! Prüfung: not narrowed (испытание; проверка; контроль)
+Das Team besteht aus fünf Personen.
+  translation: -
+  rows: Das→das: это; то; который | Team→das Team: команда; группа; коллектив | besteht→bestehen: сдать; пройти; выдержать | aus→aus: из; с | fünf→fünf: пять | Personen→die Person: лицо; персона; человек
+  ! besteht: not narrowed (сдать; пройти; выдержать)
+Ich habe mich um die Stelle beworben.
+  translation: -
+  rows: Ich→ich: я | habe→haben: иметь; владеть; получать | mich→mich: личное местоимение; возвратное местоимение | um→um: вокруг | die→die: эта; эти | Stelle→die Stelle: рабочее место; должность; место | beworben→bewerben: добиваться; домогаться; соревноваться
+  ! Stelle: not narrowed (рабочее место; должность; место)
+An dieser Stelle ist der Fluss tief.
+  translation: -
+  rows: An→an: у; на; в | dieser→dieser: этот | Stelle→die Stelle: рабочее место; должность; место | ist→sein: быть; существовать; случаться | der→der: который; кто; что | Fluss→der Fluss: река; течение; ход | tief→tief: глубокий; низкий; интенсивный
+  ! Stelle: not narrowed (рабочее место; должность; место)
+  ! Fluss: not narrowed (река; течение; ход)
+Der Ton der Geige ist schön.
+  translation: -
+  rows: Der→der: который; кто; что | Ton→der Ton: звук; тон; оттенок | der→der: который; кто; что | Geige→die Geige: скрипка | ist→sein: быть; существовать; случаться | schön→schön: красивый; приятный; прекрасный
+  ! Ton: not narrowed (звук; тон; оттенок)
+  ! schön: not narrowed (красивый; приятный; прекрасный)
+Die Vase ist aus Ton.
+  translation: -
+  rows: Die→die: эта; эти | Vase→die Vase: ваза | ist→sein: быть; существовать; случаться | aus→aus: из; с | Ton→der Ton: звук; тон; оттенок
+  ! Ton: not narrowed (звук; тон; оттенок)
+Er hält eine Rede vor vielen Leuten.
+  translation: -
+  rows: Er→er: он | hält→halten: держать; остановить; соблюдать | eine→ein: один | Rede→die Rede: речь; разговор; высказывание | vor→vor: назад; раньше; перед | vielen→viel: много; гораздо | Leuten→die Leute: люди; народ; люд
+  ! Rede: not narrowed (речь; разговор; высказывание)
+Der Bus hält an jeder Ecke.
+  translation: -
+  rows: Der→der: который; кто; что | Bus→der Bus: автобус | hält→halten: держать; остановить; соблюдать | an→an: у; на; в | jeder→jeder: каждый | Ecke→die Ecke: угол; выступ; вершина угла
+  ! hält: not narrowed (держать; остановить; соблюдать)
+Wir heben Geld am Automaten ab.
+  translation: -
+  rows: Wir→wir: мы | heben→abheben: забирать; взлетать; снимать | Geld→das Geld: деньги | am→am: самый; наиболее; всего | Automaten→der Automat: автомат
+  ! heben: not narrowed (забирать; взлетать; снимать)
+Das Flugzeug hebt pünktlich ab.
+  translation: -
+  rows: Das→das: это; то; который | Flugzeug→das Flugzeug: самолёт; аэроплан | hebt→abheben: забирать; взлетать; снимать | pünktlich→pünktlich: вовремя; точный; пунктуальный
+  ! hebt: not narrowed (забирать; взлетать; снимать)
+Sie nimmt an dem Kurs teil.
+  translation: -
+  rows: Sie→sie: она; её; они | nimmt→teilnehmen: участвовать; принимать участие; сочувствовать | an→an: у; на; в | dem→das: это; то; который | Kurs→der Kurs: курс; направление
+  ! nimmt: not narrowed (участвовать; принимать участие; сочувствовать)
+  ! Kurs: not narrowed (курс; направление)
+Ich lade dich zum Essen ein.
+  translation: -
+  rows: Ich→ich: я | lade→einladen: приглашать; грузить; нагружать | dich→dich: тебя | zum→zum: к; на; для | Essen→das Essen: еда; пища; продукты питания
+  ! lade: not narrowed (приглашать; грузить; нагружать)
+  ! Essen: not narrowed (еда; пища; продукты питания)
+Der Strom ist ausgefallen.
+  translation: -
+  rows: Der→der: который; кто; что | Strom→der Strom: течение; поток; струя | ist→sein: быть; существовать; случаться | ausgefallen→ausgefallen: необычайный; исключительный; вышедший из моды
+  ! Strom: not narrowed (течение; поток; струя)
+Kannst du bitte das Fenster zumachen?
+  translation: -
+  rows: Kannst→können: уметь | du→du: ты | bitte→bitte: пожалуйста; не за что; прошу | das→das: это; то; который | Fenster→das Fenster: окно | zumachen→zumachen: закрывать; запирать; застёгивать
+  ! zumachen: not narrowed (закрывать; запирать; застёгивать)
+Er hat den Schlüssel verloren.
+  translation: -
+  rows: Er→er: он | hat→haben: иметь; владеть; получать | den→den: того; этого; которого | Schlüssel→der Schlüssel: ключ; ключ от замка; ключ нотный | verloren→verlieren: потерять; терять; лишаться
+  ! verloren: not narrowed (потерять; терять; лишаться)
+  ! Schlüssel: not narrowed (ключ; ключ от замка; ключ нотный)
+Ich komme morgen früh zu dir.
+  translation: -
+  rows: Ich→ich: я | komme→kommen: прибывать; приходить; идти | morgen→morgen: завтра | früh→früh: ранний; давний | zu→zu: к; на; в | dir→dir: тебе
+  ! morgen: not narrowed (завтра)
+Guten Morgen, wie geht es dir?
+  translation: -
+  rows: Guten→gut: хороший; добрый; качественный | Morgen→der Morgen: утро; доброе утро | wie→wie: как; словно; будто | geht→gehen: идти; пойти; уходить / уйти | es→es: оно; это | dir→dir: тебе
+  ! Morgen: not narrowed (утро; доброе утро)
+Das Kind hat Angst vor dem Hund.
+  translation: -
+  rows: Das→das: это; то; который | Kind→das Kind: ребёнок; дитя; ребёнок сын | hat→haben: иметь; владеть; получать | Angst→die Angst: страх; боязнь; тоска | vor→vor: назад; раньше; перед | dem→das: это; то; который | Hund→der Hund: собака; пёс; негодяй
+  ! Angst: not narrowed (страх; боязнь; тоска)
+Wann fängt der Film an?
+  translation: -
+  rows: Wann→wann: когда | fängt→anfangen: начинать; начинаться | der→der: который; кто; что | Film→der Film: плёнка; кинокартина; кинофильм
+  ! fängt: not narrowed (начинать; начинаться)
+Ich höre gern Musik.
+  translation: -
+  rows: Ich→ich: я | höre→hören: слышать; слушать; слушаться | gern→gern: охотно; часто | Musik→die Musik: музыка; благозвучие; оркестр
+  ! höre: not narrowed (слышать; слушать; слушаться)
+Hör bitte auf!
+  translation: -
+  rows: Hör→aufhören: прекратить; закончить; прекращать | bitte→bitte: пожалуйста; не за что; прошу
+  ! Hör: not narrowed (прекратить; закончить; прекращать)
+Die Sonne geht um sechs Uhr auf.
+  translation: -
+  rows: Die→die: эта; эти | Sonne→die Sonne: солнце; солнечный свет | geht→aufgehen: открываться; распускаться; восходить | um→um: вокруг | sechs→sechs: шесть | Uhr→die Uhr: часы; часов; час
+  ! geht: not narrowed (открываться; распускаться; восходить)
+Er geht jeden Tag zur Arbeit.
+  translation: -
+  rows: Er→er: он | geht→gehen: идти; пойти; уходить / уйти | jeden→jeder: каждый | Tag→der Tag: день; сутки; сейм | zur→zur: к; в; на | Arbeit→die Arbeit: работа; труд; дело
+  ! geht: not narrowed (идти; пойти; уходить / уйти)
+  ! Arbeit: not narrowed (работа; труд; дело)
+Das geht nicht.
+  translation: -
+  rows: Das→das: это; то; который | geht→gehen: идти; пойти; уходить / уйти | nicht→nicht: не; нет; ни
+Ich bin dafür, dass wir früher anfangen.
+  translation: -
+  rows: Ich→ich: я | bin→sein: быть; существовать; случаться | dafür→dafür: за это; за; в пользу | dass→dass: что; чтобы; хоть бы | wir→wir: мы | früher→früh: ранний; давний | anfangen→anfangen: начинать; начинаться
+  ! anfangen: not narrowed (начинать; начинаться)
+expected items: 74; entry right: 73 (the rules without a translation: 73; the old list: 35)
+meanings expected: 59; narrowed right: 0, narrowed wrong: 0, left open: 59

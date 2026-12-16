@@ -1,0 +1,516 @@
+import DictCore
+import SwiftUI
+
+/// The trainer's entry screen: the sets, then groups and blocks, each with its progress and a mark when words are due.
+/// It is a page of the word screen's navigation, and the system's back button leaves it.
+struct TrainerScreen: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+    @Binding var path: NavigationPath
+    @State private var argumentsApplied = false
+    @State private var confirmingReset = false
+    @State private var studying: TrainerPlan?
+
+    var body: some View {
+        let due = trainer.duePlan()
+        Group {
+            if let data = trainer.data {
+                List {
+                    if !due.isEmpty {
+                        // Today's repetitions from every set in one session.
+                        Section {
+                            Button { studying = due } label: {
+                                VStack(spacing: 2) {
+                                    Text(app.t("Повторить сегодня", "Repeat today")).font(.headline)
+                                    Text(app.t("слов: \(due.review.count)", "words: \(due.review.count)")).font(.caption)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent).tint(theme.buttonFill)
+                            .accessibilityIdentifier("repeatTodayButton")
+                            .listRowBackground(theme.surface)
+                        }
+                    }
+                    if let error = trainer.saveError {
+                        Label(app.t("Не удалось сохранить прогресс: ", "Could not save the progress: ") + error, systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(.red)
+                    }
+                    if trainer.unreadableProgress {
+                        Label(app.t("Сохранённый прогресс не прочитался, занятия начаты заново. Старый файл оставлен в данных приложения.",
+                                    "The saved progress could not be read, so the trainer started anew. The old file is kept in the app's data."),
+                              systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(.red)
+                    }
+                    ForEach(data.nodes) { node in
+                        NavigationLink(value: node) { NodeRow(node: node) }
+                            .listRowBackground(theme.surface)
+                    }
+                }
+                .themedList(theme)
+            } else if let error = trainer.loadError {
+                Text(app.t("Не удалось открыть наборы слов: ", "Could not open the word sets: ") + error).foregroundStyle(theme.secondaryInk).padding()
+            }
+        }
+        .navigationTitle(app.t("Тренажёр", "Trainer"))
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: TrainerNode.self) { NodeScreen(node: $0) }
+        // The same menu as on a set, group or block; here it resets all of them.
+        .modifier(ResetMenu(question: app.t("Сбросить весь прогресс обучения?", "Reset all learning progress?"),
+                            saved: trainer.progress.units.count, confirming: $confirmingReset) { trainer.resetAll() })
+        .fullScreenCover(item: $studying) { plan in
+            StudyScreen(plan: plan).environment(\.theme, theme).tint(theme.controlTint)
+        }
+        .onAppear {
+            trainer.load()
+            openNodeFromArguments()
+        }
+    }
+
+    /// `-autotrainernode <id>` opens a group or block at start, for screenshots.
+    private func openNodeFromArguments() {
+        guard !argumentsApplied else { return }
+        argumentsApplied = true
+        guard let id = Automation.value("-autotrainernode") else { return }
+        func chain(to id: String, in nodes: [TrainerNode]) -> [TrainerNode]? {
+            for node in nodes {
+                if node.id == id { return [node] }
+                if let rest = chain(to: id, in: node.children) { return [node] + rest }
+            }
+            return nil
+        }
+        for node in chain(to: id, in: trainer.data?.nodes ?? []) ?? [] { path.append(node) }
+    }
+}
+
+/// The "…" menu of a trainer page with its one action, the reset of the progress below that page, and the question
+/// asked before it.
+private struct ResetMenu: ViewModifier {
+    @Environment(AppModel.self) private var app
+    let question: String
+    /// How many units have anything saved; with none the action is greyed out.
+    let saved: Int
+    @Binding var confirming: Bool
+    let reset: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(app.t("Сбросить прогресс", "Reset progress"), systemImage: "arrow.counterclockwise", role: .destructive) {
+                            confirming = true
+                        }
+                        .disabled(saved == 0)
+                    } label: {
+                        Image(systemName: "ellipsis").thinLine()
+                    }
+                    .accessibilityLabel(app.t("Действия", "Actions"))
+                    .accessibilityIdentifier("nodeMenu")
+                }
+            }
+            .confirmationDialog(question, isPresented: $confirming, titleVisibility: .visible) {
+                Button(app.t("Сбросить, слов: \(saved)", "Reset \(saved) words"), role: .destructive, action: reset)
+                Button(app.t("Отмена", "Cancel"), role: .cancel) {}
+            } message: {
+                Text(app.t("Эти слова снова станут новыми: просмотр, ступени и даты повторений пропадут. Отменить нельзя.",
+                           "These words become new again: the viewing, the steps and the repetition dates are lost. This cannot be undone."))
+            }
+    }
+}
+
+// MARK: A set, group or block
+
+struct NodeScreen: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+    let node: TrainerNode
+    @State private var studying: TrainerPlan?
+    @State private var confirmingReset = false
+
+    var body: some View {
+        let counts = trainer.counts(node)
+        let saved = trainer.saved(under: node)
+        let plan = trainer.plan(node)
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let title = node.title(app.lang) { Text(title).font(.subheadline).foregroundStyle(theme.secondaryInk) }
+                    ProgressSquares(node: node)
+                    ProgressLine(counts: counts)
+                    // The button is the status: it names what the session will hold, or why there is none now.
+                    Button { studying = plan } label: {
+                        Text(studyTitle(trainer.studyState(node))).font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).tint(theme.buttonFill)
+                    .disabled(plan.isEmpty)
+                    .accessibilityIdentifier("studyButton")
+                }
+                .padding(.vertical, 4)
+                .listRowBackground(theme.surface)
+            }
+            if !node.children.isEmpty {
+                Section {
+                    ForEach(node.children) { child in
+                        NavigationLink(value: child) { NodeRow(node: child) }
+                            .listRowBackground(theme.surface)
+                    }
+                }
+            }
+            if !node.units.isEmpty {
+                Section(app.t("Слова", "Words")) {
+                    ForEach(trainer.units(under: node)) { unit in
+                        NavigationLink { UnitScreen(unit: unit) } label: { UnitRow(unit: unit) }
+                            .listRowBackground(theme.surface)
+                    }
+                }
+            }
+        }
+        .themedList(theme)
+        .navigationTitle(node.de)
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(ResetMenu(question: app.t("Сбросить прогресс: \(node.de)?", "Reset progress: \(node.de)?"),
+                            saved: saved, confirming: $confirmingReset) { trainer.reset(node) })
+        .fullScreenCover(item: $studying) { plan in
+            StudyScreen(plan: plan).environment(\.theme, theme).tint(theme.controlTint)
+        }
+        .onAppear {
+            // `-autotrainerstudy` starts a session at once, for screenshots.
+            if ProcessInfo.processInfo.arguments.contains("-autotrainerstudy"), studying == nil, !plan.isEmpty, node.children.isEmpty { studying = plan }
+            // `-autotrainerreset` asks to reset this block's progress, for screenshots; `-autotrainerreset now` resets
+            // it without asking, to check the reset itself where nothing can tap the button.
+            if ProcessInfo.processInfo.arguments.contains("-autotrainerreset"), node.children.isEmpty, saved > 0 {
+                if Automation.value("-autotrainerreset") == "now" { trainer.reset(node) } else { confirmingReset = true }
+            }
+        }
+    }
+
+    private func studyTitle(_ state: StudyState) -> String {
+        switch state {
+        case .learn: return app.t("Учить", "Study")
+        case .repeatAndLearn: return app.t("Повторить и учить", "Repeat and study")
+        case .repeatOnly: return app.t("Повторить", "Repeat")
+        case .allLearned: return app.t("Всё выучено", "All learned")
+        case .pause(let until):
+            guard let until else { return app.t("Перерыв", "Break") }
+            if Calendar.current.isDateInTomorrow(until) { return app.t("Перерыв до завтра", "Break until tomorrow") }
+            // The app's own language decides how the date is written, not the phone's.
+            let day = until.formatted(Date.FormatStyle(locale: Locale(identifier: app.lang == .ru ? "ru_RU" : "en_GB")).day().month(.wide))
+            return app.t("Перерыв до \(day)", "Break until \(day)")
+        }
+    }
+}
+
+struct NodeRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+    let node: TrainerNode
+
+    var body: some View {
+        let counts = trainer.counts(node)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(node.de).font(.headline)
+                Spacer(minLength: 8)
+                if counts.due > 0 { DueBadge(count: counts.due) }
+            }
+            if let title = node.title(app.lang) { Text(title).font(.subheadline).foregroundStyle(theme.secondaryInk) }
+            ProgressSquares(node: node)
+            ProgressLine(counts: counts)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// The progress of a set, group or block as small squares, in both looks and on every level (the owner's review of
+/// 15 December 2026). On a block one square is one word; on a group or set one square is one block, so that the whole
+/// set is seen at once and the row stays short.
+/// A word: not started, started, learned. A block: nothing started, something started, everything learned.
+struct ProgressSquares: View {
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+    let node: TrainerNode
+
+    var body: some View { Squares(states: states) }
+
+    private var states: [SquareMark.State] {
+        if node.children.isEmpty {
+            return trainer.units(under: node).map { unit in
+                switch trainer.progress[unit.id].state {
+                case .learned: return .full
+                case .learning: return .started
+                case .fresh: return .empty
+                }
+            }
+        }
+        return Self.blocks(of: node).map { block in
+            let counts = trainer.counts(block)
+            if counts.total > 0, counts.learned == counts.total { return .full }
+            return counts.started > 0 ? .started : .empty
+        }
+    }
+
+    private static func blocks(of node: TrainerNode) -> [TrainerNode] {
+        node.children.isEmpty ? [node] : node.children.flatMap(blocks)
+    }
+}
+
+/// Small squares in a row that wraps to as many lines as it needs: the one way progress is drawn, in the tree of
+/// sets and during a session.
+struct Squares: View {
+    let states: [SquareMark.State]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 12, maximum: 12), spacing: 3)], alignment: .leading, spacing: 3) {
+            ForEach(Array(states.enumerated()), id: \.offset) { _, state in SquareMark(state: state) }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// One square of progress: nothing started, started, done. In the dark appearance the empty one is an outline: filled
+/// it could hardly be told from the block it stands on.
+struct SquareMark: View {
+    enum State { case empty, started, full }
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+    let state: State
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 2)
+        Group {
+            switch state {
+            case .full: shape.fill(theme.tint)
+            case .started: shape.fill(theme.startedFill)
+            case .empty:
+                if colorScheme == .dark { shape.strokeBorder(theme.emptyStroke, lineWidth: 1.5) } else { shape.fill(theme.emptyFill) }
+            }
+        }
+        .frame(width: 12, height: 12)
+    }
+}
+
+struct ProgressLine: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+    let counts: NodeCounts
+
+    var body: some View {
+        Text(app.t("начато \(counts.started) из \(counts.total) · выучено \(counts.learned)",
+                   "started \(counts.started) of \(counts.total) · learned \(counts.learned)"))
+            .font(.caption)
+            .foregroundStyle(theme.secondaryInk)
+            .monospacedDigit()
+    }
+}
+
+/// Units of a set, group or block are due for repetition now: the bare icon, without a filled shape and without the
+/// number, so that it does not shout (the owner's wish of 16 December 2026). Its orange is the darker one of the
+/// theme: the system's orange could hardly be seen on a light block. VoiceOver still hears how many.
+struct DueBadge: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+    let count: Int
+
+    var body: some View {
+        Image(systemName: "clock.arrow.circlepath")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(theme.due)
+            .accessibilityLabel(app.t("Пора повторить: \(count)", "Due for repetition: \(count)"))
+    }
+}
+
+// MARK: A unit
+
+struct UnitRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+    let unit: TrainerUnit
+
+    var body: some View {
+        let mark = stateMark(trainer.progress[unit.id].state)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            // The same square as in the strip of squares above the list: the strip is the index of the list.
+            SquareMark(state: mark.state)
+                .accessibilityElement()
+                .accessibilityLabel(mark.label)
+            VStack(alignment: .leading, spacing: 2) {
+                theme.worded(unit.de).font(.body.weight(.medium))
+                if let forms = unit.forms { Text(forms).font(.caption).foregroundStyle(theme.secondaryInk) }
+                Text(unit.meaning(app.lang)).font(.subheadline).foregroundStyle(theme.secondaryInk)
+            }
+            Spacer(minLength: 4)
+            if trainer.progress.isDue(unit.id, now: Date()) {
+                Image(systemName: "clock.arrow.circlepath").foregroundStyle(theme.due).font(.footnote)
+                    .accessibilityLabel(app.t("пора повторить", "due for repetition"))
+            }
+        }
+    }
+
+    private func stateMark(_ state: UnitProgress.State) -> (state: SquareMark.State, label: String) {
+        switch state {
+        case .fresh: return (.empty, app.t("не начато", "not started"))
+        case .learning: return (.started, app.t("изучается", "in progress"))
+        case .learned: return (.full, app.t("выучено", "learned"))
+        }
+    }
+}
+
+struct UnitScreen: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+    let unit: TrainerUnit
+
+    var body: some View {
+        let progress = trainer.progress[unit.id]
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                UnitCard(unit: unit)
+                Text(status(progress)).font(.footnote).foregroundStyle(theme.secondaryInk)
+            }
+            .padding(16)
+        }
+        .themedGround(theme)
+        .navigationTitle(unit.de)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func status(_ progress: UnitProgress) -> String {
+        switch progress.state {
+        case .fresh: return app.t("Не начато.", "Not started.")
+        case .learned: return app.t("Выучено.", "Learned.")
+        case .learning:
+            guard let due = progress.due else { return "" }
+            if due <= Date() { return app.t("Пора повторить.", "Due for repetition.") }
+            return app.t("Следующее повторение: ", "Next repetition: ") + due.formatted(date: .abbreviated, time: .omitted)
+        }
+    }
+}
+
+/// Everything the set knows about one unit, and the switch "I already know this". The viewing pass before learning
+/// shows the same card.
+struct UnitCard: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+    let unit: TrainerUnit
+
+    var body: some View {
+        let header = unit.header(ru: app.lang == .ru)
+        VStack(alignment: .leading, spacing: 14) {
+            if let field = theme.field(header.gender) {
+                // Munich 72: the same word header as on the dictionary card, then the forms and the meaning on white.
+                VStack(alignment: .leading, spacing: 0) {
+                    WordHeader(label: header.label, word: header.word, spoken: unit.spoken, field: field)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if unit.de != unit.spoken { Text(unit.de).font(.subheadline.weight(.medium)) }
+                        if let forms = unit.forms { Text(forms).font(.subheadline).foregroundStyle(theme.secondaryInk) }
+                        if let government = unit.gov { Text(government).font(.subheadline.weight(.medium)).foregroundStyle(TrainerStyle.government) }
+                        Text(unit.meaning(app.lang)).font(.title3)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .background(theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: theme.radius))
+            } else {
+                // Sapporo 72: one block built like its dictionary card. The line above the word names the part of
+                // speech, the word is the dictionary form at the same size, and what the set writes beside it
+                // follows under it.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(plainLabel(header)).font(.caption.weight(.semibold)).foregroundStyle(theme.secondaryInk)
+                    HStack(alignment: .center, spacing: Theme.speakerGap) {
+                        FittedWord(text: unit.spoken, size: 28, style: .title, shown: theme.worded(unit.spoken))
+                        SpeakButton(text: unit.spoken, font: .title3)
+                    }
+                    // Plain: one inked article per card, on the headword.
+                    if unit.de != unit.spoken { Text(unit.de).font(.subheadline.weight(.medium)) }
+                    if let forms = unit.forms { Text(forms).font(.subheadline).foregroundStyle(theme.secondaryInk) }
+                    if let government = unit.gov { Text(government).font(.subheadline.weight(.medium)).foregroundStyle(TrainerStyle.government) }
+                    Text(unit.meaning(app.lang)).font(.body)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius))
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    MarkedLine(text: unit.sDe).font(.body.weight(.medium))
+                    Spacer(minLength: 0)
+                    SpeakButton(text: MarkedText(unit.sDe).plain)
+                }
+                MarkedLine(text: unit.translation(app.lang)).font(.subheadline).foregroundStyle(theme.secondaryInk)
+                // The short second example of a verb: a row of the same block, German first, with its speaker.
+                if let shortRu = unit.shortRu, let shortDe = unit.shortDe, app.lang == .ru {
+                    Divider().padding(.vertical, 2)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(shortDe).font(.body.weight(.medium))
+                        Spacer(minLength: 0)
+                        SpeakButton(text: shortDe)
+                    }
+                    Text(shortRu).font(.subheadline).foregroundStyle(theme.secondaryInk)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius))
+            if let line = unit.line {
+                Text(line).font(.footnote).foregroundStyle(theme.secondaryInk)
+            }
+            // On: the word is learned for good and the trainer leaves it alone. It is also on for a word learned by
+            // the exercises. Off: the word is new again.
+            Toggle(app.t("Уже знаю", "I already know this"), isOn: Binding(
+                get: { trainer.progress[unit.id].state == .learned },
+                set: { known in if known { trainer.markKnown(unit.id) } else { trainer.resetUnit(unit.id) } }))
+                .tint(theme.tint)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius))
+                .accessibilityIdentifier("knownSwitch")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The line above the word in Sapporo 72: the part of speech, and for a noun its gender in words. The article is
+    /// not repeated: this look writes it with the word.
+    private func plainLabel(_ header: (label: String, word: String, gender: Gender?)) -> String {
+        guard header.gender != nil, let gender = header.label.components(separatedBy: " · ").last else { return header.label }
+        return app.t("существительное", "noun") + " · " + gender
+    }
+}
+
+enum TrainerStyle {
+    static let government = Color.orange
+}
+
+/// A sentence with the studied word highlighted, and the preposition with its case in a second colour.
+struct MarkedLine: View {
+    let text: String
+    var showGovernment = true
+
+    var body: some View {
+        Text(attributed).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var attributed: AttributedString {
+        var result = AttributedString()
+        for piece in MarkedText(text).pieces {
+            var part = AttributedString(piece.text)
+            switch piece.mark {
+            case .word:
+                part.backgroundColor = Color.accentColor.opacity(0.18)
+                part.inlinePresentationIntent = .stronglyEmphasized
+            case .government where showGovernment:
+                part.foregroundColor = TrainerStyle.government
+                part.inlinePresentationIntent = .stronglyEmphasized
+            default:
+                break
+            }
+            result.append(part)
+        }
+        return result
+    }
+}

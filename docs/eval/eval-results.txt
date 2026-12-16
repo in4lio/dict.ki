@@ -1,0 +1,229 @@
+Self-test on Apple M2 Pro, 2026-12-11 03:08, language ru
+Times are for this Mac; an iPhone is slower.
+
+✓   опечатка abhengen → abhängen (verb)  (99 ms)
+✗   опечатка Entschuldigun → выбор: entschuldigen (verb) | die Entschuldigung (noun) | Entschuldigung (intj)  (132 ms)
+✓   опечатка Geschwindikeit → die Geschwindigkeit (noun)  (181 ms)
+✓   опечатка verstehn → verstehen (verb)  (109 ms)
+✓   опечатка Wonung → die Wohnung (noun)  (78 ms)
+✓   опечатка abhaengen → abhängen (verb)  (0 ms)
+✓   опечатка Strasse → die Straße (noun)  (0 ms)
+✓   опечатка Fruhstuck → das Frühstück (noun)  (0 ms)
+✓   артикль der Mädchen → das Mädchen (noun)  (0 ms)
+✓   артикль die Tisch → der Tisch (noun)  (0 ms)
+✓   артикль das Haus → das Haus (noun)  (0 ms)
+✓   артикль das Essen → das Essen (noun)  (0 ms)
+✓   словоформа gegangen → gehen (verb)  (0 ms)
+✓   словоформа Häusern → das Haus (noun)  (0 ms)
+✓   словоформа hängt ab → abhängen (verb)  (0 ms)
+✓   словоформа schöner → schön (adj)  (0 ms)
+✓   словоформа ist → sein (verb)  (0 ms)
+✓   словоформа Kinder → das Kind (noun)  (0 ms)
+✓   неоднозначность essen → выбор: essen (verb) | das Essen (noun)  (0 ms)
+✓   неоднозначность leben → выбор: leben (verb) | das Leben (noun)  (0 ms)
+✓   русский зависеть → выбор: abhängen (verb) | liegen (verb) | beinhalten (verb)  (0 ms)
+✓   русский девочка → выбор: das Mädchen (noun) | das Mädel (noun)  (0 ms)
+✓   русский квартира → выбор: die Wohnung (noun) | das Apartment (noun) | das Quartier (noun) | das Heim (noun) | die Eigentumswohnung (noun)  (0 ms)
+✓   русский понимать → выбор: verstehen (verb) | kapieren (verb) | begreifen (verb)  (0 ms)
+✓   английский to depend → выбор: abhängen (verb) | ankommen (verb) | hängen (verb) | beruhen (verb) | liegen (verb)  (0 ms)
+✓   английский breakfast → выбор: das Frühstück (noun) | frühstücken (verb)  (37 ms)
+✓   фраза es hängt davon ab → фраза  (0 ms)
+✓   фраза ich habe keine Zeit → фраза  (0 ms)
+✓   фраза ich möchte einen Kaffee bestellen → фраза  (0 ms)
+✓   нет в словаре xqzvbnm → нет в словаре  (0 ms)
+✓   нет в словаре Blorfenschtrumpf → нет в словаре  (93 ms)
+✓ H опечатка Krankenhous → das Krankenhaus (noun)  (120 ms)
+✗ H опечатка Arbiet → выбор: die Arbeit (noun) | arbeiten (verb) | abraten (verb)  (35 ms)
+✓ H опечатка Schmeterling → der Schmetterling (noun)  (169 ms)
+✓ H опечатка vieleicht → vielleicht (adv)  (116 ms)
+✓ H опечатка Wochenennde → das Wochenende (noun)  (134 ms)
+✗ H опечатка gestren → выбор: gestern (adv) | das Gestern (noun) | die Geste (noun) | gestreng (adj)  (179 ms)
+✓ H опечатка Fahrad → das Fahrrad (noun)  (40 ms)
+✗ H опечатка intresant → выбор: interessant (adj) | interessant (adv) | der Intrigant (noun) | intrigant (adj)  (129 ms)
+✓ H опечатка Bibliotek → die Bibliothek (noun)  (31 ms)
+✓ H опечатка enschuldigen → entschuldigen (verb)  (197 ms)
+✓ H артикль die Auto → das Auto (noun)  (1 ms)
+✓ H артикль der Buch → das Buch (noun)  (1 ms)
+✓ H артикль das Lampe → die Lampe (noun)  (0 ms)
+✓ H артикль ein Hund → der Hund (noun)  (1 ms)
+✓ H словоформа ging → gehen (verb)  (0 ms)
+✓ H словоформа gesehen → sehen (verb)  (0 ms)
+✓ H словоформа Büchern → das Buch (noun)  (0 ms)
+✓ H словоформа größer → groß (adj)  (1 ms)
+✓ H словоформа kam an → ankommen (verb)  (0 ms)
+✓ H словоформа wusste → wissen (verb)  (0 ms)
+✓ H неоднозначность schreiben → выбор: schreiben (verb) | das Schreiben (noun)  (0 ms)
+✓ H неоднозначность treffen → выбор: treffen (verb) | das Treffen (noun)  (0 ms)
+✓ H неоднозначность wissen → выбор: wissen (verb) | das Wissen (noun)  (0 ms)
+✓ H русский собака → der Hund (noun)  (5 ms)
+✓ H русский работать → выбор: arbeiten (verb) | schaffen (verb)  (8 ms)
+✓ H русский красивый → выбор: schön (adj) | hübsch (adj)  (2 ms)
+✓ H русский школа → die Schule (noun)  (12 ms)
+✗ H английский house → der House (noun)  (0 ms)
+✓ H английский to eat → выбор: essen (verb) | fressen (verb)  (5 ms)
+✓ H фраза kannst du mir bitte helfen → фраза  (2 ms)
+✓ H фраза ich komme morgen nicht → фраза  (1 ms)
+✓ H фраза das Wetter ist heute schön → фраза  (3 ms)
+✗ H нет в словаре Flurbnitz → der Vorwitz (noun)  (38 ms)
+✓ H нет в словаре grmplfx → нет в словаре  (4 ms)
+—— Без модели: 59/65 correct; instant search alone: 59/65
+time per lookup: median 0 ms, p90 129 ms, max 197 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 29/34 correct; instant search alone: 29/34
+   опечатка: 14/18
+   артикль: 8/8
+   словоформа: 12/12
+   неоднозначность: 5/5
+   русский: 8/8
+   английский: 3/4
+   фраза: 6/6
+   нет в словаре: 3/4
+
+=== gemma4_e2b, the model decides every query (approach A)
+✗   опечатка abhengen → выбор: abhängen (verb) | absengen (verb)  (627 ms)
+✗   опечатка Entschuldigun → entschuldigen (verb)  (556 ms)
+✗   опечатка verstehn → выбор: verstehen (verb) | das Verstehen (noun)  (570 ms)
+✗   опечатка Fruhstuck → выбор: das Frühstück (noun) | frühstücken (verb)  (372 ms)
+✗   неоднозначность leben → leben (verb)  (340 ms)
+✗   английский to depend → выбор: beruhen (verb) | liegen (verb)  (417 ms)
+✗ H опечатка enschuldigen → выбор: entschuldigen (verb) | unschuldig (adj) | anschuldigen (verb)  (683 ms)
+✗ H неоднозначность schreiben → schreiben (verb)  (343 ms)
+✗ H неоднозначность treffen → treffen (verb)  (350 ms)
+✗ H английский house → der House (noun)  (321 ms)
+✗ H нет в словаре Flurbnitz → der Vorwitz (noun)  (375 ms)
+—— Gemma 4 E2B: 54/65 correct; instant search alone: 59/65
+time per lookup: median 361 ms, p90 600 ms, max 683 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 29/34 correct; instant search alone: 29/34
+   опечатка: 13/18
+   артикль: 8/8
+   словоформа: 12/12
+   неоднозначность: 2/5
+   русский: 8/8
+   английский: 2/4
+   фраза: 6/6
+   нет в словаре: 3/4
+
+=== gemma4_e2b, the model only when the search is unsure (hybrid)
+✗   опечатка Entschuldigun → entschuldigen (verb)  (609 ms)
+✗ H английский house → der House (noun)  (0 ms)
+✗ H нет в словаре Flurbnitz → der Vorwitz (noun)  (30 ms)
+—— Gemma 4 E2B (hybrid): 62/65 correct; instant search alone: 59/65
+time per lookup: median 0 ms, p90 154 ms, max 609 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 32/34 correct; instant search alone: 29/34
+   опечатка: 17/18
+   артикль: 8/8
+   словоформа: 12/12
+   неоднозначность: 5/5
+   русский: 8/8
+   английский: 3/4
+   фраза: 6/6
+   нет в словаре: 3/4
+
+=== gemma4_e4b, the model decides every query (approach A)
+✗   словоформа schöner → выбор: schön (adj) | der Schöner (noun) | Schöner (adj) | der Schoner (noun) | die Schöne (noun) | schönern (verb)  (1509 ms)
+✗   словоформа ist → выбор: sein (verb) | das Ist (noun)  (1192 ms)
+✗ H английский house → der House (noun)  (1059 ms)
+✗ H нет в словаре Flurbnitz → der Vorwitz (noun)  (1189 ms)
+—— Gemma 4 E4B: 61/65 correct; instant search alone: 59/65
+time per lookup: median 1191 ms, p90 1734 ms, max 1968 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 32/34 correct; instant search alone: 29/34
+   опечатка: 18/18
+   артикль: 8/8
+   словоформа: 10/12
+   неоднозначность: 5/5
+   русский: 8/8
+   английский: 3/4
+   фраза: 6/6
+   нет в словаре: 3/4
+
+=== gemma4_e4b, the model only when the search is unsure (hybrid)
+✗ H английский house → der House (noun)  (0 ms)
+✗ H нет в словаре Flurbnitz → der Vorwitz (noun)  (31 ms)
+—— Gemma 4 E4B (hybrid): 63/65 correct; instant search alone: 59/65
+time per lookup: median 2 ms, p90 166 ms, max 1590 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 32/34 correct; instant search alone: 29/34
+   опечатка: 18/18
+   артикль: 8/8
+   словоформа: 12/12
+   неоднозначность: 5/5
+   русский: 8/8
+   английский: 3/4
+   фраза: 6/6
+   нет в словаре: 3/4
+
+=== qwen3_4b, the model decides every query (approach A)
+✗   артикль das Essen → выбор: das Essen (noun) | essen (verb)  (1910 ms)
+✗   словоформа hängt ab → фраза  (1717 ms)
+✗ H опечатка gestren → das Gestern (noun)  (2348 ms)
+✗ H опечатка enschuldigen → anschuldigen (verb)  (2365 ms)
+✗ H артикль der Buch → выбор: das Buch (noun) | buchen (verb)  (1782 ms)
+✗ H артикль ein Hund → выбор: der Hund (noun) | der Hunt (noun)  (1781 ms)
+✗ H английский house → der House (noun)  (1583 ms)
+✗ H нет в словаре Flurbnitz → der Vorwitz (noun)  (1798 ms)
+—— Qwen 3 4B: 57/65 correct; instant search alone: 59/65
+time per lookup: median 1787 ms, p90 2392 ms, max 2537 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 28/34 correct; instant search alone: 29/34
+   опечатка: 16/18
+   артикль: 5/8
+   словоформа: 11/12
+   неоднозначность: 5/5
+   русский: 8/8
+   английский: 3/4
+   фраза: 6/6
+   нет в словаре: 3/4
+
+=== qwen3_4b, the model only when the search is unsure (hybrid)
+✗ H опечатка gestren → das Gestern (noun)  (2336 ms)
+✗ H английский house → der House (noun)  (0 ms)
+✗ H нет в словаре Flurbnitz → der Vorwitz (noun)  (33 ms)
+—— Qwen 3 4B (hybrid): 62/65 correct; instant search alone: 59/65
+time per lookup: median 0 ms, p90 169 ms, max 2422 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 31/34 correct; instant search alone: 29/34
+   опечатка: 17/18
+   артикль: 8/8
+   словоформа: 12/12
+   неоднозначность: 5/5
+   русский: 8/8
+   английский: 3/4
+   фраза: 6/6
+   нет в словаре: 3/4
+
+=== qwen35_2b, the model decides every query (approach A)
+✗   опечатка Entschuldigun → entschuldigen (verb)  (1056 ms)
+✗   словоформа schöner → выбор: schön (adj) | der Schöner (noun) | Schöner (adj) | der Schoner (noun) | die Schöne (noun) | schönern (verb)  (887 ms)
+✗   неоднозначность essen → essen (verb)  (700 ms)
+✗   неоднозначность leben → leben (verb)  (708 ms)
+✗   английский breakfast → фраза  (852 ms)
+✗ H опечатка vieleicht → фраза  (1016 ms)
+✗ H опечатка enschuldigen → выбор: entschuldigen (verb) | unschuldig (adj) | anschuldigen (verb) | der Unschuldiger (noun) | das Anschuldigen (noun) | die Unschuldige (noun)  (1159 ms)
+✗ H неоднозначность schreiben → schreiben (verb)  (688 ms)
+✗ H неоднозначность treffen → treffen (verb)  (696 ms)
+✗ H неоднозначность wissen → wissen (verb)  (695 ms)
+✗ H английский house → der House (noun)  (645 ms)
+✗ H нет в словаре Flurbnitz → фраза  (737 ms)
+—— Qwen 3.5 2B: 53/65 correct; instant search alone: 59/65
+time per lookup: median 708 ms, p90 993 ms, max 1159 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 27/34 correct; instant search alone: 29/34
+   опечатка: 15/18
+   артикль: 8/8
+   словоформа: 11/12
+   неоднозначность: 0/5
+   русский: 8/8
+   английский: 2/4
+   фраза: 6/6
+   нет в словаре: 3/4
+
+=== qwen35_2b, the model only when the search is unsure (hybrid)
+✗   опечатка Entschuldigun → entschuldigen (verb)  (1072 ms)
+✗ H английский house → der House (noun)  (0 ms)
+✗ H нет в словаре Flurbnitz → der Vorwitz (noun)  (32 ms)
+—— Qwen 3.5 2B (hybrid): 62/65 correct; instant search alone: 59/65
+time per lookup: median 0 ms, p90 158 ms, max 1072 ms; over 5 s: 0
+held-out inputs only (never used for tuning): 32/34 correct; instant search alone: 29/34
+   опечатка: 17/18
+   артикль: 8/8
+   словоформа: 12/12
+   неоднозначность: 5/5
+   русский: 8/8
+   английский: 3/4
+   фраза: 6/6
+   нет в словаре: 3/4

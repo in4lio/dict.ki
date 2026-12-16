@@ -1,0 +1,368 @@
+import DictCore
+import SwiftUI
+
+/// One study session: the new words are looked through first, then come the exercises.
+struct StudyScreen: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+
+    let plan: TrainerPlan
+    private enum Phase { case viewing, exercises, done }
+    @State private var phase = Phase.viewing
+    /// New units not looked at before: the viewing pass shows these.
+    @State private var toView: [String] = []
+    @State private var viewIndex = 0
+    /// How many of the new units the learner switched to "I already know this" while looking through them.
+    @State private var knownCount = 0
+    @State private var session = TrainerSession(plan: TrainerPlan(review: [], fresh: []))
+    /// The units of this session in the order they first come up, and those answered at least once: the row of
+    /// squares above the exercise is drawn from them.
+    @State private var sessionUnits: [String] = []
+    @State private var touched: Set<String> = []
+    @State private var exercise: Exercise?
+    @State private var chosen: Int?
+    @State private var started = false
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch phase {
+                case .viewing: viewing
+                case .exercises: exercises
+                case .done: summary
+                }
+            }
+            .themedGround(theme)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark").thinLine() }
+                        .accessibilityLabel(app.t("Закончить занятие", "End the session"))
+                }
+                ToolbarItem(placement: .principal) { Text(heading).font(.subheadline.weight(.semibold)).monospacedDigit() }
+            }
+        }
+        .onAppear(perform: start)
+    }
+
+    private var heading: String {
+        switch phase {
+        case .viewing: return app.t("Новые слова · \(viewIndex + 1) из \(toView.count)", "New words · \(viewIndex + 1) of \(toView.count)")
+        case .exercises: return app.t("Осталось: \(session.queue.count)", "Left: \(session.queue.count)")
+        // The summary says it itself, in large letters; twice on one screen was once too many.
+        case .done: return ""
+        }
+    }
+
+    private func start() {
+        guard !started else { return }
+        started = true
+        toView = plan.fresh.filter { !trainer.progress[$0].seen }
+        // `-autotrainerskipview` goes straight to the exercises, for screenshots.
+        if toView.isEmpty || ProcessInfo.processInfo.arguments.contains("-autotrainerskipview") { beginExercises() }
+    }
+
+    // MARK: Viewing pass
+
+    @ViewBuilder private var viewing: some View {
+        if toView.indices.contains(viewIndex), let unit = trainer.data?.units[toView[viewIndex]] {
+            VStack(spacing: 0) {
+                ScrollView {
+                    UnitCard(unit: unit).padding(16)
+                }
+                Divider()
+                // "I already know this" is a switch on the card itself, so one button is left here.
+                Button {
+                    trainer.markSeen(unit.id)
+                    nextCard()
+                } label: {
+                    Text(app.t("Дальше", "Next")).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(theme.buttonFill)
+                .accessibilityIdentifier("nextCardButton")
+                .controlSize(.large)
+                .padding(16)
+            }
+        }
+    }
+
+    private func nextCard() {
+        if viewIndex + 1 < toView.count { viewIndex += 1 } else { beginExercises() }
+    }
+
+    private func beginExercises() {
+        // A new unit switched to "I already know this" during the viewing is learned and gets no exercises.
+        let fresh = plan.fresh.filter { trainer.progress[$0].state != .learned }
+        knownCount = plan.fresh.count - fresh.count
+        var first = plan.review
+        var rest = fresh
+        // `-autotrainerfirst die`: the session opens with the first new word written with that article, for a
+        // screenshot of one gender.
+        if let article = Automation.value("-autotrainerfirst"),
+           let id = fresh.first(where: { trainer.data?.units[$0]?.spoken.hasPrefix(article + " ") == true }) {
+            first.insert(id, at: 0)
+            rest.removeAll { $0 == id }
+        }
+        session = TrainerSession(plan: TrainerPlan(review: first, fresh: rest))
+        sessionUnits = session.queue
+        touched = []
+        phase = .exercises
+        loadExercise()
+    }
+
+    // MARK: Exercises
+
+    private func loadExercise() {
+        chosen = nil
+        guard let data = trainer.data, let id = session.current, let unit = data.units[id] else {
+            exercise = nil
+            phase = .done
+            return
+        }
+        var generator = SystemRandomNumberGenerator()
+        // `-autotrainerword` shows the second exercise for the first unit, and `-autotrainerchoose <n>` picks an option
+        // a moment after the exercise appears, as a tap would: both are for screenshots.
+        let arguments = ProcessInfo.processInfo.arguments
+        let forced = session.answered == 0 && arguments.contains("-autotrainerword")
+        exercise = Exercise(unit: unit, kind: forced ? .word : session.exercise(for: id, progress: trainer.progress), lang: app.lang, data: data, using: &generator)
+        // `-autotraineranswers <n>` answers the first n exercises rightly, one after another, to see the row of
+        // squares fill.
+        if let n = Automation.value("-autotraineranswers").flatMap(Int.init), session.answered < n, let exercise {
+            // `-autopace <ms>` slows the steps down, so that a screen recording can be followed.
+            let pace = Automation.value("-autopace").flatMap(Int.init) ?? 250
+            Task {
+                try? await Task.sleep(for: .milliseconds(pace))
+                choose(exercise.correct, in: exercise)
+                try? await Task.sleep(for: .milliseconds(pace))
+                loadExercise()
+            }
+        }
+        // `-autotrainerwrong` gives a wrong answer to the first exercise, to see the feedback after a mistake.
+        if session.answered == 0, arguments.contains("-autotrainerwrong"), let exercise,
+           let wrong = exercise.options.indices.first(where: { $0 != exercise.correct }) {
+            Task {
+                try? await Task.sleep(for: .milliseconds(700))
+                choose(wrong, in: exercise)
+            }
+        }
+        if session.answered == 0, let n = Automation.value("-autotrainerchoose").flatMap(Int.init),
+           let exercise, exercise.options.indices.contains(n) {
+            Task {
+                try? await Task.sleep(for: .milliseconds(700))
+                choose(n, in: exercise)
+            }
+        }
+    }
+
+    /// The answer counts from the moment of the choice: closing the session on the feedback card does not lose it.
+    private func choose(_ index: Int, in exercise: Exercise) {
+        guard chosen == nil else { return }
+        chosen = index
+        touched.insert(exercise.unit.id)
+        trainer.answer(&session, correct: index == exercise.correct)
+    }
+
+    /// The session as squares, one per word, as progress is drawn everywhere else in the trainer (the owner's wish
+    /// of 16 December 2026). Empty: the word has not come up yet. Started: it was answered and comes again in this
+    /// session, as a new word between its two exercises or a word answered wrongly. Full: done for today.
+    private var sessionSquares: [SquareMark.State] {
+        let waiting = Set(session.queue)
+        return sessionUnits.map { id in
+            if !waiting.contains(id) { return .full }
+            return touched.contains(id) ? .started : .empty
+        }
+    }
+
+    @ViewBuilder private var exercises: some View {
+        if let exercise {
+            VStack(spacing: 0) {
+                Squares(states: sessionSquares)
+                    .padding(.horizontal, 16).padding(.top, 10)
+                ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(exercise.kind == .meaning
+                             ? app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
+                             : app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?"))
+                            .font(.subheadline).foregroundStyle(theme.secondaryInk)
+                        MarkedLine(text: exercise.kind == .meaning ? exercise.unit.sDe : exercise.unit.translation(app.lang), showGovernment: false)
+                            .font(.title3.weight(.medium))
+                        // The verdict belongs to the options and stands close under them; the card of the word
+                        // follows at the distance of a new block. Right above the card it read as the card's heading,
+                        // and in Sapporo 72 the red article of a "die" noun under the red "Wrong" read as the
+                        // mistake (final style review, 16 December 2026).
+                        VStack(alignment: .leading, spacing: 8) {
+                            VStack(spacing: 10) {
+                                ForEach(Array(exercise.options.enumerated()), id: \.offset) { index, option in
+                                    OptionButton(text: option, state: optionState(index, exercise)) { choose(index, in: exercise) }
+                                }
+                            }
+                            if chosen != nil { verdict(exercise).id("feedback") }
+                        }
+                        if chosen != nil { feedback(exercise) }
+                    }
+                    .padding(16)
+                }
+                // Every exercise starts at the top of its own scroll view.
+                .id(exercise.id)
+                // At a large text size the options fill the screen, and the feedback with the right answer would stay
+                // below the "Next" button. After the choice it is scrolled into view; where everything fits, nothing moves.
+                .onChange(of: chosen) {
+                    guard chosen != nil else { return }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(80))
+                        withAnimation { proxy.scrollTo("feedback", anchor: .top) }
+                    }
+                }
+                }
+                if chosen != nil {
+                    Divider()
+                    Button {
+                        loadExercise()
+                    } label: {
+                        Text(app.t("Дальше", "Next")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).tint(theme.buttonFill)
+                    .controlSize(.large)
+                    .padding(16)
+                    .accessibilityIdentifier("nextExerciseButton")
+                }
+            }
+        }
+    }
+
+    private func optionState(_ index: Int, _ exercise: Exercise) -> OptionButton.State {
+        guard let chosen else { return .open }
+        if index == exercise.correct { return .right }
+        return index == chosen ? .wrong : .closed
+    }
+
+    /// The verdict. The icon carries the colour and the word stands in ink: green letters on white had a contrast
+    /// of 2.2:1.
+    private func verdict(_ exercise: Exercise) -> some View {
+        let right = chosen == exercise.correct
+        return HStack(spacing: 6) {
+            Image(systemName: right ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(right ? Color.green : Color.red)
+            Text(right ? app.t("Верно", "Right") : app.t("Неверно", "Wrong"))
+        }
+        .font(.subheadline.weight(.semibold))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// After the choice the learner sees the whole unit: the sentence in both languages, the word and its forms.
+    private func feedback(_ exercise: Exercise) -> some View {
+        let unit = exercise.unit
+        let header = unit.header(ru: app.lang == .ru)
+        let field = theme.field(header.gender)
+        return VStack(alignment: .leading, spacing: 8) {
+            // The unit as one block, built like the word's card. In Munich 72 the gender field is the top of the
+            // block, from edge to edge, as on every other card.
+            VStack(alignment: .leading, spacing: 0) {
+                if let field {
+                    WordHeader(label: header.label, word: header.word, spoken: unit.spoken, field: field, compact: true)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    if field == nil {
+                        HStack(alignment: .center, spacing: Theme.speakerGap) {
+                            FittedWord(text: unit.spoken, size: 22, style: .title2, shown: theme.worded(unit.spoken))
+                            SpeakButton(text: unit.spoken, font: .body)
+                        }
+                    }
+                    // Plain: one inked article per card, on the headword.
+                    if unit.de != unit.spoken { Text(unit.de).font(.footnote.weight(.medium)) }
+                    if let forms = unit.forms { Text(forms).font(.footnote).foregroundStyle(theme.secondaryInk) }
+                    if let government = unit.gov { Text(government).font(.footnote.weight(.medium)).foregroundStyle(TrainerStyle.government) }
+                    Text(unit.meaning(app.lang)).font(.subheadline)
+                    Divider().padding(.vertical, 2)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        MarkedLine(text: unit.sDe).font(.subheadline.weight(.medium))
+                        Spacer(minLength: 0)
+                        SpeakButton(text: MarkedText(unit.sDe).plain)
+                    }
+                    MarkedLine(text: unit.translation(app.lang)).font(.footnote).foregroundStyle(theme.secondaryInk)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: theme.radius))
+        }
+    }
+
+    // MARK: Summary
+
+    private var summary: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            // In the colour of the look, like every tick that only says "done"; green is kept for a right answer.
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(theme.tint).accessibilityHidden(true)
+            Text(app.t("Занятие окончено", "Session finished")).font(.title2.weight(.semibold))
+            VStack(spacing: 4) {
+                Text(app.t("Ответов: \(session.answered)", "Answers: \(session.answered)"))
+                Text(app.t("Ошибок: \(session.mistakes)", "Mistakes: \(session.mistakes)"))
+                if knownCount > 0 { Text(app.t("Отмечено «уже знаю»: \(knownCount)", "Marked as known: \(knownCount)")) }
+            }
+            .font(.subheadline).foregroundStyle(theme.secondaryInk).monospacedDigit()
+            Spacer()
+            Button { dismiss() } label: { Text(app.t("Готово", "Done")).frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent).tint(theme.buttonFill)
+                .controlSize(.large)
+                .padding(16)
+        }
+    }
+}
+
+/// One answer option. After the choice the right one turns green and a wrong choice red.
+struct OptionButton: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+    enum State { case open, right, wrong, closed }
+    let text: String
+    let state: State
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(text).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                if state == .right {
+                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.green).accessibilityLabel(app.t("верно", "right"))
+                }
+                if state == .wrong {
+                    Image(systemName: "xmark").fontWeight(.semibold).foregroundStyle(.red).accessibilityLabel(app.t("неверно", "wrong"))
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 13)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(.primary)
+            .background(background, in: RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(border, lineWidth: state == .open || state == .closed ? 1 : 2))
+            .contentShape(RoundedRectangle(cornerRadius: radius))
+        }
+        .buttonStyle(.plain)
+        // Not `.disabled`: that would grey out the right answer the learner should now read.
+        .allowsHitTesting(state == .open)
+        .opacity(state == .closed ? 0.5 : 1)
+        .accessibilityAddTraits(state == .right ? .isSelected : [])
+    }
+
+    private var background: Color {
+        switch state {
+        case .right: return Color.green.opacity(0.14)
+        case .wrong: return Color.red.opacity(0.12)
+        default: return theme.surface
+        }
+    }
+
+    private var radius: CGFloat { theme.isMunich ? theme.radius : 12 }
+
+    private var border: Color {
+        switch state {
+        case .right: return Color.green
+        case .wrong: return Color.red
+        default: return theme.isMunich ? theme.tint.opacity(0.4) : Color(.separator).opacity(0.5)
+        }
+    }
+}
