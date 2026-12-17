@@ -166,6 +166,9 @@ The sets and runs are in `experiments/word-senses/`.
   wrong prepositions are none the word takes, in its line or in the dictionary. They fit the case of the article
   that follows, so the ending does not rule them out, and a large model checked each as wrong in that sentence.
   A word is learned when all its open checks are learned.
+- A fixed preposition can give two questions, “Worauf?” for a thing and “Auf wen?” for a person. A prepared
+  question and answer practise that choice on a separate ladder from the next day. Feedback shows how to refer
+  back to the answer. Where a literal translation would mislead, a bilingual note explains the Russian construction.
 - The verb of a set phrase gets its own ladder from the next day so it can come back even when the meaning
   is familiar. The builder checks the marked form and the model's three alternatives against the dictionary.
   Infinitives and participles stay as written. An unclear verb or a second valid answer rules out the gap.

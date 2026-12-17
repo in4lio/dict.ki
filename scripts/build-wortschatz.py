@@ -8,6 +8,7 @@
     /usr/bin/python3 -I scripts/build-wortschatz.py --gap-tasks  # the same, and lists the preposition exercises a model
                                                                  # still has to check (build/gap-tasks.tsv)
     /usr/bin/python3 -I scripts/build-wortschatz.py --verb-gap-tasks  # likewise for phrases (build/verb-gap-tasks.tsv)
+    /usr/bin/python3 -I scripts/build-wortschatz.py --question-tasks  # likewise for questions (build/question-tasks.tsv)
     /usr/bin/python3 -I scripts/build-wortschatz.py --check <sets>/prepared/themen/01-01.tsv ...
                                                                # checks these prepared files only; writes nothing
     /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets --app my-sets/build/wortschatz.json
@@ -26,6 +27,13 @@ The preposition exercise of a word of the prepositions set leaves the first prep
 options come from prepared/gaps.tsv: one line per unit, "<unit id> <TAB> <word> <TAB> <right> <TAB> <wrong, wrong, wrong>",
 or "-" in place of the wrong ones for a word that gets no such exercise. A large model chooses them from the candidates
 that --gap-tasks lists, as clearly wrong in that sentence; the script takes only candidates, at least three.
+
+For --question-tasks a model writes prepared/questions.tsv with eight tab-separated fields per line.
+Give the unit id, word, question starting with ___, short answer starting with the full preposition, right question
+word, three comma-separated wrong ones, a sentence referring back to the answer and a note on Russian usage.
+Use wo(r)- and da(r)- for things, the preposition with wen/wem and a personal pronoun for people. Check that
+every alternative is wrong for this verb or adjective and answer. Write the note as "Russian | English" or "-"
+when the construction is the same. To skip a question, put "-" in fields three to seven.
 
 For a phrase, --verb-gap-tasks lists candidate infinitives. In prepared/verb-gaps.tsv use the same four columns
 as above, with the phrase, its exact verb form and three clearly wrong verbs in that form (or "-" to skip).
@@ -752,6 +760,91 @@ def read_gaps():
     return gaps
 
 
+WO_FORMS = {('Wor' if p[0] in 'aeiouü' else 'Wo') + p: p for p in PREPOSITIONS
+            if p not in ('als', 'gegenüber', 'ohne', 'wegen')}
+
+
+def question_problem(unit, question, taken):
+    """Keep the other form of the same preposition as a contrast between a person and a thing."""
+    text, answer, right = question['text'], question['answer'], question['right']
+    if not re.fullmatch(r'___ [^_?]+\?', text) or '_' in answer + question['followUp']:
+        return 'expected one gap at the start of the question'
+    if re.search(r'[\[\]{}]', text + answer + question['followUp']):
+        return 'use plain text without marks'
+    first, _, rest = answer.partition(' ')
+    prep = first.lower()
+    # A shared case can follow two alternatives, as in "zu / mit + Dat.".
+    pairs = [(p, case) for words, case in re.findall(r'(\w+(?:\s*/\s*\w+)*)\s*\+\s*(Akk|Dat)\.', unit['gov'])
+             for p in re.split(r'\s*/\s*', words) if p in PREPOSITIONS]
+    people = {p.capitalize() + (' wen' if case == 'Akk' else ' wem') for p, case in pairs if p == prep}
+    if not people or not any(c.isalpha() for c in rest) or (right not in people and WO_FORMS.get(right) != prep):
+        return 'the answer and question word must match the government'
+    follow = question['followUp'].lower()
+    if right in people:
+        pronouns = 'mich|dich|ihn|sie|es|uns|euch' if right.endswith(' wen') else 'mir|dir|ihm|ihr|uns|euch|ihnen'
+        if not re.search(r'\b%s (?:%s)\b' % (prep, pronouns), follow):
+            return 'refer to the person with the preposition and a pronoun'
+    elif not re.search(r'\bda%s\b' % right[2:], follow):
+        return 'refer to the thing with da' + right[2:]
+    blocked = taken | {p for p, _ in pairs}
+    allowed = {word for word, p in WO_FORMS.items() if p not in blocked or p == prep} | people
+    wrong = question['wrong']
+    if len(wrong) != 3 or len(set(wrong + [right])) != 4 or not set(wrong) <= allowed:
+        return 'expected three distinct wrong options, excluding other prepositions the word takes'
+
+
+def add_questions(infos, dictionary, count):
+    problems, tasks, answers = [], [], {}
+    path = os.path.join(PREPARED, 'questions.tsv')
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as lines:
+            for number, line in enumerate(lines, 1):
+                if not line.strip() or line.startswith('#'):
+                    continue
+                fields = [f.strip() for f in line.split('\t')]
+                if len(fields) != 8 or not all(fields) or fields[0] in answers:
+                    problems.append('questions.tsv:%d: expected eight fields and a unique unit id' % number)
+                    continue
+                answers[fields[0]] = fields[1:]
+    for info in infos:
+        unit = info['unit']
+        if info['file'] != 'praepositionen' or unit['kind'] not in ('verb', 'adj') or not unit['gov']:
+            continue
+        row = answers.pop(unit['id'], None)
+        task = [unit['id'], unit['de'], unit['gov'], plain(unit['sDe']), plain(unit['sRu']), unit['ru']]
+        if not row:
+            tasks.append(task)
+            continue
+        word, text, answer, right, choices, follow, note = row
+        notes = [part.strip() for part in note.split('|')]
+        skip = row[1:6] == ['-'] * 5
+        problem = None
+        if word != unit['de']:
+            problem = 'word does not match the unit'
+        elif note != '-' and (len(notes) != 2 or any(n in ('', '-') for n in notes)):
+            problem = 'expected a Russian and an English note or a dash'
+        elif not skip:
+            patterns = dictionary.government(info['entry']) if info['entry'] else []
+            taken = {g['pattern'].split()[0].lower() for g in patterns if g['pattern'].split()}
+            question = {'text': text, 'answer': answer, 'right': right, 'wrong': [w.strip() for w in choices.split(',')],
+                        'followUp': follow}
+            problem = question_problem(unit, question, taken)
+        if problem:
+            problems.append('questions.tsv: %s (%s): %s' % (unit['id'], unit['de'], problem))
+            tasks.append(task)
+            continue
+        if note != '-':
+            unit['ruNote'] = {'ru': notes[0], 'en': notes[1]}
+        if skip:
+            count['words left without a question'] += 1
+        else:
+            unit['question'] = question
+            count['question exercises'] += 1
+    problems.extend('questions.tsv: no matching word for %s' % key for key in answers)
+    count['question problems'] = problems
+    count['question tasks'] = tasks
+
+
 def verb_gap_forms(lemma, dictionary):
     """Only single words can fill a gap. Leave the auxiliary of a compound tense in the sentence."""
     entry, how = dictionary.find({'lemma': lemma, 'pos': 'verb', 'article': None})
@@ -1161,6 +1254,7 @@ def write_app_file(groups, dictionary):
     count['gap tasks'] = gap_tasks
     count['phrases'] = phrase_counts
     add_verb_gaps(infos, dictionary, count)
+    add_questions(infos, dictionary, count)
     document = {'version': 1, 'nodes': nodes, 'units': [i['unit'] for i in infos]}
     assert len({u['id'] for u in document['units']}) == len(document['units']), 'two units have the same id'
     # a unit's id comes from its German line: a line edited in a set is a new unit for the app, and the progress
@@ -1263,6 +1357,11 @@ def main():
     if '--check' in sys.argv[1:]:
         files = [os.path.relpath(os.path.abspath(f), REPO) for f in sys.argv[sys.argv.index('--check') + 1:]]
         mine = [p for p in problems if any(p.startswith(f + ':') for f in files)]
+        if os.path.relpath(os.path.join(PREPARED, 'questions.tsv'), REPO) in files:
+            questions = collections.Counter()
+            units = {i['unit']['id']: i for i in app_units(groups)}
+            add_questions(units.values(), dictionary, questions)
+            mine.extend(questions['question problems'])
         absent = [f for f in files if not os.path.exists(os.path.join(REPO, f))]
         for line in mine + ['%s: no such file' % f for f in absent]:
             print(line)
@@ -1323,6 +1422,17 @@ def main():
             for row in app['verb gap tasks']:
                 out.write('\t'.join(row) + '\n')
         print('wrote %d verb exercises to check to %s' % (len(app['verb gap tasks']), os.path.relpath(tasks, REPO)))
+    print('the question exercise: %d ready, %d still to be checked by a model, %d words left without it'
+          % (app['question exercises'], len(app['question tasks']), app['words left without a question']))
+    for problem in app['question problems']:
+        print('   ', problem)
+    if '--question-tasks' in sys.argv[1:]:
+        tasks = os.path.join(SETS, 'build', 'question-tasks.tsv')
+        with open(tasks, 'w', encoding='utf-8') as out:
+            out.write('# unit\tword\tgovernment\tsentence\tRussian\tRussian meaning\n')
+            for row in app['question tasks']:
+                out.write('\t'.join(row) + '\n')
+        print('wrote %d questions to check to %s' % (len(app['question tasks']), os.path.relpath(tasks, REPO)))
     if gone:
         print('\n%d units of the previous file for the app are gone or have a new id; progress saved for them on the phone no longer applies:' % len(gone))
         for de in gone:

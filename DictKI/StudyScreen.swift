@@ -268,11 +268,11 @@ struct StudyScreen: View {
     private func record(_ exercise: Exercise, confusedWith other: String? = nil) {
         guard let id = session.current else { return }
         touched.insert(id)
-        // A check shown for a screenshot before it opens (-autotrainerverb, -autotrainerform, -autotrainerphrase) is
-        // answered in a throwaway copy of the progress, so it does not start a ladder in the learner's progress.
+        // A screenshot preview must not start a ladder in the learner's progress.
         let arguments = ProcessInfo.processInfo.arguments
         let preview = (self.exercise?.kind == .listen && Check.isExtra(id))
             || (exercise.kind == .verbGap && arguments.contains("-autotrainerverb"))
+            || (exercise.kind == .question && arguments.contains("-autotrainerquestion"))
             || ((exercise.kind == .form || exercise.kind == .phrase) && !plan.review.contains(id))
         if preview {
             var copy = trainer.progress
@@ -331,6 +331,8 @@ struct StudyScreen: View {
                                 }
                             } else if exercise.kind == .form {
                                 FormPrompt(text: sentence(exercise), meaning: exercise.unit.meaning(app.lang))
+                            } else if exercise.kind == .question {
+                                QuestionLine(text: sentence(exercise)).font(.title3.weight(.medium))
                             } else {
                                 MarkedLine(text: sentence(exercise)).font(.title3.weight(.medium))
                                     .accessibilityLabel(exercise.prompt.plain.replacingOccurrences(of: TrainerUnit.blank, with: app.t("пропуск", "blank")))
@@ -359,6 +361,12 @@ struct StudyScreen: View {
                             }
                             if answered {
                                 verdict(exercise).id("feedback")
+                                if exercise.kind == .question, let question = exercise.unit.question {
+                                    QuestionLine(text: question.feedback).font(.body.weight(.medium))
+                                }
+                                if let note = exercise.feedbackNote(correct: isRight(exercise)) {
+                                    RussianNoteLine(note: note)
+                                }
                                 if exercise.kind == .phrase, !isRight(exercise), let right = exercise.unit.shortDe {
                                     Text(right).font(.body.weight(.medium))
                                         .accessibilityLabel(app.t("Правильный ответ: ", "Correct answer: ") + right)
@@ -413,6 +421,7 @@ struct StudyScreen: View {
         case .verbGap: return app.t("Какой глагол пропущен?", "Which verb is missing?")
         case .form: return app.t("Какая форма глагола подходит?", "Which verb form fits?")
         case .phrase: return app.t("Составьте фразу по-немецки.", "Build the German phrase.")
+        case .question: return app.t("С чего начинается вопрос?", "How does the question start?")
         case .typed: return app.t("Напишите выделенное по-немецки, в начальной форме", "Type the highlighted part in German, in its dictionary form")
         }
     }
@@ -426,6 +435,7 @@ struct StudyScreen: View {
         case .verbGap: return exercise.unit.verbGapped
         case .form: return exercise.prompt.plain
         case .phrase: return exercise.prompt.plain
+        case .question: return exercise.prompt.plain
         case .typed: return exercise.unit.translation(app.lang)
         }
     }

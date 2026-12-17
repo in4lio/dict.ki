@@ -53,6 +53,7 @@ struct DictKIApp: App {
 ///   -autotrainerverb      with -autotrainerstudy: preview the first verb gap in the block without saving progress
 ///   -autotrainerform      in a session: show the first verb with a form exercise, even before it is due
 ///   -autotrainerphrase    in a session: start with the first available short phrase
+///   -autotrainerquestion  with -autotrainerstudy: preview the first question in the block without saving progress
 ///   -autotrainertype      in a session: show the typed exercise for the first unit, when it can be typed
 ///   -autotrainertypeanswer <text> with -autotrainertype: type that answer and check it, to see the feedback
 ///   -autotraineranswers <n> in a session: answer the first n exercises rightly, to see the row of squares fill

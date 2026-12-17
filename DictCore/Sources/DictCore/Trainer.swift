@@ -30,6 +30,24 @@ public struct GapOptions: Codable, Sendable, Hashable {
     public let wrong: [String]
 }
 
+public struct PrepQuestion: Codable, Sendable, Hashable {
+    public let text: String
+    public let answer: String
+    public let right: String
+    public let wrong: [String]
+    public let followUp: String
+
+    /// Save "darauf" or "auf ihn" for feedback so it cannot give the question word away.
+    public var feedback: String {
+        text.replacingOccurrences(of: TrainerUnit.blank, with: right) + " — " + followUp
+    }
+}
+
+public struct RussianNote: Codable, Sendable, Hashable {
+    public let ru: String
+    public let en: String
+}
+
 /// Third person singular. Other readings of the verb must never turn up as mistakes.
 public struct VerbTenses: Codable, Sendable, Hashable {
     public let present: String
@@ -107,6 +125,8 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let gov: String?
     /// The whole line of the word family, for a word of the prepositions set.
     public let line: String?
+    public let question: PrepQuestion?
+    public let ruNote: RussianNote?
     public let ru: String
     public let en: String
     public let kind: String
@@ -234,6 +254,7 @@ public struct TrainerData: Sendable {
                 case .verb: return unit.verbGap != nil
                 case .form: return unit.tenses != nil
                 case .phrase: return unit.phrase != nil
+                case .question: return unit.question != nil
                 }
             }
             if !kinds.isEmpty { checks[unit.id] = kinds }
@@ -301,6 +322,7 @@ public enum CheckKind: String, CaseIterable, Sendable, Hashable {
     case verb = "verb"
     case form = "form"
     case phrase = "phrase"
+    case question = "question"
 
     /// The exercise that asks this check.
     public var exercise: ExerciseKind {
@@ -309,6 +331,7 @@ public enum CheckKind: String, CaseIterable, Sendable, Hashable {
         case .verb: return .verbGap
         case .form: return .form
         case .phrase: return .phrase
+        case .question: return .question
         }
     }
 }
@@ -388,6 +411,8 @@ public enum ExerciseKind: String, Sendable, Codable {
     case phrase
     /// The second exercise from the first repetition on: type the German word instead of choosing it.
     case typed
+    /// Choose "Worauf" for a thing or "Auf wen" for a person.
+    case question
 }
 
 /// The schedule of one unit: two exercises on the first day, then repetitions after 1, 3, 7, 14 and 30 days.
@@ -744,6 +769,11 @@ public struct Exercise: Sendable, Identifiable, Equatable {
         return neighbours.first { $0.text == options[index] }?.unit
     }
 
+    public func feedbackNote(correct: Bool) -> RussianNote? {
+        guard !correct, kind == .preposition || kind == .question else { return nil }
+        return unit.ruNote
+    }
+
     /// Builds an exercise for a unit. The wrong options are drawn at random from the unit's prepared neighbours.
     public init<G: RandomNumberGenerator>(unit: TrainerUnit, kind: ExerciseKind, lang: ExplainLang, data: TrainerData,
                                           step: Int = 1, using generator: inout G) {
@@ -791,6 +821,10 @@ public struct Exercise: Sendable, Identifiable, Equatable {
             prompt = MarkedText(unit.translation(lang))
             right = unit.typed?.text ?? unit.answer
             pool = []
+        case .question:
+            prompt = MarkedText(unit.question.map { $0.text + " — " + $0.answer } ?? "")
+            right = unit.question?.right ?? ""
+            pool = unit.question?.wrong ?? []
         }
         var seen: Set<String> = [right]
         pool = pool.filter { seen.insert($0).inserted }.shuffled(using: &generator)
