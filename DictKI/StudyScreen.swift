@@ -194,6 +194,13 @@ struct StudyScreen: View {
         guard chosen == nil else { return }
         chosen = index
         if let id = session.current { touched.insert(id) }
+        // A screenshot can ask for a verb before its check opens. Start it on the first rung in a throwaway copy.
+        if exercise.kind == .verbGap, ProcessInfo.processInfo.arguments.contains("-autotrainerverb"), let id = session.current {
+            var preview = TrainerProgress()
+            preview.record(id, correct: true, now: Date())
+            session.answer(correct: index == exercise.correct, progress: &preview, now: Date())
+            return
+        }
         trainer.answer(&session, correct: index == exercise.correct, confusedWith: exercise.confusedUnit(at: index))
     }
 
@@ -219,9 +226,9 @@ struct StudyScreen: View {
                         Text(question(exercise.kind)).font(.subheadline).foregroundStyle(theme.secondaryInk)
                         VStack(alignment: .leading, spacing: 6) {
                             MarkedLine(text: sentence(exercise)).font(.title3.weight(.medium))
-                            // The preposition exercise gives the sense of the sentence under it, so the learner
-                            // looks for the preposition of this meaning and not of some other.
-                            if exercise.kind == .preposition {
+                                .accessibilityLabel(exercise.prompt.plain.replacingOccurrences(of: TrainerUnit.blank, with: app.t("пропуск", "blank")))
+                            // The translation narrows the choice to the intended meaning.
+                            if exercise.kind == .preposition || exercise.kind == .verbGap {
                                 MarkedLine(text: exercise.unit.translation(app.lang)).font(.subheadline).foregroundStyle(theme.secondaryInk)
                             }
                         }
@@ -274,6 +281,7 @@ struct StudyScreen: View {
         case .meaning: return app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
         case .word: return app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?")
         case .preposition: return app.t("Какой предлог пропущен?", "Which preposition is missing?")
+        case .verbGap: return app.t("Какой глагол пропущен?", "Which verb is missing?")
         }
     }
 
@@ -282,6 +290,7 @@ struct StudyScreen: View {
         case .meaning: return exercise.unit.sDe
         case .word: return exercise.unit.translation(app.lang)
         case .preposition: return exercise.unit.gapped
+        case .verbGap: return exercise.unit.verbGapped
         }
     }
 

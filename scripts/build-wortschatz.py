@@ -7,6 +7,7 @@
     /usr/bin/python3 -I scripts/build-wortschatz.py --tasks    # the same, and writes one task file per block
     /usr/bin/python3 -I scripts/build-wortschatz.py --gap-tasks  # the same, and lists the preposition exercises a model
                                                                  # still has to check (build/gap-tasks.tsv)
+    /usr/bin/python3 -I scripts/build-wortschatz.py --verb-gap-tasks  # likewise for phrases (build/verb-gap-tasks.tsv)
     /usr/bin/python3 -I scripts/build-wortschatz.py --check <sets>/prepared/themen/01-01.tsv ...
                                                                # checks these prepared files only; writes nothing
     /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets --app my-sets/build/wortschatz.json
@@ -25,6 +26,9 @@ The preposition exercise of a word of the prepositions set leaves the first prep
 options come from prepared/gaps.tsv: one line per unit, "<unit id> <TAB> <word> <TAB> <right> <TAB> <wrong, wrong, wrong>",
 or "-" in place of the wrong ones for a word that gets no such exercise. A large model chooses them from the candidates
 that --gap-tasks lists, as clearly wrong in that sentence; the script takes only candidates, at least three.
+
+For a phrase, --verb-gap-tasks lists candidate infinitives. In prepared/verb-gaps.tsv use the same four columns
+as above, with the phrase, its exact verb form and three clearly wrong verbs in that form (or "-" to skip).
 
 Reads <sets>/wortschatz_*.md (the source; this script never changes it) and DictKI/Resources/dict.sqlite.
 A line of a set is "- <German> — <Russian>"; "## " starts a group and "### " a block. A heading is
@@ -91,6 +95,8 @@ NEAR_UNITS = 8
 PREPARED = os.path.join(SETS, 'prepared')
 # the prepositions the wrong options of the preposition exercise are taken from
 GAP_POOL = ('an', 'auf', 'aus', 'bei', 'für', 'gegen', 'in', 'mit', 'nach', 'über', 'um', 'von', 'vor', 'zu')
+VERB_GAP_POOL = ('machen', 'geben', 'haben', 'sein', 'stellen', 'bringen', 'kommen', 'nehmen', 'treffen', 'führen',
+                 'stehen', 'finden', 'ziehen', 'halten', 'setzen', 'legen', 'üben', 'leisten', 'erheben', 'spielen')
 TASKS = os.path.join(SETS, 'build', 'tasks')
 PREPARED_FIELDS = ('item', 'en', 'sentence_de', 'sentence_ru', 'sentence_en', 'source', 'short_ru', 'short_de')
 REFLEXIVE = {'mich', 'dich', 'sich', 'uns', 'euch', 'mir', 'dir'}
@@ -533,8 +539,10 @@ def app_units(groups):
                         'sEn': without_doubt(prepared['sentence_en']),
                         'shortRu': none_if_dash(prepared['short_ru']), 'shortDe': none_if_dash(prepared['short_de']),
                     }
+                    phrase_verb = next((w['lemma'] for w in item['words'] if w['pos'] == 'verb'), None) if item['phrase'] else None
                     units.append({'unit': unit, 'file': group['file'], 'group': group['n'], 'block': block['id'], 'base': base,
                                   'lemma': (word or {}).get('lemma') or base, 'entry': (found or {}).get('_id'),
+                                  'phrase_verb': phrase_verb,
                                   'reflexive': bool(word and word['reflexive'])})
     return units
 
@@ -697,6 +705,92 @@ def read_gaps():
     return gaps
 
 
+def verb_gap_forms(lemma, dictionary):
+    """Only single words can fill a gap. Leave the auxiliary of a compound tense in the sentence."""
+    entry, how = dictionary.find({'lemma': lemma, 'pos': 'verb', 'article': None})
+    if how != 'lemma':
+        return {}
+    forms = {'Infinitiv': [lemma]}
+    for label, variants in dictionary.paradigm(entry['id']):
+        if label.partition(' · ')[0] in TENSES or label == 'Partizip II':
+            forms[label] = [v for v in map(bare, variants) if v.isalpha()]
+    return forms
+
+
+def verb_gap_target(sentence, forms, modals):
+    """Find one whole marked verb, even when it shares its brackets with the noun."""
+    hits = []
+    for span in re.finditer(r'\[([^]]+)\]', sentence):
+        for token in re.finditer(r'\S+', span[1]):
+            labels = [label for label, variants in forms.items() if token[0].lower() in variants]
+            if labels:
+                hits.append((span.start(1) + token.start(), token[0], labels))
+    if len(hits) != 1:
+        return None
+    start, right, labels = hits[0]
+    gapped = plain(sentence[:start] + '___' + sentence[start + len(right):])
+    participle = auxiliary_beside(sentence)
+    label = min(labels, key=lambda cell: verb_cell_rank(cell, participle))
+    # "stehen" can be plural or an infinitive. For a wrong option such as "sein" the difference matters.
+    if 'Infinitiv' in labels:
+        clause = next(c for c in re.split(r'[,;:–—]', gapped.lower()) if '___' in c)
+        if re.search(r'\bzu\s+___', clause) or modals.intersection(re.findall(r'\w+', clause)):
+            label = 'Infinitiv'
+    return right, label, gapped
+
+
+def add_verb_gaps(infos, dictionary, count):
+    problems, tasks, answers = [], [], {}
+    path = os.path.join(PREPARED, 'verb-gaps.tsv')
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as lines:
+            for number, line in enumerate(lines, 1):
+                if not line.strip() or line.startswith('#'):
+                    continue
+                fields = line.rstrip('\n').split('\t')
+                if len(fields) != 4 or fields[0] in answers:
+                    problems.append('verb-gaps.tsv:%d: expected four fields and a unique unit id' % number)
+                    continue
+                answers[fields[0]] = fields[1:]
+
+    tables = {v: verb_gap_forms(v, dictionary) for v in VERB_GAP_POOL}
+    modals = {form for verb in ('dürfen', 'können', 'mögen', 'müssen', 'sollen', 'wollen', 'werden')
+              for variants in verb_gap_forms(verb, dictionary).values() for form in variants}
+    for info in infos:
+        unit, lemma = info['unit'], info['phrase_verb']
+        if not lemma:
+            continue
+        target = verb_gap_target(unit['sDe'], tables.get(lemma) or verb_gap_forms(lemma, dictionary), modals)
+        answer = answers.pop(unit['id'], None)
+        if not target:
+            count['phrases left without a verb exercise'] += 1
+            problems.append('%s (%s): no unique marked form of %s' % (unit['id'], unit['de'], lemma))
+            continue
+        right, label, sentence = target
+        candidates = [v for v in VERB_GAP_POOL if v != lemma]
+        if answer:
+            phrase, form, choices = answer
+            if phrase != unit['de'] or form != right:
+                problems.append('%s: expected %s and %s' % (unit['id'], unit['de'], right))
+            elif choices.strip() == '-':
+                count['phrases left without a verb exercise'] += 1
+                continue
+            else:
+                wrong = [w.strip() for w in choices.split(',')]
+                allowed = {(f.capitalize() if right[0].isupper() else f): v
+                           for v in candidates for f in tables[v].get(label, [])}
+                if len(wrong) == 3 and right not in wrong and len({allowed[w] for w in wrong if w in allowed}) == 3:
+                    unit['verbGap'] = {'right': right, 'wrong': wrong}
+                    count['verb exercises'] += 1
+                    continue
+                problems.append('%s (%s): expected three different candidate verbs in the form of %s, got %s'
+                                % (unit['id'], unit['de'], right, choices))
+        tasks.append([unit['id'], unit['de'], sentence, plain(unit['sRu']), right, ', '.join(candidates)])
+    problems.extend('verb-gaps.tsv: no matching phrase for %s' % key for key in answers)
+    count['verb gap problems'] = problems
+    count['verb gap tasks'] = tasks
+
+
 def write_app_file(groups, dictionary):
     """-> (counts for the report, the units of the previous file that are gone)"""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is not named in SET_ORDER: its units would be in no block'
@@ -796,6 +890,7 @@ def write_app_file(groups, dictionary):
                 nodes.append(node(name, g, units=[], children=block_nodes(name, g, ids)))
     count['gap problems'] = gap_problems
     count['gap tasks'] = gap_tasks
+    add_verb_gaps(infos, dictionary, count)
     document = {'version': 1, 'nodes': nodes, 'units': [i['unit'] for i in infos]}
     assert len({u['id'] for u in document['units']}) == len(document['units']), 'two units have the same id'
     # a unit's id comes from its German line: a line edited in a set is a new unit for the app, and the progress
@@ -943,6 +1038,17 @@ def main():
             for row in app['gap tasks']:
                 out.write('\t'.join(row) + '\n')
         print('wrote %d preposition exercises to check to %s' % (len(app['gap tasks']), os.path.relpath(tasks, REPO)))
+    print('the verb exercise: %d ready, %d still to be checked by a model, %d phrases left without it'
+          % (app['verb exercises'], len(app['verb gap tasks']), app['phrases left without a verb exercise']))
+    for problem in app['verb gap problems']:
+        print('   ', problem)
+    if '--verb-gap-tasks' in sys.argv[1:]:
+        tasks = os.path.join(SETS, 'build', 'verb-gap-tasks.tsv')
+        with open(tasks, 'w', encoding='utf-8') as out:
+            out.write('# unit\tphrase\tsentence\tRussian\tright\tcandidates\n')
+            for row in app['verb gap tasks']:
+                out.write('\t'.join(row) + '\n')
+        print('wrote %d verb exercises to check to %s' % (len(app['verb gap tasks']), os.path.relpath(tasks, REPO)))
     if gone:
         print('\n%d units of the previous file for the app are gone or have a new id; progress saved for them on the phone no longer applies:' % len(gone))
         for de in gone:

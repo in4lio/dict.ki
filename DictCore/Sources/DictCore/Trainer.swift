@@ -24,8 +24,7 @@ public struct WrongOption: Codable, Sendable, Hashable {
     public let text: String
 }
 
-/// The options of the preposition exercise: the preposition left out of the sentence and wrong ones a model checked
-/// as wrong in that sentence.
+/// The missing word and alternatives a model checked as wrong in this sentence.
 public struct GapOptions: Codable, Sendable, Hashable {
     public let right: String
     public let wrong: [String]
@@ -64,6 +63,8 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     /// For a word whose preposition is checked on its own: the options of that exercise. The first preposition of the
     /// sentence is the one left out.
     public let gap: GapOptions?
+    /// The verb of a set phrase, in the form used in the sentence.
+    public let verbGap: GapOptions?
 
     public func meaning(_ lang: ExplainLang) -> String { lang == .ru ? ru : en }
 
@@ -78,7 +79,25 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
         return String(sentence[..<open]) + blank + (rest.isEmpty ? "" : " " + rest) + String(sentence[sentence.index(after: close)...])
     }
 
-    /// What stands for the left-out preposition.
+    public var verbGapped: String {
+        guard let verbGap else { return sDe }
+        return Self.verbGapped(sDe, verb: verbGap.right)
+    }
+
+    /// The same form may occur elsewhere in the sentence. Only the marked phrase supplies the verb.
+    public static func verbGapped(_ sentence: String, verb: String) -> String {
+        for span in sentence.matches(of: #/\[([^\]]+)\]/#) {
+            let words = span.1.split(whereSeparator: \.isWhitespace)
+            guard let index = words.firstIndex(where: { $0 == verb }) else { continue }
+            let before = words[..<index].joined(separator: " ")
+            let after = words[(index + 1)...].joined(separator: " ")
+            let gap = (before.isEmpty ? "" : "[\(before)] ") + blank + (after.isEmpty ? "" : " [\(after)]")
+            return sentence.replacingCharacters(in: span.range, with: gap)
+        }
+        return sentence
+    }
+
+    /// What stands for the missing word.
     public static let blank = "___"
     public func translation(_ lang: ExplainLang) -> String { lang == .ru ? sRu : sEn }
 
@@ -130,6 +149,7 @@ public struct TrainerData: Sendable {
             let kinds = CheckKind.allCases.filter { kind in
                 switch kind {
                 case .preposition: return unit.gap != nil
+                case .verb: return unit.verbGap != nil
                 }
             }
             if !kinds.isEmpty { checks[unit.id] = kinds }
@@ -194,11 +214,13 @@ public struct MarkedText: Sendable, Equatable {
 public enum CheckKind: String, CaseIterable, Sendable, Hashable {
     /// The preposition of a word of the prepositions set: "<unit>#prep".
     case preposition = "prep"
+    case verb = "verb"
 
     /// The exercise that asks this check.
     public var exercise: ExerciseKind {
         switch self {
         case .preposition: return .preposition
+        case .verb: return .verbGap
         }
     }
 }
@@ -261,6 +283,8 @@ public enum ExerciseKind: String, Sendable, Codable {
     case word
     /// A German sentence with the word's preposition left out: choose the preposition.
     case preposition
+    /// Choose the missing verb of a set phrase.
+    case verbGap
 }
 
 /// The schedule of one unit: two exercises on the first day, then repetitions after 1, 3, 7, 14 and 30 days.
@@ -585,6 +609,10 @@ public struct Exercise: Sendable, Identifiable, Equatable {
             prompt = MarkedText(unit.gapped)
             right = unit.gap?.right ?? ""
             pool = unit.gap?.wrong ?? []
+        case .verbGap:
+            prompt = MarkedText(unit.verbGapped)
+            right = unit.verbGap?.right ?? ""
+            pool = unit.verbGap?.wrong ?? []
         }
         var seen: Set<String> = [right]
         pool = pool.filter { seen.insert($0).inserted }.shuffled(using: &generator)
