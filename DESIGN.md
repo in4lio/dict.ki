@@ -282,7 +282,8 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 
 - Sets, groups and blocks are system list pages. A row: the German title in `headline`, the repetition mark on the right when words are due, the title in the learner's language in `subheadline`, the squares, and a `caption` line "started 3 of 12 · learned 1".
 - Squares: on a block one square is one word; on a group or set one square is one block. Full: `tint`. Started: `startedFill`. Not started: `emptyFill` in light, a 1.5 outline in `emptyStroke` in dark. In a block's word list each row starts with the same square, so the strip is the index of the list.
-- The page of a set, group or block opens with the squares and one prominent button whose title is the status: Study, Repeat and study, Repeat, All learned, Break until a date. It is disabled when there is nothing to do. When words are due, the first trainer page opens with a block built the same way: a line with the repetition mark, "Due for repetition" and the number of words ("6 words"), and under it the prominent button "Repeat today". It starts one session with every due word of every set, the longest overdue first, without new words.
+- The page of a set, group or block opens with the squares and one prominent button whose title is the status: Study, Repeat and study, Repeat, All learned, Break until a date. It is disabled when there is nothing to do. When words are due, the first trainer page opens with a block built the same way: a line with the repetition mark, "Due for repetition" and the number of words ("6 words"), and under it the prominent button "Repeat today". It counts all due words and starts a session of up to 40 checks across sets, the longest overdue first, without new words.
+- When 30 or more checks are due across sets, a note above Repeat explains why new words wait and points to blocks with nothing due.
 - Repetition mark: a small filled dot, `circle.fill` at the small image scale, in `due`; `subheadline` in a tree row and on the first page's block, `footnote` in a word row.
 - A "…" menu on every page holds one action, the reset of the progress below that page, confirmed by a system dialog.
 - Rule: progress is always drawn as these squares, on every level and during a session. The study button has no status line under it.
@@ -301,11 +302,13 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 - Option: `surface` fill, at least 48 high, padding 14 by 13. Open: 1-point edge. Right: system green edge of 2, green fill at 14 % opacity, a tick. Wrong choice: system red edge of 2, red fill at 12 %, a cross. The other options drop to 50 % opacity. After the choice the options stop taking taps but are not disabled, so the right answer stays readable.
 - Verdict: 8 under the options, a filled green tick or red cross and the word "Right" or "Wrong" in ink (`subheadline` semibold).
 - Feedback: 16 under the verdict, the word as a compact card (headword at 22), the sentence and its translation. "Next" appears as a large prominent button at the bottom.
+- When the learner chose another word or its meaning, a `well` inset under the right meaning shows that word and its meaning. The label "Your choice" distinguishes the two without relying on colour.
 - Rule: the verdict belongs to the options and stands apart from the word's card. The colour of the verdict is carried by the icon; its word stays in ink. Options are not inked by gender in Sapporo 72: a red "die" beside the red wrong state would read as the mistake.
 
 ### Session summary
 
 - Centred: a 56-point tick in `tint`, "Session finished" in `title2` semibold, the counts of answers, mistakes and words marked as known in `secondaryInk`, and a large prominent "Done". The navigation heading is empty, because the page says it itself.
+- If reviews remain, the summary gives the number of checks still due across all sets so the learner knows there is more to do.
 - Rule: the tick has the look's colour. Green is kept for a right answer.
 
 ## Accessibility

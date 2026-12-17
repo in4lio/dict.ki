@@ -167,11 +167,16 @@ The sets and runs are in `experiments/word-senses/`.
   that follows, so the ending does not rule them out, and a large model checked each as wrong in that sentence.
   A word is learned when its meaning and its preposition are.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
+- To keep a backlog manageable, a session takes the oldest 40 due checks. At 30 or more due across all sets,
+  new words wait unless the learner opens a block with nothing due. Both limits are provisional.
+- A session introduces one verb per family to keep similar words apart. The build strips common prefixes only
+  when the remaining verb has at least five letters and is in the dictionary. Choosing another word or its meaning
+  saves the pair and shows both meanings together.
 - New words are asked in random order: a block lists its words alphabetically, and that order hinted at the answer.
 - "I already know this" is a switch on the word's card. On, the word is learned for good. Off, it is new again.
 - The button that starts a session says what the session will be: learn, repeat and learn, repeat, a break until a
   date, everything learned.
-- The rules are checked by 43 checks that run on a Mac (`dicteval --check-trainer`).
+- The trainer checks run on a Mac (`dicteval --check-trainer`).
 
 ## 8. The screen
 

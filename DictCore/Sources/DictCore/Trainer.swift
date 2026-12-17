@@ -18,7 +18,7 @@ public struct TrainerNode: Codable, Identifiable, Sendable, Hashable {
     public func title(_ lang: ExplainLang) -> String? { lang == .ru ? ru : (en ?? ru) }
 }
 
-/// A wrong option of the second exercise: another unit, written in the form the sentence uses.
+/// Another unit's meaning or its German form as a wrong option.
 public struct WrongOption: Codable, Sendable, Hashable {
     public let unit: String
     public let text: String
@@ -44,6 +44,8 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let ru: String
     public let en: String
     public let kind: String
+    /// The base verb shared by words such as "schlafen" and "einschlafen".
+    public let family: String?
     /// The sentence. Square brackets mark the word, curly braces the preposition with its case.
     public let sDe: String
     public let sRu: String
@@ -232,6 +234,8 @@ public struct UnitProgress: Codable, Sendable, Equatable {
     public var due: Date?
     public var answers = 0
     public var mistakes = 0
+    /// How often each other unit was chosen instead of this one.
+    public var confusions: [String: Int] = [:]
 
     public init() {}
 
@@ -243,6 +247,7 @@ public struct UnitProgress: Codable, Sendable, Equatable {
         due = try values.decodeIfPresent(Date.self, forKey: .due)
         answers = try values.decodeIfPresent(Int.self, forKey: .answers) ?? 0
         mistakes = try values.decodeIfPresent(Int.self, forKey: .mistakes) ?? 0
+        confusions = try values.decodeIfPresent([String: Int].self, forKey: .confusions) ?? [:]
     }
 
     public enum State: Sendable, Equatable { case fresh, learning, learned }
@@ -399,7 +404,7 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     /// `returned`: the unit came back after a mistake in the same session. The learner has just seen the answer, so a
     /// right answer keeps the step the mistake left and only sets its date. A unit still on the two exercises of the
     /// first day moves on as usual.
-    public mutating func record(_ id: String, correct: Bool, now: Date, returned: Bool = false) {
+    public mutating func record(_ id: String, correct: Bool, now: Date, returned: Bool = false, confusedWith other: String? = nil) {
         var p = self[id]
         p.seen = true
         p.answers += 1
@@ -408,6 +413,7 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
             p.due = Ladder.due(afterReaching: p.step, now: now)
         } else {
             p.mistakes += 1
+            if let other, other != id, !Check.isExtra(id) { p.confusions[other, default: 0] += 1 }
             p.step = p.step <= 1 ? p.step : p.step - 1
             p.due = now
         }
@@ -441,6 +447,11 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         return due <= now
     }
 
+    /// Count checks across sets, leaving out progress for words no longer in the file.
+    public func dueCount(in data: TrainerData? = nil, now: Date) -> Int {
+        units.keys.count { isDue($0, now: now) && (data == nil || data?.units[Check.unit($0)] != nil) }
+    }
+
     /// Counts units, not checks: a word due with its meaning and with its preposition is one word due.
     public func counts(_ ids: [String], now: Date) -> NodeCounts {
         var c = NodeCounts()
@@ -464,31 +475,52 @@ public struct TrainerPlan: Sendable, Equatable, Identifiable {
     /// Checks, not units: a word can be due with its meaning and with its preposition.
     public let review: [String]
     public let fresh: [String]
+    /// The trainer's first page counts words before the session limit.
+    public let dueWords: Int
+    public let newWordsPaused: Bool
     public var isEmpty: Bool { review.isEmpty && fresh.isEmpty }
     public var id: String { (review + ["|"] + fresh).joined(separator: ",") }
 
     public static let newUnitsPerSession = 7
+    public static let reviewsPerSession = 40
+    public static let pauseNewAt = 30
 
-    public init(review: [String], fresh: [String]) {
-        self.review = review
-        self.fresh = fresh
-    }
-
-    public init(ids: [String], progress: TrainerProgress, now: Date, newLimit: Int = TrainerPlan.newUnitsPerSession) {
-        let due = ids.flatMap(progress.checks(of:)).filter { progress.isDue($0, now: now) }
-            .sorted { (progress[$0].due ?? now) < (progress[$1].due ?? now) }
-        // A word's other checks come before its meaning: the exercises of the meaning show the sentence with
-        // everything marked, and the second one names the preposition in every option.
+    public init(review: [String], fresh: [String], dueAcrossSets: Int? = nil) {
+        dueWords = Set(review.map(Check.unit)).count
+        // Choose the oldest checks before reordering, so a newer check cannot displace an older one.
+        let selected = review.prefix(Self.reviewsPerSession)
+        var pending = Set(selected)
         var order: [String] = []
-        for check in due where !order.contains(check) {
+        for check in selected where pending.remove(check) != nil {
+            // The meaning exercise would give away the answers to the word's other checks.
             if !Check.isExtra(check) {
-                order += CheckKind.allCases.map { Check.id(check, $0) }.filter { due.contains($0) && !order.contains($0) }
+                order += CheckKind.allCases.map { Check.id(check, $0) }.filter { pending.remove($0) != nil }
             }
             order.append(check)
         }
-        review = order
-        // A new unit put off until tomorrow after wrong answers is not offered again today.
-        fresh = Array(ids.filter { progress[$0].step == 0 && (progress[$0].due ?? now) <= now }.prefix(newLimit))
+        self.review = order
+        // A block with nothing due still lets the learner start new words on purpose.
+        newWordsPaused = !review.isEmpty && !fresh.isEmpty && (dueAcrossSets ?? review.count) >= Self.pauseNewAt
+        self.fresh = newWordsPaused ? [] : fresh
+    }
+
+    public init(ids: [String], progress: TrainerProgress, now: Date, newLimit: Int = TrainerPlan.newUnitsPerSession,
+                data: TrainerData? = nil) {
+        // On a tie take the other checks first, even if only one slot is left.
+        let due = ids.flatMap { id in progress.checks(of: id).dropFirst() + [id] }
+            .filter { progress.isDue($0, now: now) }
+            .sorted { (progress[$0].due ?? now) < (progress[$1].due ?? now) }
+        // Skip relatives before counting new words, so another word can take the place.
+        var families = Set<String>()
+        var fresh: [String] = []
+        for id in ids {
+            if fresh.count >= newLimit { break }
+            guard progress[id].step == 0, (progress[id].due ?? now) <= now else { continue }
+            if let family = data?.units[id]?.family, !families.insert(family).inserted { continue }
+            fresh.append(id)
+        }
+        let total = due.isEmpty || fresh.isEmpty ? nil : progress.dueCount(in: data, now: now)
+        self.init(review: due, fresh: fresh, dueAcrossSets: total)
     }
 }
 
@@ -504,8 +536,8 @@ public enum StudyState: Sendable, Equatable {
     case pause(until: Date?)
     case allLearned
 
-    public init(ids: [String], progress: TrainerProgress, now: Date) {
-        let plan = TrainerPlan(ids: ids, progress: progress, now: now)
+    public init(ids: [String], progress: TrainerProgress, now: Date, plan: TrainerPlan? = nil) {
+        let plan = plan ?? TrainerPlan(ids: ids, progress: progress, now: now)
         switch (plan.review.isEmpty, plan.fresh.isEmpty) {
         case (false, false): self = .repeatAndLearn
         case (false, true): self = .repeatOnly
@@ -524,6 +556,13 @@ public struct Exercise: Sendable, Identifiable, Equatable {
     public let prompt: MarkedText
     public let options: [String]
     public let correct: Int
+    private var neighbours: [WrongOption] = []
+
+    /// The first unit with a given text supplies that option when duplicates are dropped.
+    public func confusedUnit(at index: Int) -> String? {
+        guard index != correct, options.indices.contains(index) else { return nil }
+        return neighbours.first { $0.text == options[index] }?.unit
+    }
 
     /// Builds an exercise for a unit. The wrong options are drawn at random from the unit's prepared neighbours.
     public init<G: RandomNumberGenerator>(unit: TrainerUnit, kind: ExerciseKind, lang: ExplainLang, data: TrainerData, using generator: inout G) {
@@ -533,11 +572,15 @@ public struct Exercise: Sendable, Identifiable, Equatable {
         case .meaning:
             prompt = MarkedText(unit.sDe)
             right = unit.meaning(lang)
-            pool = unit.near.compactMap { data.units[$0]?.meaning(lang) }
+            neighbours = unit.near.compactMap { id in
+                data.units[id].map { WrongOption(unit: id, text: $0.meaning(lang)) }
+            }
+            pool = neighbours.map(\.text)
         case .word:
             prompt = MarkedText(unit.translation(lang))
             right = unit.answer
-            pool = unit.wrong.map(\.text)
+            neighbours = unit.wrong
+            pool = neighbours.map(\.text)
         case .preposition:
             prompt = MarkedText(unit.gapped)
             right = unit.gap?.right ?? ""
@@ -588,12 +631,12 @@ public struct TrainerSession: Sendable, Equatable {
     }
 
     /// Records the answer to the current unit in the progress and decides when the unit comes again.
-    public mutating func answer(correct: Bool, progress: inout TrainerProgress, now: Date) {
+    public mutating func answer(correct: Bool, progress: inout TrainerProgress, now: Date, confusedWith other: String? = nil) {
         guard let id = queue.first else { return }
         queue.removeFirst()
         answered += 1
         let kind = exercise(for: id, progress: progress)
-        progress.record(id, correct: correct, now: now, returned: failed[id] != nil)
+        progress.record(id, correct: correct, now: now, returned: failed[id] != nil, confusedWith: other)
         if correct {
             failed[id] = nil
             // A new unit that passed the first exercise gets the second one later in the same session.
