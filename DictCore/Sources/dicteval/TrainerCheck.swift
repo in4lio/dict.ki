@@ -129,9 +129,9 @@ enum TrainerSelfCheck {
         var p8 = TrainerProgress()
         let w = "w", wp = Check.preposition("w")
         p8.record(w, correct: true, now: start)
-        expect(!p8.openPrepositions([w], now: start) && p8.checks(of: w) == [w], "the preposition does not open while the first day's exercises are not done")
+        expect(!p8.openChecks([w: [.preposition]], now: start) && p8.checks(of: w) == [w], "the preposition does not open while the first day's exercises are not done")
         p8.record(w, correct: true, now: start)
-        p8.openPrepositions([w], now: start)
+        p8.openChecks([w: [.preposition]], now: start)
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: start))!
         expect(p8.checks(of: w) == [w, wp] && !p8.isDue(wp, now: start + 3600) && p8.isDue(wp, now: tomorrow)
                && TrainerPlan(ids: [w], progress: p8, now: start + 3600).isEmpty,
@@ -140,7 +140,7 @@ enum TrainerSelfCheck {
         let both = TrainerPlan(ids: [w], progress: p8, now: nextDay)
         expect(both.review == [wp, w], "a word due with its meaning and its preposition gets the preposition first: \(both.review)")
         var withPreposition = TrainerSession(plan: both)
-        expect(withPreposition.exercise(for: wp, progress: p8) == .preposition && Check.unit(wp) == w, "a preposition check gets the preposition exercise of its word")
+        expect(withPreposition.exercise(for: wp, progress: p8) == .preposition && Check.unit(wp) == w && Check.kind(wp) == .preposition && Check.kind(w) == nil, "a preposition check gets the preposition exercise of its word")
         withPreposition.answer(correct: true, progress: &p8, now: nextDay)
         expect(p8[wp].step == 2 && !p8.isDue(wp, now: nextDay) && p8.isDue(wp, now: nextDay + day), "a right preposition climbs its own ladder: next in 1 day")
         expect(p8.counts([w], now: nextDay) == NodeCounts(total: 1, fresh: 0, learning: 1, learned: 0, due: 1), "a word counts once, whichever of its checks is due")
@@ -149,15 +149,15 @@ enum TrainerSelfCheck {
         expect(p9[w].state == .learned && p9.unitState(w) == .learning, "a word is learned only when its preposition is learned too")
         p9.reset([w])
         expect(p9.checks(of: w) == [w] && p9[w] == UnitProgress() && p9[wp] == UnitProgress(), "a reset forgets the preposition too")
-        p9.markKnown(w, preposition: true)
-        expect(p9.unitState(w) == .learned && p9[wp].state == .learned && !p9.openPrepositions([w], now: start), "\"I already know this\" covers the preposition")
+        p9.markKnown(w, also: [.preposition])
+        expect(p9.unitState(w) == .learned && p9[wp].state == .learned && !p9.openChecks([w: [.preposition]], now: start), "\"I already know this\" covers the preposition")
         var p10 = TrainerProgress()
         p10.markKnown("k")
         for _ in 0..<7 { p10.record("e", correct: true, now: start) }
-        p10.openPrepositions(["k", "e"], now: start)
+        p10.openChecks(["k": [.preposition], "e": [.preposition]], now: start)
         expect(p10.unitState("k") == .learned && p10.unitState("e") == .learning && p10.isDue(Check.preposition("e"), now: tomorrow),
                "a word learned before checks existed opens its preposition, one only switched to known does not")
-        expect(p10.forgetPrepositions(except: []) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
+        expect(p10.forgetChecks(except: [:]) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
                "a word whose preposition exercise is gone from the data loses its preposition check")
 
         // The data file

@@ -16,8 +16,8 @@ final class TrainerModel {
     private(set) var unreadableProgress = false
     private(set) var progress = TrainerProgress()
     private var unitIDs: [String: [String]] = [:]
-    /// The units whose preposition is checked on its own.
-    private var prepositionUnits: [String] = []
+    /// The checks each unit has beside its meaning.
+    private var extraChecks: [String: [CheckKind]] = [:]
     private let progressURL = URL.applicationSupportDirectory.appending(path: "trainer-progress.json")
 
     init() {
@@ -54,11 +54,11 @@ final class TrainerModel {
             }
             data.nodes.forEach(remember)
             self.data = data
-            prepositionUnits = data.prepositionUnits
-            // Words past their first day before the preposition became a check of its own get it from tomorrow; a word
-            // whose exercise the new file took away loses its check.
-            let forgot = progress.forgetPrepositions(except: Set(prepositionUnits))
-            if progress.openPrepositions(prepositionUnits, now: Date()) || forgot { save() }
+            extraChecks = data.extraChecks
+            // Words past their first day before a check of their own existed get it from tomorrow; a word whose
+            // exercise the new file took away loses its check.
+            let forgot = progress.forgetChecks(except: extraChecks)
+            if progress.openChecks(extraChecks, now: Date()) || forgot { save() }
         } catch {
             loadError = "\(error)"
         }
@@ -95,7 +95,7 @@ final class TrainerModel {
 
     /// "I already know this" switched on: the unit is learned for good.
     func markKnown(_ id: String) {
-        progress.markKnown(id, preposition: data?.units[id]?.gap != nil)
+        progress.markKnown(id, also: extraChecks[id] ?? [])
         save()
     }
 
@@ -129,8 +129,8 @@ final class TrainerModel {
 
     func answer(_ session: inout TrainerSession, correct: Bool) {
         session.answer(correct: correct, progress: &progress, now: Date())
-        // A word that has just passed its first day gets its preposition check, due tomorrow.
-        progress.openPrepositions(prepositionUnits, now: Date())
+        // A word that has just passed its first day gets its other checks, due tomorrow.
+        progress.openChecks(extraChecks, now: Date())
         save()
     }
 

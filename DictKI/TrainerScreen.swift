@@ -73,7 +73,7 @@ struct TrainerScreen: View {
         .navigationDestination(for: TrainerNode.self) { NodeScreen(node: $0) }
         // The same menu as on a set, group or block; here it resets all of them.
         .modifier(ResetMenu(question: app.t("Сбросить весь прогресс обучения?", "Reset all learning progress?"),
-                            saved: trainer.progress.units.keys.count { !Check.isPreposition($0) }, confirming: $confirmingReset) { trainer.resetAll() })
+                            saved: trainer.progress.units.keys.count { !Check.isExtra($0) }, confirming: $confirmingReset) { trainer.resetAll() })
         .fullScreenCover(item: $studying) { plan in
             StudyScreen(plan: plan).environment(\.theme, theme).tint(theme.controlTint)
         }

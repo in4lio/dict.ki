@@ -121,8 +121,19 @@ public struct TrainerData: Sendable {
         units = Dictionary(file.units.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// The units whose preposition is checked on its own.
-    public var prepositionUnits: [String] { units.values.filter { $0.gap != nil }.map(\.id) }
+    /// The checks each unit has beside its meaning. A unit missing here has only its meaning.
+    public var extraChecks: [String: [CheckKind]] {
+        var checks: [String: [CheckKind]] = [:]
+        for unit in units.values {
+            let kinds = CheckKind.allCases.filter { kind in
+                switch kind {
+                case .preposition: return unit.gap != nil
+                }
+            }
+            if !kinds.isEmpty { checks[unit.id] = kinds }
+        }
+        return checks
+    }
 
     /// The units below a node, in the order of the sets, each once.
     public func unitIDs(under node: TrainerNode) -> [String] {
@@ -174,19 +185,42 @@ public struct MarkedText: Sendable, Equatable {
 
 // MARK: Progress
 
-/// What the trainer checks about a unit, each on its own schedule (the plan of 17 December 2026). The meaning is
-/// checked under the unit's own identifier, so progress saved before checks existed keeps its meaning. The preposition
-/// of a word of the prepositions set is checked under "<unit>#prep"; it opens the day after the word's first day.
-public enum Check {
-    static let prepositionSuffix = "#prep"
+/// A check of a unit beside its meaning, on a schedule of its own and with an exercise of its own (the plan of
+/// 17 December 2026). It opens the day after the unit's first day. A new exercise that checks something of its own adds
+/// a case here, named by the suffix its progress is saved under, and says which units have it in
+/// `TrainerData.extraChecks`.
+public enum CheckKind: String, CaseIterable, Sendable, Hashable {
+    /// The preposition of a word of the prepositions set: "<unit>#prep".
+    case preposition = "prep"
 
-    public static func preposition(_ unit: String) -> String { unit + prepositionSuffix }
-    public static func isPreposition(_ check: String) -> Bool { check.hasSuffix(prepositionSuffix) }
-    /// The unit a check belongs to.
-    public static func unit(_ check: String) -> String {
-        isPreposition(check) ? String(check.dropLast(prepositionSuffix.count)) : check
+    /// The exercise that asks this check.
+    public var exercise: ExerciseKind {
+        switch self {
+        case .preposition: return .preposition
+        }
     }
 }
+
+/// The identifier a check is saved and queued under. The meaning is checked under the unit's own identifier, so
+/// progress saved before checks existed keeps its meaning; any other check is "<unit>#<kind>".
+public enum Check {
+    public static func id(_ unit: String, _ kind: CheckKind) -> String { unit + "#" + kind.rawValue }
+    /// The kind of a check; nil for the meaning.
+    public static func kind(_ check: String) -> CheckKind? {
+        guard let hash = check.lastIndex(of: "#") else { return nil }
+        return CheckKind(rawValue: String(check[check.index(after: hash)...]))
+    }
+    /// The unit a check belongs to.
+    public static func unit(_ check: String) -> String {
+        guard kind(check) != nil, let hash = check.lastIndex(of: "#") else { return check }
+        return String(check[..<hash])
+    }
+    /// A check of something beside the meaning.
+    public static func isExtra(_ check: String) -> Bool { kind(check) != nil }
+    public static func preposition(_ unit: String) -> String { id(unit, .preposition) }
+}
+
+// MARK: Progress
 
 /// What the learner has done with one unit.
 public struct UnitProgress: Codable, Sendable, Equatable {
@@ -278,9 +312,9 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     /// "I already know this": the unit is learned for good and the trainer leaves it alone. Until 15 December 2026 it
     /// came back for a check after a week; the owner chose the plain rule, because the mark can be taken back
     /// (`reset`), which makes the unit new again.
-    /// `preposition`: the word's preposition is checked on its own; "I already know this" covers it too.
-    public mutating func markKnown(_ id: String, preposition: Bool = false) {
-        for check in preposition ? [id, Check.preposition(id)] : [id] {
+    /// `also`: the unit's other checks; "I already know this" covers them too.
+    public mutating func markKnown(_ id: String, also kinds: [CheckKind] = []) {
+        for check in [id] + kinds.map({ Check.id(id, $0) }) {
             var p = self[check]
             p.seen = true
             p.step = Ladder.learned
@@ -289,43 +323,48 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         }
     }
 
-    /// Opens the preposition check of these units once a unit has passed the two exercises of its first day: it is
-    /// due from the start of the next day, not in the same session (the owner's choice of 17 December 2026). It starts
-    /// on the first rung, as a unit does after its first exercise. A unit learned before checks existed opens it too,
-    /// unless it was only switched to "I already know this" without answering, which covers the preposition.
-    /// -> whether anything was opened.
+    /// Opens the other checks of these units once a unit has passed the two exercises of its first day: each is due
+    /// from the start of the next day, not in the same session (the owner's choice of 17 December 2026 for the
+    /// preposition). It starts on the first rung, as a unit does after its first exercise. A unit learned before the
+    /// check existed opens it too, unless it was only switched to "I already know this" without answering, which covers
+    /// all its checks. -> whether anything was opened.
     @discardableResult
-    public mutating func openPrepositions(_ ids: [String], now: Date) -> Bool {
+    public mutating func openChecks(_ extra: [String: [CheckKind]], now: Date) -> Bool {
         var opened = false
-        for id in ids where units[Check.preposition(id)] == nil {
+        for (id, kinds) in extra {
             let meaning = self[id]
             guard meaning.step >= 2 else { continue }
-            var p = UnitProgress()
-            p.seen = true
-            if meaning.state == .learned && meaning.answers == 0 {
-                p.step = Ladder.learned
-            } else {
-                p.step = 1
-                p.due = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))
+            for kind in kinds where units[Check.id(id, kind)] == nil {
+                var p = UnitProgress()
+                p.seen = true
+                if meaning.state == .learned && meaning.answers == 0 {
+                    p.step = Ladder.learned
+                } else {
+                    p.step = 1
+                    p.due = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))
+                }
+                units[Check.id(id, kind)] = p
+                opened = true
             }
-            units[Check.preposition(id)] = p
-            opened = true
         }
         return opened
     }
 
-    /// Forgets the preposition checks of units that no longer have the exercise: a new file of word sets can take it
-    /// away from a word. -> whether anything was forgotten.
+    /// Forgets the checks of units that no longer have them: a new file of word sets can take an exercise away from a
+    /// word. -> whether anything was forgotten.
     @discardableResult
-    public mutating func forgetPrepositions(except kept: Set<String>) -> Bool {
-        let gone = units.keys.filter { Check.isPreposition($0) && !kept.contains(Check.unit($0)) }
+    public mutating func forgetChecks(except kept: [String: [CheckKind]]) -> Bool {
+        let gone = units.keys.filter { check in
+            guard let kind = Check.kind(check) else { return false }
+            return !(kept[Check.unit(check)] ?? []).contains(kind)
+        }
         for check in gone { units[check] = nil }
         return !gone.isEmpty
     }
 
-    /// The checks of a unit that have a schedule: its meaning, and its preposition once that is open.
+    /// The checks of a unit that have a schedule: its meaning, and each other check once that is open.
     public func checks(of id: String) -> [String] {
-        units[Check.preposition(id)] == nil ? [id] : [id, Check.preposition(id)]
+        [id] + CheckKind.allCases.map { Check.id(id, $0) }.filter { units[$0] != nil }
     }
 
     /// The state of a unit as a whole: new until its meaning is started, learned when every open check is learned.
@@ -375,12 +414,12 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         units[id] = p
     }
 
-    /// Forgets everything saved about these units, their prepositions too: they are new again, and the viewing pass
+    /// Forgets everything saved about these units, their other checks too: they are new again, and the viewing pass
     /// shows them again.
     public mutating func reset(_ ids: [String]) {
         for id in ids {
             units[id] = nil
-            units[Check.preposition(id)] = nil
+            for kind in CheckKind.allCases { units[Check.id(id, kind)] = nil }
         }
     }
 
@@ -438,12 +477,13 @@ public struct TrainerPlan: Sendable, Equatable, Identifiable {
     public init(ids: [String], progress: TrainerProgress, now: Date, newLimit: Int = TrainerPlan.newUnitsPerSession) {
         let due = ids.flatMap(progress.checks(of:)).filter { progress.isDue($0, now: now) }
             .sorted { (progress[$0].due ?? now) < (progress[$1].due ?? now) }
-        // A word's preposition comes before the word's other exercise: the first exercise shows the preposition in
-        // the sentence, and the second names it in every option.
+        // A word's other checks come before its meaning: the exercises of the meaning show the sentence with
+        // everything marked, and the second one names the preposition in every option.
         var order: [String] = []
         for check in due where !order.contains(check) {
-            let preposition = Check.preposition(check)
-            if !Check.isPreposition(check), due.contains(preposition) { order.append(preposition) }
+            if !Check.isExtra(check) {
+                order += CheckKind.allCases.map { Check.id(check, $0) }.filter { due.contains($0) && !order.contains($0) }
+            }
             order.append(check)
         }
         review = order
@@ -541,9 +581,9 @@ public struct TrainerSession: Sendable, Equatable {
     public var current: String? { queue.first }
     public var isFinished: Bool { queue.isEmpty }
 
-    /// Which exercise a check of this session gets now. A preposition has its one exercise.
+    /// Which exercise a check of this session gets now. A check beside the meaning has its one exercise.
     public func exercise(for id: String, progress: TrainerProgress) -> ExerciseKind {
-        if Check.isPreposition(id) { return .preposition }
+        if let kind = Check.kind(id) { return kind.exercise }
         return failed[id] ?? Ladder.exercise(atStep: progress[id].step)
     }
 
