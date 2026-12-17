@@ -358,9 +358,10 @@ struct StudyScreen: View {
                 Text(app.t("Ответов: \(session.answered)", "Answers: \(session.answered)"))
                 Text(app.t("Ошибок: \(session.mistakes)", "Mistakes: \(session.mistakes)"))
                 if knownCount > 0 { Text(app.t("Отмечено «уже знаю»: \(knownCount)", "Marked as known: \(knownCount)")) }
-                let remaining = trainer.progress.dueCount(in: trainer.data, now: Date())
+                // Words, not checks, as everywhere the learner sees a count.
+                let remaining = trainer.duePlan().dueWords
                 if remaining > 0 {
-                    Text(app.t("Всего осталось повторений: \(remaining)", "Reviews left across all sets: \(remaining)"))
+                    Text(app.t("Ещё ждут повторения слов: \(remaining)", "Words still due: \(remaining)"))
                         .multilineTextAlignment(.center)
                 }
             }
