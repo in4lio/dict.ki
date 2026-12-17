@@ -29,6 +29,8 @@ that --gap-tasks lists, as clearly wrong in that sentence; the script takes only
 
 For a phrase, --verb-gap-tasks lists candidate infinitives. In prepared/verb-gaps.tsv use the same four columns
 as above, with the phrase, its exact verb form and three clearly wrong verbs in that form (or "-" to skip).
+For the irregular verbs the first form of each tense is the answer. The other forms in the set and the dictionary
+rule out wrong options, including the other auxiliary when the verb takes both.
 
 Reads <sets>/wortschatz_*.md (the source; this script never changes it) and DictKI/Resources/dict.sqlite.
 A line of a set is "- <German> — <Russian>"; "## " starts a group and "### " a block. A heading is
@@ -49,6 +51,7 @@ Standard library only.
 """
 import collections
 import datetime
+import difflib
 import glob
 import hashlib
 import json
@@ -177,7 +180,7 @@ def parse(kind, german):
         return item
     head = parts[0]
     if len(parts) > 1:
-        item['forms'] = parts[1]
+        item['forms'] = ' · '.join(parts[1:]) if kind == 'unregelmaessige_verben' else parts[1]
     core = GOVERNMENT.sub('', head)
     # a case without a preposition: "bereuen + Akk."
     item['case'] = [c + '.' for c in re.findall(r'\+\s*(Akk|Dat|Gen)\.', core)]
@@ -251,6 +254,24 @@ class Dictionary:
                 if self.db.execute("SELECT 1 FROM entry WHERE lemma = ? AND pos = 'verb'", (base,)).fetchone():
                     return self.verb_family(base)
         return lemma
+    def verb_entries(self, lemma):
+        # "hing" and "hängte" belong to different entries of the same verb.
+        return [i for (i,) in self.db.execute("SELECT id FROM entry WHERE lemma = ? AND pos = 'verb'", (lemma,))]
+
+    def tense_pool(self):
+        """Familiar verbs for look-alike options. Keep the same particle or auxiliary where possible."""
+        pool = collections.defaultdict(list)
+        rows = self.db.execute("SELECT label, value FROM forms_table JOIN entry ON entry.id = forms_table.entry_id "
+                               "WHERE label IN ('Präteritum · er/sie/es', 'Perfekt · er/sie/es') AND freq_rank <= 5000 "
+                               "ORDER BY freq_rank, lemma, value")
+        for label, value in rows:
+            first, _, rest = value.split(' / ')[0].partition(' ')
+            if label.startswith('Präteritum'):
+                pool[rest].append(first)
+            elif rest.isalpha():
+                for aux in first.split('/'):
+                    pool[aux].append(rest)
+        return pool
 
     def paradigm(self, entry_id):
         """-> [(label, [the form and its variants])] in the order of the dictionary's table of forms."""
@@ -789,6 +810,104 @@ def add_verb_gaps(infos, dictionary, count):
     problems.extend('verb-gaps.tsv: no matching phrase for %s' % key for key in answers)
     count['verb gap problems'] = problems
     count['verb gap tasks'] = tasks
+def perfect_forms(text):
+    """Expand both "hat/ist gezogen" and "hat gesendet / gesandt" in the order given."""
+    text = re.sub(r'\b(hat|ist)\s*/\s*(hat|ist) ([^/]+)', r'\1 \3 / \2 \3', ' '.join(text.split()))
+    forms = []
+    for form in text.split('/'):
+        form = form.strip()
+        if not form:
+            return []
+        if forms and not form.startswith(('hat ', 'ist ')):
+            form = forms[0].split()[0] + ' ' + form
+        forms.append(form)
+    return forms
+
+
+def similar_forms(right, pool):
+    """Prefer the same ending type and length, then similar spelling. Ties keep frequency order."""
+    def rank(word):
+        return (word.endswith('te') != right.endswith('te'), abs(len(word) - len(right)) > 1,
+                -difflib.SequenceMatcher(None, right, word).ratio())
+    return sorted(dict.fromkeys(pool), key=rank)
+
+
+def verb_tenses(info, dictionary, pool):
+    """The first forms in the set, other possible answers to keep out, and three mistakes per tense."""
+    cells = re.split(r'[,·]', info['unit']['forms'] or '')
+    if len(cells) != 3:
+        return None
+    present, past = [[' '.join(v.split()) for v in cell.split('/')] for cell in cells[:2]]
+    perfect = perfect_forms(cells[2])
+    if not perfect or not all(re.fullmatch(r'[a-zäöüß]+(?: [a-zäöüß]+)*', v) for v in present + past):
+        return None
+    # A modal's substitute infinitive ("hat … können") is a variant, never a standalone answer.
+    perfect[1:] = [v.replace('… ', '') for v in perfect[1:]]
+    if not all(re.fullmatch(r'(hat|ist) (?:sich )?[a-zäöüß]+', v) for v in perfect):
+        return None
+
+    lemma = info['lemma']
+    known = set(present + past + perfect)
+    auxiliaries, tokens = set(), set()
+    for entry in dictionary.verb_entries(lemma):
+        tokens.update(dictionary.forms(entry))
+        helpers, participles = set(), set()
+        for label, variants in dictionary.paradigm(entry):
+            if label == 'Hilfsverb':
+                helpers.update('hat' if v == 'haben' else 'ist' for v in variants)
+            elif label == 'Partizip II':
+                participles.update(variants)
+            elif label in ('Präsens · er/sie/es', 'Präteritum · er/sie/es'):
+                known.update(variants)
+            elif label == 'Perfekt · er/sie/es':
+                for variant in variants:
+                    known.update(perfect_forms(variant))
+        auxiliaries.update(helpers)
+        known.update(a + ' ' + p for a in helpers for p in participles)
+        tokens.update(participles)
+
+    # A weak ending on the infinitive stem: "gehte", "ist gegeht", "stehte auf", "ist aufgesteht".
+    finite, _, tail = past[0].partition(' ')
+    prefix = bare(tail)
+    if not lemma.startswith(prefix) or not lemma.endswith('n'):
+        return None
+    stem = lemma[len(prefix):]
+    stem = stem[:-2] if stem.endswith('en') else stem[:-1]
+    weak = stem + ('et' if stem.endswith(('d', 't')) else 't')
+    candidates = ([weak + 'e'] if tokens else []) + similar_forms(finite, pool[prefix])
+    if prefix:
+        candidates += similar_forms(finite, pool[''])
+    wrong_past = []
+    for v in dict.fromkeys(candidates):
+        option = (v + ' ' + tail).strip()
+        if v in tokens or prefix + v in tokens or option in known:
+            continue
+        wrong_past.append(option)
+        if len(wrong_past) == 3:
+            break
+
+    aux, part = perfect[0].rsplit(' ', 1)
+    other = 'ist' if aux == 'hat' else 'hat'
+    ge = 'ge' if part.startswith(prefix + 'ge') else ''
+    candidates = ([prefix + ge + weak] if tokens else []) + similar_forms(part, pool[aux.split()[0]])
+    wrong_perfect = []
+    # Only swap auxiliaries when the dictionary confirms the verb takes just one.
+    swap = auxiliaries == {aux} and not any(v.startswith(other + ' ') for v in known)
+    if swap:
+        wrong_perfect.append(other + ' ' + part)
+    for v in dict.fromkeys(candidates):
+        if v in tokens or aux + ' ' + v in known:
+            continue
+        wrong_perfect.append(aux + ' ' + v)
+        if swap:
+            wrong_perfect.append(other + ' ' + v)
+        if len(wrong_perfect) == 3:
+            break
+    if len(wrong_past) != 3 or len(wrong_perfect) != 3:
+        return None
+    return {'present': present[0], 'past': past[0], 'perfect': perfect[0],
+            'variants': sorted(known - {present[0], past[0], perfect[0]}),
+            'wrongPast': wrong_past, 'wrongPerfect': wrong_perfect}
 
 
 def write_app_file(groups, dictionary):
@@ -818,6 +937,7 @@ def write_app_file(groups, dictionary):
 
     count = collections.Counter()
     gaps, gap_tasks, gap_problems = read_gaps(), [], []
+    tense_pool = dictionary.tense_pool()
     for info in infos:
         unit = info['unit']
         if unit['kind'] == 'verb':
@@ -859,6 +979,13 @@ def write_app_file(groups, dictionary):
                 w['text'] = with_preposition(w['text'], first[w['unit']])
             count['options name the preposition'] += 1
         unit['wrong'] = wrong
+        if info['file'] == 'unregelmaessige_verben' and unit['kind'] == 'verb':
+            tenses = verb_tenses(info, dictionary, tense_pool)
+            if tenses:
+                unit['tenses'] = tenses
+                count['form exercises'] += 1
+            else:
+                count['unparsed verbs'] += 1
         found = gap_candidates(unit, info, dictionary) if unit['gov'] else None
         if found:
             right, allowed = found
@@ -1029,6 +1156,8 @@ def main():
           % (app['units'], app['options show the form'], app['options show the base form only'], app['units with fewer than 3 wrong options']))
     print('the preposition exercise: %d ready, %d still to be checked by a model, %d words left without it'
           % (app['preposition exercises'], app['preposition exercises still to check'], app['words left without a preposition exercise']))
+    print('the form exercise: %d ready, %d verbs skipped (could not parse forms or find three wrong options)'
+          % (app['form exercises'], app['unparsed verbs']))
     for problem in app['gap problems']:
         print('   ', problem)
     if '--gap-tasks' in sys.argv[1:]:

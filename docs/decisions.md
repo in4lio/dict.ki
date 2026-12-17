@@ -169,6 +169,10 @@ The sets and runs are in `experiments/word-senses/`.
 - The verb of a set phrase gets its own ladder from the next day so it can come back even when the meaning
   is familiar. The builder checks the marked form and the model's three alternatives against the dictionary.
   Infinitives and participles stay as written. An unclear verb or a second valid answer rules out the gap.
+- For now the irregular verbs set checks the forms for er/sie/es on one ladder of their own. Präteritum comes
+  first, then alternates with Perfekt so both get practice. A retry keeps the tense. The first variant in the set
+  is the answer. Other forms in the set and dictionary are kept out of the wrong options, including a second
+  auxiliary or a form used with another meaning.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
 - To keep a backlog manageable, a session takes the oldest 40 due checks. At 30 or more due across all sets,
   new words wait unless the learner opens a block with nothing due. Both limits are provisional.

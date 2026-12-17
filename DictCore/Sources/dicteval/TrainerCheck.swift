@@ -248,6 +248,38 @@ enum TrainerSelfCheck {
         verbProgress.reset([phrase])
         expect(verbProgress.checks(of: phrase) == [phrase] && verbProgress[phrase] == UnitProgress(),
                "a reset clears both the phrase and its verb")
+        // Verb forms
+        let strongVerb = "v", form = Check.id(strongVerb, .form)
+        var forms = TrainerProgress()
+        forms.record(strongVerb, correct: true, now: start)
+        expect(!forms.openChecks([strongVerb: [.form]], now: start), "the first meaning exercise alone does not open the forms")
+        forms.record(strongVerb, correct: true, now: start)
+        forms.openChecks([strongVerb: [.form]], now: start)
+        expect(form == "v#form" && Check.kind(form) == .form && Check.unit(form) == strongVerb
+               && forms[form].step == 1 && forms[form].due == tomorrow && !forms.isDue(form, now: tomorrow - 1),
+               "both first-day exercises open one form check, due at the start of the next day")
+        var withForms = TrainerSession(plan: TrainerPlan(ids: [strongVerb], progress: forms, now: tomorrow))
+        expect(withForms.queue == [form, strongVerb] && withForms.exercise(for: form, progress: forms) == .form,
+               "a session asks the verb's form before its meaning")
+        let meaning = forms[strongVerb]
+        withForms.answer(correct: true, progress: &forms, now: tomorrow)
+        expect(forms[strongVerb] == meaning && forms[form].step == 2 && forms[form].due == tomorrow + day,
+               "the form climbs its own ladder and leaves the meaning alone")
+        var retry = TrainerSession(plan: TrainerPlan(review: [form], fresh: []))
+        var missed = forms
+        retry.answer(correct: false, progress: &missed, now: tomorrow + day)
+        expect(retry.current == form && missed[form].step == 1 && retry.exerciseStep(for: form, progress: missed) == 2,
+               "a missed Perfekt comes back as Perfekt even after stepping down to Präteritum")
+        var meaningFirst = forms
+        for _ in 2..<Ladder.learned {
+            meaningFirst.record(strongVerb, correct: true, now: tomorrow)
+            forms.record(form, correct: true, now: tomorrow)
+        }
+        expect(meaningFirst[strongVerb].state == .learned && meaningFirst.unitState(strongVerb) == .learning
+               && forms[form].state == .learned && forms.unitState(strongVerb) == .learning,
+               "neither the forms nor the meaning alone make a verb learned")
+        for _ in 2..<Ladder.learned { forms.record(strongVerb, correct: true, now: tomorrow) }
+        expect(forms.unitState(strongVerb) == .learned, "a verb is learned once its meaning and its forms are learned")
 
         // The data file
         guard let data = try? TrainerData(contentsOf: dataURL) else {
@@ -291,6 +323,29 @@ enum TrainerSelfCheck {
         data.nodes.forEach(walk)
         expect(missing == 0, "every unit a block lists exists (\(listed) listed, \(missing) missing)")
         expect(Set(all).count == data.units.count && Set(nodeIDs).count == nodeIDs.count, "every unit stands in a block, and no two sets, groups or blocks share an identifier")
+        let irregular = Set(data.nodes.filter { $0.id == "unregelmaessige_verben" }.flatMap { data.unitIDs(under: $0) })
+        let verbs = data.units.values.filter { $0.tenses != nil }
+        let formIDs = Set(verbs.map(\.id))
+        let checks = data.extraChecks
+        expect(verbs.allSatisfy { $0.kind == "verb" && irregular.contains($0.id) }
+               && data.units.keys.allSatisfy { (checks[$0]?.contains(.form) == true) == formIDs.contains($0) },
+               "only irregular-set verbs with prepared forms get the form check (\(verbs.count))")
+        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+            expect(!irregular.isEmpty && formIDs == irregular, "every verb of the demo set has a form exercise")
+        }
+        let badForms = verbs.filter { !validForms($0, data: data) }
+        expect(badForms.isEmpty, "each rung asks one tense with its first answer and three distinct mistakes outside all variants"
+               + (badForms.isEmpty ? "" : ": " + badForms.prefix(5).map(\.de).joined(separator: ", ")))
+        let twoAuxiliaries = verbs.filter { ["fahren", "fliegen", "laufen", "aufstehen"].contains($0.spoken) }
+        expect(twoAuxiliaries.allSatisfy { unit in
+            guard let t = unit.tenses else { return false }
+            let other = (t.perfect.hasPrefix("hat ") ? "ist " : "hat ") + t.perfect.dropFirst(4)
+            return t.variants.contains(other) && !t.wrongPerfect.contains(other)
+        }, "the dictionary's second auxiliary is excluded even when the set gives only one")
+        if let gehen = verbs.first(where: { $0.spoken == "gehen" })?.tenses {
+            expect(gehen.wrongPast.contains("gehte") && gehen.wrongPerfect.contains("hat gegangen")
+                   && gehen.wrongPerfect.contains("ist gegeht"), "gehen tests the weak ending and the choice of auxiliary")
+        }
         var generator = SystemRandomNumberGenerator()
         var bad: [String] = []
         var badNeighbours: [String] = []
@@ -412,5 +467,41 @@ enum TrainerSelfCheck {
         expect(NumberedLines.parse("1. первый\n1. снова первый\n2.", count: 2) == [1: "первый"],
                "a repeated number keeps its first text, and an empty line is no translation")
         return results
+    }
+
+    private static func validForms(_ unit: TrainerUnit, data: TrainerData) -> Bool {
+        guard let t = unit.tenses, let line = unit.forms else { return false }
+        let cells = line.components(separatedBy: CharacterSet(charactersIn: ",·")).map {
+            $0.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        guard cells.count == 3 else { return false }
+        var perfect = cells[2][0]
+        if perfect == "hat" || perfect == "ist", cells[2].count > 1 {
+            perfect += " " + cells[2][1].split(separator: " ").dropFirst().joined(separator: " ")
+        }
+        guard [t.present, t.past, t.perfect] == [cells[0][0], cells[1][0], perfect] else { return false }
+        let known = Set([unit.spoken, t.present, t.past, t.perfect] + t.variants + cells.flatMap { $0 })
+        for text in [t.present, t.past, t.perfect] + t.wrongPast + t.wrongPerfect {
+            if text.isEmpty || text.split(separator: " ").joined(separator: " ") != text
+                || !text.allSatisfy({ $0.isLetter || $0 == " " }) { return false }
+        }
+        guard (t.wrongPerfect + [t.perfect]).allSatisfy({ $0.hasPrefix("hat ") || $0.hasPrefix("ist ") }),
+              t.wrongPast.allSatisfy({ $0.split(separator: " ").dropFirst() == t.past.split(separator: " ").dropFirst() }),
+              known.isDisjoint(with: t.wrongPast + t.wrongPerfect) else { return false }
+        var generator = SystemRandomNumberGenerator()
+        // Step zero is the screenshot preview, before the first repetition.
+        for step in 0..<Ladder.learned {
+            let past = [0, 1, 3, 5].contains(step)
+            let right = past ? t.past : t.perfect
+            let wrong = past ? t.wrongPast : t.wrongPerfect
+            for lang in ExplainLang.allCases {
+                let e = Exercise(unit: unit, kind: .form, lang: lang, data: data, step: step, using: &generator)
+                if wrong.count != 3 || e.options.count != 4 || Set(e.options) != Set(wrong + [right])
+                    || e.options[e.correct] != right || e.prompt.plain != "\(unit.spoken) → er … (\(past ? "Präteritum" : "Perfekt"))" {
+                    return false
+                }
+            }
+        }
+        return true
     }
 }
