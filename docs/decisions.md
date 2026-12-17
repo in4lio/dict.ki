@@ -177,6 +177,19 @@ The sets and runs are in `experiments/word-senses/`.
   shuffled words and one or two extra tiles. It has its own ladder from the next day. For now only the reference
   order counts, ignoring final punctuation and the case of the first word. A missing English prompt hides the
   exercise in English and keeps its progress.
+  A word is learned when its meaning and its preposition are.
+- From the first repetition on, the second exercise is typed. Recognising a word among four is easier than
+  recalling it, and active command of the words is the goal. What is typed is short, the dictionary form: a noun
+  with its article, a verb with "sich", a word of the prepositions set with its preposition. The first day keeps
+  the choice, and so does a unit that is awkward to type on a phone: more than four words, a pair of words, "…" or
+  "jdm". The rung where typing starts is provisional.
+- A typed answer is checked part by part (article, "sich", word, preposition), so the feedback names the part that
+  was wrong. Letter case and extra spaces do not count, and "ae", "oe", "ue", "ss" stand for "ä", "ö", "ü", "ß". A
+  wrong or missing article or preposition makes the answer wrong. One wrong letter in the word is let through with
+  a remark, but not an umlaut or ß ("schon" is not "schön"), not in a word under four letters, and not when the
+  letter makes another frequent word ("Kopf" for "Topf"). The build script lists those words for each unit from
+  the dictionary. A learner who disagrees taps "My answer is right too". The answer then counts as right and is
+  kept in the progress, so the checker can be corrected.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
 - To keep a backlog manageable, a session takes the oldest 40 due checks. At 30 or more due across all sets,
   new words wait unless the learner opens a block with nothing due. Both limits are provisional.

@@ -36,6 +36,11 @@ For the tile exercise, prepared/phrases.tsv adds an English prompt to a short pa
 German sentence, its English translation and optionally a wrong particle checked for that sentence, separated by tabs.
 Without an English prompt (no line or "-" for the translation) the exercise is available in Russian only.
 
+From the first repetition on, the second exercise of a unit is typed instead of chosen when the unit has "typed": the
+dictionary form in parts ("article", "sich", "word", "prep") for the app's checker, and "near", the frequent words of
+the dictionary one letter away from the word, which the checker does not take for typos. A unit whose form is long
+or awkward to type (a pair of words, "…", a placeholder such as "jdm", two prepositions) has none and keeps the choice.
+
 Reads <sets>/wortschatz_*.md (the source; this script never changes it) and DictKI/Resources/dict.sqlite.
 A line of a set is "- <German> — <Russian>"; "## " starts a group and "### " a block. A heading is
 "<German> — <Russian>"; a set that has English titles too writes "<German> — <Russian> — <English>".
@@ -102,6 +107,10 @@ NEAR_UNITS = 8
 PREPARED = os.path.join(SETS, 'prepared')
 # the prepositions the wrong options of the preposition exercise are taken from
 GAP_POOL = ('an', 'auf', 'aus', 'bei', 'für', 'gegen', 'in', 'mit', 'nach', 'über', 'um', 'von', 'vor', 'zu')
+# the typed exercise: at most this many words to type, the article, "sich" and the preposition counted
+TYPED_WORDS = 4
+# what makes a form awkward to type on a phone: alternatives, gaps, notes, placeholders
+NOT_TYPED = re.compile(r'[/…().,;+=\[\]{}0-9]|\b(jd[mnrs]|etw|jemand\w*|etwas)\b')
 VERB_GAP_POOL = ('machen', 'geben', 'haben', 'sein', 'stellen', 'bringen', 'kommen', 'nehmen', 'treffen', 'führen',
                  'stehen', 'finden', 'ziehen', 'halten', 'setzen', 'legen', 'üben', 'leisten', 'erheben', 'spielen')
 TASKS = os.path.join(SETS, 'build', 'tasks')
@@ -294,6 +303,15 @@ class Dictionary:
     def government(self, entry_id):
         rows = self.db.execute('SELECT pattern, example_de, example_ru, example_en FROM government WHERE entry_id = ? ORDER BY ord', (entry_id,))
         return [{'pattern': r['pattern'], 'de': r['example_de'], 'ru': r['example_ru'], 'en': r['example_en']} for r in rows]
+
+    def frequent_lemmas(self):
+        """-> {lower case: lemma} for the words with a frequency rank: those a learner may mean when a typed word is
+        one letter off. Rare words are left out, or a slip of the finger would too often be "another word"."""
+        rows = self.db.execute('SELECT lemma FROM entry WHERE freq_rank IS NOT NULL ORDER BY freq_rank')
+        found = {}
+        for (lemma,) in rows:
+            found.setdefault(lemma.lower(), lemma)
+        return found
 
     def expression(self, phrase):
         key = re.sub(r'\(.*?\)', ' ', phrase)
@@ -979,6 +997,49 @@ def add_phrase(unit, phrases):
     return 'bilingual' if en else 'Russian only'
 
 
+def typed_reference(unit, info):
+    """-> the dictionary form of a unit in the parts the typed exercise checks, or None when the unit keeps the choice:
+    {"article": "der", "word": "Eindruck"}, {"sich": "required", "word": "freuen", "prep": "auf"},
+    {"sich": "optional", "word": "entfernen"} for "(sich) entfernen"."""
+    word, reference = info['base'], {}
+    if word.startswith('sich '):
+        word = word[len('sich '):]
+        # "(sich) entfernen": the set says "sich" may be there or not
+        reference['sich'] = 'optional' if unit['de'].startswith('(sich) ') else 'required'
+    if unit['kind'] == 'noun':
+        article, _, rest = word.partition(' ')
+        if article in ARTICLES and rest:
+            reference['article'], word = article, rest
+    prep = unit.get('prep')
+    if not word or NOT_TYPED.search(word) or (prep and ' … ' in prep):
+        return None
+    if len(word.split()) + len(reference) + bool(prep) > TYPED_WORDS:
+        return None
+    reference['word'] = word
+    if prep:
+        reference['prep'] = prep
+    return reference
+
+
+def near_words(word, frequent):
+    """-> the frequent words one plain letter away from a word, or from a word of a phrase: "Kopf" for "Topf". A word
+    shorter than four letters gets none, since the checker takes no typo in it anyway; an umlaut or ß is never a typo
+    either, so only edits of other letters are tried."""
+    letters = 'abcdefghijklmnopqrstuvwxyz'
+    own = {w.lower() for w in word.split()}
+    found = set()
+    for low in own:
+        if len(low) < 4:
+            continue
+        plain = [i for i, c in enumerate(low) if c not in 'äöüß']
+        edits = {low[:i] + low[i + 1:] for i in plain}
+        edits |= {low[:i] + low[i + 1] + low[i] + low[i + 2:] for i in plain if i + 1 < len(low) and low[i + 1] not in 'äöüß'}
+        edits |= {low[:i] + c + low[i + 1:] for i in plain for c in letters}
+        edits |= {low[:i] + c + low[i:] for i in range(len(low) + 1) for c in letters}
+        found |= {frequent[e] for e in edits - own if e in frequent}
+    return sorted(found)
+
+
 def write_app_file(groups, dictionary):
     """-> (counts for the report, the units of the previous file that are gone)"""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is not named in SET_ORDER: its units would be in no block'
@@ -1008,6 +1069,7 @@ def write_app_file(groups, dictionary):
     gaps, gap_tasks, gap_problems = read_gaps(), [], []
     tense_pool = dictionary.tense_pool()
     phrases, phrase_counts = read_phrases(), collections.Counter()
+    frequent = dictionary.frequent_lemmas()
     for info in infos:
         unit = info['unit']
         phrase_counts[add_phrase(unit, phrases)] += 1
@@ -1071,6 +1133,15 @@ def write_app_file(groups, dictionary):
                 count['preposition exercises'] += 1
             else:
                 gap_problems.append('%s (%s): %s is not three or more of %s' % (unit['id'], unit['de'], ', '.join(chosen), ', '.join(allowed)))
+        typed = typed_reference(unit, info)
+        if typed:
+            # a form of the word itself ("Gleise", "beantwortet") is not another word
+            own = dictionary.forms(info['entry']) if info['entry'] else set()
+            near = [w for w in near_words(typed['word'], frequent) if w.lower() not in own]
+            if near:
+                typed['near'] = near
+            unit['typed'] = typed
+        count['typed' if typed else 'chosen'] += 1
         count['units'] += 1
         count['units with fewer than 3 wrong options'] += len(wrong) < 3
 
@@ -1232,6 +1303,7 @@ def main():
           % (app['form exercises'], app['unparsed verbs']))
     for problem in app['gap problems']:
         print('   ', problem)
+    print('the second exercise from the first repetition on: typed for %d units, a choice for %d' % (app['typed'], app['chosen']))
     print('the phrase exercise: ' + ', '.join('%d %s' % (n, reason) for reason, n in app['phrases'].items()))
     if '--gap-tasks' in sys.argv[1:]:
         tasks = os.path.join(SETS, 'build', 'gap-tasks.tsv')

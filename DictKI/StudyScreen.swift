@@ -27,6 +27,9 @@ struct StudyScreen: View {
     @State private var chosen: Int?
     @State private var submittedPhrase: [String]?
     private var answered: Bool { chosen != nil || submittedPhrase != nil }
+    /// The typed exercise's answer. Once it is checked, `chosen` is set too, to the right option for a right answer and
+    /// to -1 for a wrong one, so the verdict, the card and "Next" follow as after a choice.
+    @State private var typing = TypedAttempt()
     @State private var started = false
 
     var body: some View {
@@ -155,6 +158,7 @@ struct StudyScreen: View {
             first.insert(check, at: 0)
         }
         session = TrainerSession(plan: TrainerPlan(review: first, fresh: rest))
+        session.typeable = trainer.data?.typeable ?? []
         sessionUnits = session.queue
         touched = []
         phase = .exercises
@@ -166,6 +170,7 @@ struct StudyScreen: View {
     private func loadExercise() {
         chosen = nil
         submittedPhrase = nil
+        typing = TypedAttempt()
         guard let data = trainer.data, let id = session.current, let unit = data.units[Check.unit(id)] else {
             exercise = nil
             phase = .done
@@ -179,8 +184,19 @@ struct StudyScreen: View {
         var kind = session.exercise(for: id, progress: trainer.progress)
         if session.answered == 0, arguments.contains("-autotrainerword") { kind = .word }
         if session.answered == 0, arguments.contains("-autotrainerprep"), unit.gap != nil { kind = .preposition }
+        // `-autotrainertype` shows the typed exercise for the first unit, and `-autotrainertypeanswer <text>` types
+        // that answer and checks it: for screenshots.
+        if session.answered == 0, arguments.contains("-autotrainertype"), unit.typed != nil { kind = .typed }
+        if kind == .typed, unit.typed == nil { kind = .word }
         let step = session.exerciseStep(for: id, progress: trainer.progress)
         exercise = Exercise(unit: unit, kind: kind, lang: app.lang, data: data, step: step, using: &generator)
+        if session.answered == 0, kind == .typed, let answer = Automation.value("-autotrainertypeanswer"), let exercise {
+            Task {
+                try? await Task.sleep(for: .milliseconds(700))
+                typing.text = answer
+                checkTyped(exercise)
+            }
+        }
         // `-autotraineranswers <n>` answers the first n exercises rightly, one after another, to see the row of
         // squares fill.
         if let n = Automation.value("-autotraineranswers").flatMap(Int.init), session.answered < n, let exercise {
@@ -253,6 +269,25 @@ struct StudyScreen: View {
         }
     }
 
+    /// A typed answer counts from the moment it is checked, as a choice does.
+    private func checkTyped(_ exercise: Exercise) {
+        guard chosen == nil, let reference = exercise.unit.typed else { return }
+        let result = TypedResult(checking: typing.text, against: reference)
+        typing.result = result
+        typing.before = (session, trainer.progress)
+        chosen = result.isRight ? exercise.correct : -1
+        if let id = session.current { touched.insert(id) }
+        trainer.answer(&session, correct: result.isRight)
+    }
+
+    /// "My answer is right too": the answer counts as right after all, and the disagreement is kept.
+    private func overrule(_ exercise: Exercise) {
+        guard let before = typing.before, !typing.overruled else { return }
+        typing.overruled = true
+        chosen = exercise.correct
+        trainer.overrule(&session, before: before, unit: exercise.unit.id, typed: typing.text)
+    }
+
     /// The session as squares, one per word, as progress is drawn everywhere else in the trainer (the owner's wish
     /// of 16 December 2026). Empty: the word has not come up yet. Started: it was answered and comes again in this
     /// session, as a new word between its two exercises or a word answered wrongly. Full: done for today.
@@ -294,7 +329,8 @@ struct StudyScreen: View {
                                 PhraseExercise(tiles: exercise.options, count: phrase.words.count, submitted: submittedPhrase) {
                                     submitPhrase($0, in: exercise)
                                 }
-                            } else {
+                            } else if exercise.kind != .typed {
+                                // The typed exercise has its field at the bottom of the screen and no options here.
                                 VStack(spacing: 10) {
                                     ForEach(Array(exercise.options.enumerated()), id: \.offset) { index, option in
                                         OptionButton(text: option, state: optionState(index, exercise)) { choose(index, in: exercise) }
@@ -307,6 +343,9 @@ struct StudyScreen: View {
                                     Text(right).font(.body.weight(.medium))
                                         .accessibilityLabel(app.t("Правильный ответ: ", "Correct answer: ") + right)
                                 }
+                            }
+                            if exercise.kind == .typed, let reference = exercise.unit.typed {
+                                TypedFeedback(reference: reference, attempt: typing) { overrule(exercise) }
                             }
                         }
                         if answered { feedback(exercise) }
@@ -336,6 +375,10 @@ struct StudyScreen: View {
                     .controlSize(.large)
                     .padding(16)
                     .accessibilityIdentifier("nextExerciseButton")
+                } else if exercise.kind == .typed, let reference = exercise.unit.typed {
+                    Divider()
+                    TypedInputBar(text: $typing.text, reference: reference) { checkTyped(exercise) }
+                        .id(exercise.id)
                 }
             }
         }
@@ -349,6 +392,7 @@ struct StudyScreen: View {
         case .verbGap: return app.t("Какой глагол пропущен?", "Which verb is missing?")
         case .form: return app.t("Какая форма глагола подходит?", "Which verb form fits?")
         case .phrase: return app.t("Составьте фразу по-немецки.", "Build the German phrase.")
+        case .typed: return app.t("Напишите выделенное по-немецки, в начальной форме", "Type the highlighted part in German, in its dictionary form")
         }
     }
 
@@ -360,6 +404,7 @@ struct StudyScreen: View {
         case .verbGap: return exercise.unit.verbGapped
         case .form: return exercise.prompt.plain
         case .phrase: return exercise.prompt.plain
+        case .typed: return exercise.unit.translation(app.lang)
         }
     }
 

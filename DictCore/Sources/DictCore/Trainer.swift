@@ -135,6 +135,8 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     /// The verb of a set phrase, in the form used in the sentence.
     public let verbGap: GapOptions?
     public let tenses: VerbTenses?
+    /// What the typed exercise checks against; nil for a unit whose second exercise stays a choice.
+    public let typed: TypedReference?
 
     public func meaning(_ lang: ExplainLang) -> String { lang == .ru ? ru : en }
 
@@ -375,6 +377,8 @@ public enum ExerciseKind: String, Sendable, Codable {
     case form
     /// Put the words of the short German sentence in order.
     case phrase
+    /// The second exercise from the first repetition on: type the German word instead of choosing it.
+    case typed
 }
 
 /// The schedule of one unit: two exercises on the first day, then repetitions after 1, 3, 7, 14 and 30 days.
@@ -383,8 +387,16 @@ public enum Ladder {
     /// The step of a unit that passed the last repetition.
     public static let learned = days.count + 2
 
-    /// The two exercises take turns, starting with the meaning.
-    public static func exercise(atStep step: Int) -> ExerciseKind { step % 2 == 0 ? .meaning : .word }
+    /// The two exercises take turns, starting with the meaning. `typed`: the unit can be typed; its second exercise is
+    /// then typed from rung `typedFrom` on.
+    public static func exercise(atStep step: Int, typed: Bool = false) -> ExerciseKind {
+        if step % 2 == 0 { return .meaning }
+        return typed && step >= typedFrom ? .typed : .word
+    }
+
+    /// The first day keeps the choice of four, and the word is typed from the first repetition on. Provisional
+    /// (18 December 2026): the owner has not chosen the rung.
+    public static let typedFrom = 2
 
     /// The ladder counts calendar days: a unit answered late in the evening is due from the start of its day,
     /// not from the same hour.
@@ -418,8 +430,11 @@ public struct NodeCounts: Sendable, Equatable {
 public struct TrainerProgress: Codable, Sendable, Equatable {
     public private(set) var units: [String: UnitProgress] = [:]
     // Changing language hides untranslated exercises without discarding their ladders.
-    private enum CodingKeys: CodingKey { case units }
+    private enum CodingKeys: CodingKey { case units, disagreements }
     private var hiddenChecks: Set<String> = []
+    /// Typed answers the learner counted as right against the checker. Optional, so that progress saved before it
+    /// existed still opens.
+    public internal(set) var disagreements: [TypedDisagreement]?
 
     public init() {}
 
@@ -734,6 +749,11 @@ public struct Exercise: Sendable, Identifiable, Equatable {
             options = ((phrase?.words ?? []) + (phrase?.extras ?? [])).shuffled(using: &generator)
             correct = -1
             return
+        case .typed:
+            // Nothing to choose from: the one option is the answer the feedback shows.
+            prompt = MarkedText(unit.translation(lang))
+            right = unit.typed?.text ?? unit.answer
+            pool = []
         }
         var seen: Set<String> = [right]
         pool = pool.filter { seen.insert($0).inserted }.shuffled(using: &generator)
@@ -759,6 +779,8 @@ public struct TrainerSession: Sendable, Equatable {
     private var returns: [String: Int] = [:]
     /// Keep the original step for a retry: stepping back would change the exercise or the tense.
     private var failed: [String: Int] = [:]
+    /// The units whose second exercise is typed from the first repetition on (`TrainerData.typeable`).
+    public var typeable: Set<String> = []
 
     /// Repetitions come first, the one due longest at the front. New units follow in a random order: a block often
     /// lists its words alphabetically, and that order would hint at the answer.
@@ -776,7 +798,7 @@ public struct TrainerSession: Sendable, Equatable {
     /// Which exercise a check of this session gets now. A check beside the meaning has its one exercise.
     public func exercise(for id: String, progress: TrainerProgress) -> ExerciseKind {
         if let kind = Check.kind(id) { return kind.exercise }
-        return Ladder.exercise(atStep: exerciseStep(for: id, progress: progress))
+        return Ladder.exercise(atStep: exerciseStep(for: id, progress: progress), typed: typeable.contains(id))
     }
 
     /// Records the answer to the current unit in the progress and decides when the unit comes again.

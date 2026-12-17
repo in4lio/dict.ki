@@ -337,6 +337,158 @@ enum TrainerSelfCheck {
         expect([[], ["auf"], ["ich"], ["aus", "Aus"], ["aus an"], ["aus", "an", "ab"]].allSatisfy {
             PhraseTiles(reference: "Ich gebe nicht auf.", extras: $0) == nil
         }, "a phrase needs one or two distinct extra words absent from the reference")
+        // Typing the German word (18 December 2026)
+        expect((0..<Ladder.learned).map { Ladder.exercise(atStep: $0, typed: true) } == [.meaning, .word, .meaning, .typed, .meaning, .typed, .meaning]
+               && (0..<Ladder.learned).allSatisfy { Ladder.exercise(atStep: $0, typed: false) == Ladder.exercise(atStep: $0) && Ladder.exercise(atStep: $0) != .typed },
+               "the second exercise is a choice on the first day and typed from the first repetition on, only for a unit that can be typed")
+        var pt = TrainerProgress()
+        var typing = TrainerSession(plan: TrainerPlan(ids: ["t", "c"], progress: pt, now: start))
+        typing.typeable = ["t"]
+        while !typing.isFinished {
+            if let id = typing.current, pt[id].step == 1 {
+                expect(typing.exercise(for: id, progress: pt) == .word, "on the first day the second exercise of \(id) is a choice")
+            }
+            typing.answer(correct: true, progress: &pt, now: start)
+        }
+        let repetition = start + 2 * day
+        pt.record("t", correct: true, now: repetition)
+        pt.record("c", correct: true, now: repetition)
+        let third = start + 6 * day
+        var typedSession = TrainerSession(plan: TrainerPlan(ids: ["t", "c"], progress: pt, now: third))
+        typedSession.typeable = ["t"]
+        expect(pt["t"].step == 3 && typedSession.exercise(for: "t", progress: pt) == .typed && typedSession.exercise(for: "c", progress: pt) == .word,
+               "at the first repetition of the second exercise a unit that can be typed is typed, another keeps the choice")
+        let typedBefore = (session: typedSession, progress: pt)
+        while typedSession.current != "t" { typedSession.answer(correct: true, progress: &pt, now: third) }
+        typedSession.answer(correct: false, progress: &pt, now: third)
+        expect(typedSession.queue.contains("t") && typedSession.exercise(for: "t", progress: pt) == .typed && pt["t"].step == 2,
+               "a wrong typed answer moves the unit back and brings it again typed")
+        // "My answer is right too": the session and the progress go back to before the answer, which then counts as right
+        var overruled = typedBefore
+        while overruled.session.current != "t" { overruled.session.answer(correct: true, progress: &overruled.progress, now: third) }
+        let atAnswer = overruled
+        overruled.session.answer(correct: false, progress: &overruled.progress, now: third)
+        overruled = atAnswer
+        overruled.progress.recordDisagreement("t", typed: "der Eindruk", now: third)
+        overruled.session.answer(correct: true, progress: &overruled.progress, now: third)
+        var straight = atAnswer
+        straight.session.answer(correct: true, progress: &straight.progress, now: third)
+        expect(overruled.progress["t"] == straight.progress["t"] && overruled.session == straight.session
+               && overruled.progress.disagreements == [TypedDisagreement(unit: "t", typed: "der Eindruk", date: third)],
+               "an answer counted as right by the learner moves the unit as a right answer does, and the disagreement is kept")
+        let rereadTyped = (try? JSONEncoder().encode(overruled.progress)).flatMap { try? JSONDecoder().decode(TrainerProgress.self, from: $0) }
+        expect(rereadTyped == overruled.progress && older != nil && older?.disagreements == nil && TrainerProgress().disagreements == nil,
+               "the disagreements are saved with the progress, and progress saved before them still opens")
+
+        // The checker of a typed answer
+        let eindruck = TypedReference(article: "der", word: "Eindruck")
+        let freuen = TypedReference(sich: .required, word: "freuen", prep: "auf")
+        let entfernen = TypedReference(sich: .optional, word: "entfernen")
+        let warten = TypedReference(word: "warten", prep: "auf", near: ["Garten", "waten"])
+        let schoen = TypedReference(word: "schön"), schon = TypedReference(word: "schon")
+        let zaehlen = TypedReference(word: "zählen"), zahlen = TypedReference(word: "zahlen")
+        let fussgaenger = TypedReference(article: "der", word: "Fußgänger")
+        let gruessen = TypedReference(word: "grüßen")
+        let topf = TypedReference(article: "der", word: "Topf", near: ["Kopf", "Tropf"])
+        let bus = TypedReference(article: "der", word: "Bus")
+        let feuer = TypedReference(article: "das", word: "Feuer")
+        let blau = TypedReference(word: "blau")
+        let weg = TypedReference(word: "nach dem Weg fragen", near: ["tragen"])
+        let verspaetung = TypedReference(word: "Verspätung haben")
+        let tisch = TypedReference(word: "den Tisch decken")
+        let angst = TypedReference(article: "die", word: "Angst", prep: "vor")
+        let schmal = TypedReference(word: "schmal")
+        let cases: [(typed: String, reference: TypedReference, wrong: [TypedResult.Part], spelling: TypedResult.Spelling, capital: Bool, what: String)] = [
+            ("der Eindruck", eindruck, [], .exact, false, "the reference itself"),
+            ("  Der   EINDRUCK ", eindruck, [], .exact, false, "letter case and extra spaces do not count"),
+            ("der Eindruck.", eindruck, [], .exact, false, "a full stop at the end does not count"),
+            ("der eindruck", eindruck, [], .exact, true, "a noun with a small letter is right, with a remark"),
+            ("die Eindruck", eindruck, [.article], .exact, false, "a wrong article is a wrong answer"),
+            ("den Eindruck", eindruck, [.article], .exact, false, "an article in another case is a wrong article"),
+            ("Eindruck", eindruck, [.article], .exact, false, "a missing article is a wrong answer"),
+            ("der", eindruck, [.word], .different, false, "an article alone is not the word"),
+            ("", eindruck, [.article, .word], .different, false, "an empty answer is wrong"),
+            ("der Eindruk", eindruck, [], .typo, false, "one letter left out is a typo"),
+            ("der Eindrucck", eindruck, [], .typo, false, "one letter added is a typo"),
+            ("der Eimdruck", eindruck, [], .typo, false, "one letter replaced is a typo"),
+            ("der Eindrcuk", eindruck, [], .typo, false, "two neighbours swapped is a typo"),
+            ("der eindruk", eindruck, [], .typo, true, "a typo and a small letter: right, with both remarks"),
+            ("der Endruk", eindruck, [.word], .different, false, "two wrong letters are a wrong word"),
+            ("der Eindrück", eindruck, [.word], .umlaut, false, "an umlaut added is a mistake, not a typo"),
+            ("Eindruck der", eindruck, [.article, .word], .different, false, "the article after the word is not taken for it"),
+            ("der Eindruck auf", eindruck, [.preposition], .exact, false, "a preposition the word does not take is a wrong answer"),
+            ("sich freuen auf", freuen, [], .exact, false, "a reflexive verb with sich and its preposition"),
+            ("freuen auf", freuen, [.sich], .exact, false, "a missing sich is a wrong answer"),
+            ("mich freuen auf", freuen, [.sich], .exact, false, "another pronoun in place of sich is a wrong answer"),
+            ("sich freuen über", freuen, [.preposition], .exact, false, "a wrong preposition is a wrong answer"),
+            ("sich freuen", freuen, [.preposition], .exact, false, "a missing preposition is a wrong answer"),
+            ("sich freun auf", freuen, [], .typo, false, "a typo in the verb is still a typo with sich and the preposition"),
+            ("freun", freuen, [.sich, .preposition], .typo, false, "every missing part is named"),
+            ("entfernen", entfernen, [], .exact, false, "an optional sich may be left out"),
+            ("sich entfernen", entfernen, [], .exact, false, "an optional sich may be typed"),
+            ("warten auf", warten, [], .exact, false, "a verb with its preposition"),
+            ("sich warten auf", warten, [.sich], .exact, false, "sich where the verb has none is a wrong answer"),
+            ("warten für", warten, [.preposition], .exact, false, "the wrong preposition"),
+            ("warten auff", warten, [.preposition], .exact, false, "a preposition is short: a typo in it is a wrong preposition"),
+            ("waten auf", warten, [.word], .otherWord, false, "one letter off that makes another frequent word is a wrong word"),
+            ("Garten auf", warten, [.word], .otherWord, false, "the other word is found whatever its letter case"),
+            ("warrten auf", warten, [], .typo, false, "one letter off that makes no word is a typo"),
+            ("schon", schoen, [.word], .umlaut, false, "a missing umlaut is a mistake: schon for schön"),
+            ("schoen", schoen, [], .exact, false, "oe stands for ö"),
+            ("Schön", schoen, [], .exact, false, "a capital letter where the reference has none goes without a remark"),
+            ("schön", schon, [.word], .umlaut, false, "an umlaut added is a mistake: schön for schon"),
+            ("schoen", schon, [.word], .umlaut, false, "an umlaut spelled oe and added is a mistake too"),
+            ("zahlen", zaehlen, [.word], .umlaut, false, "zahlen for zählen"),
+            ("zaehlen", zaehlen, [], .exact, false, "ae stands for ä"),
+            ("zaehlen", zahlen, [.word], .umlaut, false, "zaehlen for zahlen"),
+            ("zählen", zahlen, [.word], .umlaut, false, "zählen for zahlen"),
+            ("der Fussgaenger", fussgaenger, [], .exact, false, "ss stands for ß and ae for ä in one word"),
+            ("der Fusgänger", fussgaenger, [.word], .umlaut, false, "s for ß is a mistake"),
+            ("der Fussganger", fussgaenger, [.word], .umlaut, false, "a missing umlaut beside a spelled-out ß"),
+            ("der Fussgangr", fussgaenger, [.word], .umlaut, false, "an umlaut and a typo: the umlaut is named"),
+            ("der Fußgängr", fussgaenger, [], .typo, false, "a typo beside a right umlaut and ß"),
+            ("grüssen", gruessen, [], .exact, false, "ss for ß"),
+            ("gruessen", gruessen, [], .exact, false, "ue and ss in one word"),
+            ("grüsen", gruessen, [.word], .umlaut, false, "a single s for ß is a mistake"),
+            ("grußen", gruessen, [.word], .umlaut, false, "u for ü is a mistake"),
+            ("der Kopf", topf, [.word], .otherWord, false, "Kopf for Topf is another word, not a typo"),
+            ("der Tpof", topf, [], .typo, false, "a swap in a four-letter word is a typo"),
+            ("der Bud", bus, [.word], .short, false, "a word under four letters takes no typo"),
+            ("der Buss", bus, [.word], .short, false, "not even a letter added"),
+            ("der bus", bus, [], .exact, true, "a short word in small letters is right, with the remark"),
+            ("das Feuer", feuer, [], .exact, false, "ue that is no umlaut"),
+            ("das Feür", feuer, [.word], .umlaut, false, "ü for the letters ue is a mistake"),
+            ("das Feur", feuer, [], .typo, false, "a letter left out of ue is a typo"),
+            ("blaue", blau, [], .typo, false, "e after au is a letter, not an umlaut"),
+            ("nach dem Weg fragen", weg, [], .exact, false, "a phrase"),
+            ("nach dem weg fargen", weg, [], .typo, true, "a phrase takes one typo in a long word"),
+            ("nach den Weg fragen", weg, [.word], .short, false, "but not in a short word such as an article"),
+            ("nach dem Weg tragen", weg, [.word], .otherWord, false, "nor one that makes another word"),
+            ("nach dem Weg frgen fargen", weg, [.word], .different, false, "a word too many"),
+            ("nachdem Weg fragen", weg, [.word], .different, false, "a word too few"),
+            ("nach dm Weg fargen", weg, [.word], .different, false, "two typos in a phrase"),
+            ("verspätung haben", verspaetung, [], .exact, true, "a noun in a phrase with a small letter: a remark"),
+            ("den Tisch decken", tisch, [], .exact, false, "a phrase that starts with an article"),
+            ("die Angst vor", angst, [], .exact, false, "a noun with its article and preposition"),
+            ("die Angst", angst, [.preposition], .exact, false, "a noun without its preposition"),
+            ("Angst vor", angst, [.article], .exact, false, "a noun without its article"),
+            ("das Angst von", angst, [.article, .preposition], .exact, false, "the wrong article and the wrong preposition"),
+            ("die schmal", schmal, [.article], .exact, false, "an article where the reference has none"),
+        ]
+        var failedCases: [String] = []
+        for c in cases {
+            let result = TypedResult(checking: c.typed, against: c.reference)
+            if result.wrong != c.wrong || result.spelling != c.spelling || result.capital != c.capital || result.isRight != c.wrong.isEmpty {
+                failedCases.append("\"\(c.typed)\" for \"\(c.reference.text)\" (\(c.what)): wrong \(result.wrong.map(\.rawValue)), \(result.spelling), capital \(result.capital)")
+            }
+        }
+        expect(failedCases.isEmpty, "the checker of typed answers passes \(cases.count) cases" + (failedCases.isEmpty ? "" : ": " + failedCases.joined(separator: " | ")))
+        let parts = TypedResult(checking: "Das  Angst von", against: angst)
+        expect(parts.pieces == [.init(text: "Das", part: .article, right: false), .init(text: "Angst", part: .word, right: true),
+                                .init(text: "von", part: .preposition, right: false)],
+               "the answer is cut into its parts as typed, the wrong ones marked")
+        expect(eindruck.text == "der Eindruck" && freuen.text == "sich freuen auf" && entfernen.text == "(sich) entfernen" && weg.text == "nach dem Weg fragen",
+               "the reference is shown as the dictionary form")
 
         // The data file
         guard let data = try? TrainerData(contentsOf: dataURL) else {
@@ -557,6 +709,25 @@ enum TrainerSelfCheck {
         let sample = data.units.values.first { $0.de == "der Täter, – / die Täterin, -nen" }
         expect(sample == nil || sample?.spoken == "der Täter, die Täterin", "a pair of nouns is read without its plural notes: \(sample?.spoken ?? "no such unit")")
         expect(bad.isEmpty, "both exercises of every unit have 4 different, cleanly written options with the right one among them" + (bad.isEmpty ? "" : ": " + bad.prefix(5).joined(separator: "; ")))
+        // The typed exercise: the reference is short and clean, the card names it, and the checker takes it
+        let typeable = data.units.values.filter { $0.typed != nil }
+        let awkward = CharacterSet(charactersIn: "/…()[]{}+=.,;").union(.decimalDigits)
+        let badTyped = typeable.filter { unit in
+            guard let typed = unit.typed else { return true }
+            let card = TypedResult(checking: unit.spoken + (typed.prep.map { " " + $0 } ?? ""), against: typed)
+            return typed.word.isEmpty || typed.word.unicodeScalars.contains { awkward.contains($0) }
+                || typed.text.split(separator: " ").count > 4
+                || typed.article.map { unit.kind != "noun" || !["der", "die", "das"].contains($0) } ?? false
+                || typed.prep != unit.prep
+                || (typed.near ?? []).contains { $0.lowercased() == typed.word.lowercased() }
+                || !card.isRight || card.spelling != .exact
+        }
+        expect(badTyped.isEmpty, "every unit that is typed (\(typeable.count); \(data.units.count - typeable.count) keep the choice) has a short, clean reference of its dictionary form: the article for a noun, the preposition of its sentence, the word as its card reads it"
+               + (badTyped.isEmpty ? "" : ": " + badTyped.prefix(5).map { "\($0.de) → \($0.typed?.text ?? "none")" }.joined(separator: " | ")))
+        expect(typeable.allSatisfy { unit in
+                   let e = Exercise(unit: unit, kind: .typed, lang: .ru, data: data, using: &generator)
+                   return e.options == [unit.typed?.text ?? ""] && e.correct == 0 && e.prompt == MarkedText(unit.sRu)
+               }, "the typed exercise shows the sentence in the learner's language and has the reference as its one answer")
 
         // The model's numbered translations, read back by number
         expect(NumberedLines.parse("1. Его характер приятен.\n2. Я здесь сдержан.", count: 2) == [1: "Его характер приятен.", 2: "Я здесь сдержан."],
