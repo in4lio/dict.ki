@@ -167,6 +167,9 @@ The sets and runs are in `experiments/word-senses/`.
 - A word is added to the favourites by a swipe on its card, deliberate and long, so that scrolling is never taken
   for it. There is no icon for it on the card.
 - A second tap on the speaker reads the word slowly.
+- While new words are looked through before a session, the learner can switch on reading each word aloud as its card
+  comes up. Only the word with its article is read, not the example. The reading counts as the first tap, so a tap
+  after it reads the word slowly. The exercises have no such switch: the sound would give the answer away.
 - Two looks, each with its own way of showing gender: Munich 72 as a colour field behind the word, Sapporo 72 as the
   colour of the article. The three variants considered for Sapporo 72 were built in the app and compared on
   screenshots.

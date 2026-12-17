@@ -86,9 +86,10 @@ struct Theme {
     var startedFill: Color { isMunich ? Color(light: 0x4FA3DA, dark: 0x4C8DB8) : Color(light: 0x5C97E6, dark: 0x3F6FA8) }
     /// Trainer progress: nothing started yet.
     var emptyFill: Color { isMunich ? Color(light: 0xD3DEE7, dark: 0x2A3A46) : Color(light: 0xCBD8E6, dark: 0x2C3A4C) }
-    /// The mark "words here are due for repetition". A burnt orange on the light blocks, where the system's orange
-    /// stood at 2.2:1; here it is at 4.8:1 or more, and the bright orange of the dark appearance at 5.8:1 or more.
-    var due: Color { Color(light: 0xAD4E08, dark: 0xF08A24) }
+    /// The mark "words here are due for repetition": the tint of the look, so that it stays quiet and in the app's
+    /// own colours. Until 17 December 2026 it was a burnt orange; the owner found it between red and orange and chose
+    /// the blue of the buttons among five trial colours.
+    var due: Color { tint }
     /// A line that comes up over the feed for a moment ("added to favourites", "feed cleared"): the fill of the
     /// look's main button with white text, not a black shape (the owner's wish of 16 December 2026).
     var toastFill: Color { buttonFill }

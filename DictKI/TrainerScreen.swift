@@ -19,16 +19,31 @@ struct TrainerScreen: View {
                 List {
                     if !due.isEmpty {
                         // Today's repetitions from every set in one session.
+                        // Built like the card of a block: a title line above, the button below with no line under it.
                         Section {
-                            Button { studying = due } label: {
-                                VStack(spacing: 2) {
-                                    Text(app.t("Повторить сегодня", "Repeat today")).font(.headline)
-                                    Text(app.t("слов: \(due.review.count)", "words: \(due.review.count)")).font(.caption)
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    // A plain row, not a Label: a list draws a Label's icon larger than the mark on
+                                    // the sets below, and the two must look the same.
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        Image(systemName: DueIcon.name).imageScale(.small).foregroundStyle(theme.due)
+                                            .accessibilityHidden(true)
+                                        Text(app.t("Пора повторить", "Due for repetition"))
+                                    }
+                                    .font(.subheadline)
+                                    Spacer(minLength: 8)
+                                    Text(wordCount(due.review.count))
+                                        .font(.subheadline).monospacedDigit()
                                 }
-                                .frame(maxWidth: .infinity)
+                                .foregroundStyle(theme.secondaryInk)
+                                .accessibilityElement(children: .combine)
+                                Button { studying = due } label: {
+                                    Text(app.t("Повторить сегодня", "Repeat today")).font(.headline).frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.borderedProminent).tint(theme.buttonFill)
+                                .accessibilityIdentifier("repeatTodayButton")
                             }
-                            .buttonStyle(.borderedProminent).tint(theme.buttonFill)
-                            .accessibilityIdentifier("repeatTodayButton")
+                            .padding(.vertical, 4)
                             .listRowBackground(theme.surface)
                         }
                     }
@@ -65,6 +80,14 @@ struct TrainerScreen: View {
             trainer.load()
             openNodeFromArguments()
         }
+    }
+
+    /// "12 слов", "1 слово", "3 слова"; "12 words" in English.
+    private func wordCount(_ n: Int) -> String {
+        guard app.lang == .ru else { return n == 1 ? "1 word" : "\(n) words" }
+        let tens = n % 100, ones = n % 10
+        let word = (11...14).contains(tens) ? "слов" : ones == 1 ? "слово" : (2...4).contains(ones) ? "слова" : "слов"
+        return "\(n) \(word)"
     }
 
     /// `-autotrainernode <id>` opens a group or block at start, for screenshots.
@@ -306,17 +329,23 @@ struct ProgressLine: View {
     }
 }
 
-/// Units of a set, group or block are due for repetition now: the bare icon, without a filled shape and without the
-/// number, so that it does not shout (the owner's wish of 16 December 2026). Its orange is the darker one of the
-/// theme: the system's orange could hardly be seen on a light block. VoiceOver still hears how many.
+/// The one mark for "due for repetition", on the trainer's first card, on sets, groups, blocks and words: a small
+/// filled dot in the tint, like the mark of something unread. The owner chose it on 17 December 2026 after the clock
+/// with an arrow and then the repeat sign of a music player, in four line weights, did not look right.
+enum DueIcon {
+    static let name = "circle.fill"
+}
+
+/// Units of a set, group or block are due for repetition now: the dot alone, without the
+/// number, so that it does not shout (the owner's wish of 16 December 2026). VoiceOver still hears how many.
 struct DueBadge: View {
     @Environment(AppModel.self) private var app
     @Environment(\.theme) private var theme
     let count: Int
 
     var body: some View {
-        Image(systemName: "clock.arrow.circlepath")
-            .font(.subheadline.weight(.semibold))
+        Image(systemName: DueIcon.name)
+            .font(.subheadline).imageScale(.small)
             .foregroundStyle(theme.due)
             .accessibilityLabel(app.t("Пора повторить: \(count)", "Due for repetition: \(count)"))
     }
@@ -344,7 +373,7 @@ struct UnitRow: View {
             }
             Spacer(minLength: 4)
             if trainer.progress.isDue(unit.id, now: Date()) {
-                Image(systemName: "clock.arrow.circlepath").foregroundStyle(theme.due).font(.footnote)
+                Image(systemName: DueIcon.name).foregroundStyle(theme.due).font(.footnote).imageScale(.small)
                     .accessibilityLabel(app.t("пора повторить", "due for repetition"))
             }
         }

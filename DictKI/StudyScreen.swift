@@ -14,6 +14,8 @@ struct StudyScreen: View {
     /// New units not looked at before: the viewing pass shows these.
     @State private var toView: [String] = []
     @State private var viewIndex = 0
+    /// Read each new word aloud as its card comes up in the viewing pass. Kept between sessions.
+    @AppStorage("autoSpeakNewWords") private var autoSpeak = false
     /// How many of the new units the learner switched to "I already know this" while looking through them.
     @State private var knownCount = 0
     @State private var session = TrainerSession(plan: TrainerPlan(review: [], fresh: []))
@@ -42,6 +44,21 @@ struct StudyScreen: View {
                         .accessibilityLabel(app.t("Закончить занятие", "End the session"))
                 }
                 ToolbarItem(placement: .principal) { Text(heading).font(.subheadline.weight(.semibold)).monospacedDigit() }
+                // Only in the viewing pass: in the exercises the sound of the word would give the answer away.
+                if phase == .viewing {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            autoSpeak.toggle()
+                            // Switched on, it reads the word at once, so the learner hears that it works.
+                            if autoSpeak { speakCurrent() }
+                        } label: {
+                            Image(systemName: autoSpeak ? "speaker.wave.2.fill" : "speaker.slash").thinLine()
+                        }
+                        .accessibilityLabel(app.t("Озвучивать слова сразу", "Read the words aloud at once"))
+                        .accessibilityValue(autoSpeak ? app.t("включено", "on") : app.t("выключено", "off"))
+                        .accessibilityIdentifier("autoSpeakButton")
+                    }
+                }
             }
         }
         .onAppear(perform: start)
@@ -62,6 +79,14 @@ struct StudyScreen: View {
         toView = plan.fresh.filter { !trainer.progress[$0].seen }
         // `-autotrainerskipview` goes straight to the exercises, for screenshots.
         if toView.isEmpty || ProcessInfo.processInfo.arguments.contains("-autotrainerskipview") { beginExercises() }
+        else if autoSpeak { speakCurrent() }
+    }
+
+    /// Reads the word of the card in view, the way the speaker on the card does: with its article.
+    private func speakCurrent() {
+        guard phase == .viewing, toView.indices.contains(viewIndex),
+              let unit = trainer.data?.units[toView[viewIndex]] else { return }
+        Speaker.shared.say(Spoken.text(unit.spoken))
     }
 
     // MARK: Viewing pass
@@ -89,7 +114,12 @@ struct StudyScreen: View {
     }
 
     private func nextCard() {
-        if viewIndex + 1 < toView.count { viewIndex += 1 } else { beginExercises() }
+        if viewIndex + 1 < toView.count {
+            viewIndex += 1
+            if autoSpeak { speakCurrent() }
+        } else {
+            beginExercises()
+        }
     }
 
     private func beginExercises() {

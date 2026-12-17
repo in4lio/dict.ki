@@ -49,8 +49,6 @@ colors:
   sapporo-article-das-dark: "#B4C0CE"
   placeholder: "#5B6B78"
   placeholder-dark: "#8494A3"
-  due: "#AD4E08"
-  due-dark: "#F08A24"
   empty-stroke-dark: "#6F86A3"
 typography:
   headword-munich:
@@ -126,7 +124,7 @@ The app has two looks, chosen in Settings. The stored value is `munich` (the def
 
 ## Colors
 
-Each look has its own set. `Theme` returns the value for the current look and appearance. Blue marks what can be tapped and dictionary content, violet marks the model, orange marks repetition.
+Each look has its own set. `Theme` returns the value for the current look and appearance. Blue marks what can be tapped and dictionary content, violet marks the model. The repetition mark is a dot in the same blue.
 
 ### Shared roles
 
@@ -145,7 +143,7 @@ Each look has its own set. `Theme` returns the value for the current look and ap
 | `emptyFill` | `#D3DEE7` | not drawn | `#CBD8E6` | not drawn | progress square: not started, light appearance |
 | `emptyStroke` | not drawn | `#6F86A3` | not drawn | `#6F86A3` | progress square: not started, dark appearance (outline) |
 | `placeholder` | `#5B6B78` | `#8494A3` | `#5B6B78` | `#8494A3` | prompt text and icons of the fields, the star of the empty favourites |
-| `due` | `#AD4E08` | `#F08A24` | `#AD4E08` | `#F08A24` | the repetition mark |
+| `due` | = `tint` | = `tint` | = `tint` | = `tint` | the repetition mark |
 
 Sapporo's `tint`, `buttonFill`, `dictionary` and `model` are the asset colours `AccentColor`, `ButtonFill`, `DictTint` and `ModelTint`. `Theme` also defines a dark `emptyFill` (`#2A3A46`, `#2C3A4C`) and a light `emptyStroke` (`#8FA3B8`); no view draws them.
 
@@ -168,7 +166,7 @@ The verdict of an exercise and the right and wrong states of an option use the s
 
 **The Source Rule.** Dictionary text stands on `surface` with the book icon. Model text stands on the model colour at 10 % opacity with sparkles. A translation the model wrote inside a dictionary block carries small sparkles of its own. No text is shown without one of the two marks.
 
-**The One Colour Rule.** What can be tapped has the look's `tint`, and so have icons that only inform (the "ready" tick, the session's tick, download and delete in the model list). Exceptions, each with a meaning: source icons, the orange repetition mark, green and red for a right and a wrong answer, dark ink on a gender field.
+**The One Colour Rule.** What can be tapped has the look's `tint`, and so have icons that only inform (the "ready" tick, the session's tick, the repetition dot, download and delete in the model list). Exceptions, each with a meaning: source icons, green and red for a right and a wrong answer, dark ink on a gender field.
 
 ## Typography
 
@@ -284,8 +282,8 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 
 - Sets, groups and blocks are system list pages. A row: the German title in `headline`, the repetition mark on the right when words are due, the title in the learner's language in `subheadline`, the squares, and a `caption` line "started 3 of 12 · learned 1".
 - Squares: on a block one square is one word; on a group or set one square is one block. Full: `tint`. Started: `startedFill`. Not started: `emptyFill` in light, a 1.5 outline in `emptyStroke` in dark. In a block's word list each row starts with the same square, so the strip is the index of the list.
-- The page of a set, group or block opens with the squares and one prominent button whose title is the status: Study, Repeat and study, Repeat, All learned, Break until a date. It is disabled when there is nothing to do. The first trainer page has one more prominent button, "Repeat today", when words are due.
-- Repetition mark: the bare symbol `clock.arrow.circlepath` in `due`, `subheadline` semibold in a tree row, `footnote` in a word row.
+- The page of a set, group or block opens with the squares and one prominent button whose title is the status: Study, Repeat and study, Repeat, All learned, Break until a date. It is disabled when there is nothing to do. When words are due, the first trainer page opens with a block built the same way: a line with the repetition mark, "Due for repetition" and the number of words ("6 words"), and under it the prominent button "Repeat today". It starts one session with every due word of every set, the longest overdue first, without new words.
+- Repetition mark: a small filled dot, `circle.fill` at the small image scale, in `due`; `subheadline` in a tree row and on the first page's block, `footnote` in a word row.
 - A "…" menu on every page holds one action, the reset of the progress below that page, confirmed by a system dialog.
 - Rule: progress is always drawn as these squares, on every level and during a session. The study button has no status line under it.
 
@@ -298,7 +296,7 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 
 ### Exercise, verdict and feedback
 
-- A session is a full-screen cover. Toolbar: a close cross and a heading in `subheadline` semibold ("New words · 2 of 7", "Left: 9").
+- A session is a full-screen cover. Toolbar: a close cross and a heading in `subheadline` semibold ("New words · 2 of 7", "Left: 9"). While new words are looked through, a speaker on the right switches on reading each word aloud as its card comes up: `speaker.wave.2.fill` when on, `speaker.slash` when off. The choice is kept between sessions. The exercises have no such switch.
 - Exercise: the session's squares, a prompt in `secondaryInk`, the sentence in `title3` medium with the word highlighted, then the options.
 - Option: `surface` fill, at least 48 high, padding 14 by 13. Open: 1-point edge. Right: system green edge of 2, green fill at 14 % opacity, a tick. Wrong choice: system red edge of 2, red fill at 12 %, a cross. The other options drop to 50 % opacity. After the choice the options stop taking taps but are not disabled, so the right answer stays readable.
 - Verdict: 8 under the options, a filled green tick or red cross and the word "Right" or "Wrong" in ink (`subheadline` semibold).
@@ -319,16 +317,15 @@ Contrast figures recorded in the code comments (measured during the style review
 | White text on `buttonFill`, both looks and appearances | at least 4.5:1 |
 | `fieldInk` on Munich's gender fields | 6.7:1 to 8.5:1 |
 | Sapporo's article inks on ground, block and well, both appearances | 4.6:1 or more |
-| `due` on blocks | 4.8:1 or more in light, 5.8:1 or more in dark |
 | `emptyStroke` on the dark block | 4.2:1 in Munich 72, 3.9:1 in Sapporo 72 |
 
-The code also records what was replaced: the system placeholder (1.7:1 on the light fields), the system orange for the repetition mark (2.2:1 on a light block), green letters for the verdict (2.2:1 on white), and a filled empty square in dark (about 1.3:1 on its block).
+The code also records what was replaced: the system placeholder (1.7:1 on the light fields), green letters for the verdict (2.2:1 on white), and a filled empty square in dark (about 1.3:1 on its block).
 
 - **Tap areas.** Capsule buttons are 36 high and take taps over 44. Small glyphs get an invisible larger area through `tapArea`, without moving their neighbours: the clear-text button (12 extra on each side), the send button (8), the speaker (9, on top of its own padding). The clear button is 44 by 44, "Undo" at least 44 high, an answer option at least 48.
 - **Bold Text.** Text follows the system setting. Icons deliberately keep a thin line (`thinLine`): the toolbar icons, the speaker, the clear button, the trainer's "…" and the session's close cross. The model line steps one weight down when the setting is on, to stay quiet. The system's back chevron follows the system.
 - **Dynamic Type.** All text uses text styles. The headword scales with its style and shrinks to fit one line. The form cells of a Munich card fall into a column. The confirmation line wraps and grows. After an answer the verdict is scrolled into view. Fixed on purpose: the glyph and circle of the clear button, the toolbar icons, the progress squares, the summary's tick, the empty-favourites star. The model line stops growing at `xxLarge`, because its strip has a fixed height.
 - **Never colour alone.** Source: icon and fill. Gender: the written article, and its name in the line above the headword. Right and wrong: tick and cross. Progress in a word list: each square has a spoken label.
-- **VoiceOver labels set in code.** Source icons ("Dictionary", "Model") and the small sparkles ("prepared by AI", "translated by the model"); the toolbar buttons; "Clear the feed", "Clear text", "Ask"; the speaker ("Pronounce: …", with the hint that a second tap reads slowly); the "ready" tick; download and delete with the model's name; the trainer menu ("Actions") and "End the session"; the repetition mark with the number of words due; the square of a word row ("not started", "in progress", "learned"); the marks of a right and wrong option. The favourites swipe is offered as a named custom action on the card. Confirmation lines are posted as announcements. The strip of squares, the summary's tick and the hint under a swiped card are hidden from VoiceOver.
+- **VoiceOver labels set in code.** Source icons ("Dictionary", "Model") and the small sparkles ("prepared by AI", "translated by the model"); the toolbar buttons; "Clear the feed", "Clear text", "Ask"; the speaker ("Pronounce: …", with the hint that a second tap reads slowly); the "ready" tick; download and delete with the model's name; the trainer menu ("Actions") and "End the session"; the switch that reads new words aloud, with its state; the repetition mark with the number of words due; the square of a word row ("not started", "in progress", "learned"); the marks of a right and wrong option. The favourites swipe is offered as a named custom action on the card. Confirmation lines are posted as announcements. The strip of squares, the summary's tick and the hint under a swiped card are hidden from VoiceOver.
 
 Not verified: VoiceOver has not been tested on a device. The final review did not judge the swipe, the tap areas, motion, colours on a real screen, the English interface at large sizes, or Bold Text and large text in the dark appearance. The code does not read the Reduce Motion setting. No accessibility standard has been set as a requirement.
 
@@ -347,7 +344,7 @@ Not verified: VoiceOver has not been tested on a device. The final review did no
 These look like omissions or defects. Each was decided on purpose or settled in review.
 
 - **Don't** add a favourites icon to the word card. The screen is full enough. A swipe was chosen instead.
-- **Don't** add a number or a filled shape to the repetition mark. It should not shout. VoiceOver still reads the number.
+- **Don't** add a number or a badge behind the repetition dot. It should not shout. VoiceOver still reads the number.
 - **Don't** tighten the section row to fit the screen. On narrow screens the last button is cut by the edge and the row scrolls. A row that reduced its padding and text was tried and rejected.
 - **Don't** restyle the lists of the trainer, the favourites and Settings. They keep the system's list form and corner radius. Only blocks drawn by the app use the look's radius. In dark the two looks therefore differ little on these pages.
 - **Don't** make the capsule buttons 44 high. At 44 and at 40 they looked heavy around one word. The tap area is 44.
@@ -363,7 +360,7 @@ These look like omissions or defects. Each was decided on purpose or settled in 
 
 Facts about the build that are not rules of the system:
 
-- The trainer's government line and its highlight use the system orange. The code records 2.2:1 for the system orange on a light block and replaced it for the repetition mark, but not here.
+- The trainer's government line and its highlight use the system orange. On a light block it stands at about 2.2:1; the repetition mark had the same problem when it was orange.
 - The highlight of the studied word is written as `Color.accentColor` at 18 % opacity, not `Theme.tint`. How it resolves in Munich 72 was not determined from the code.
 - The two fills of Sapporo's clear button are literals in `LookupScreen.swift`, not `Theme` tokens.
 - The download and delete icons of the model list sit in 32-by-32 slots with no added tap area.
