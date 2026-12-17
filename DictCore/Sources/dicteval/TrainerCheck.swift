@@ -218,6 +218,36 @@ enum TrainerSelfCheck {
         expect(p10.forgetChecks(except: [:]) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
                "a word whose preposition exercise is gone from the data loses its preposition check")
 
+        // A question can be due alongside the preposition it gives away.
+        let questionID = Check.id(w, .question)
+        let questionKinds: [String: [CheckKind]] = [w: [.preposition, .question]]
+        var questions = TrainerProgress()
+        questions.record(w, correct: true, now: start)
+        expect(!questions.openChecks(questionKinds, now: start), "the question waits for both first-day exercises")
+        questions.record(w, correct: true, now: start)
+        questions.openChecks(questionKinds, now: start)
+        expect(questionID == "w#question" && Check.kind(questionID) == .question && Check.unit(questionID) == w
+               && questions[questionID].step == 1 && questions[questionID].due == tomorrow && !questions.isDue(questionID, now: tomorrow - 1),
+               "the question opens on its own first rung at the start of the next day")
+        var asking = TrainerSession(plan: TrainerPlan(ids: [w], progress: questions, now: tomorrow))
+        expect(asking.queue == [wp, questionID, w] && asking.exercise(for: questionID, progress: questions) == .question,
+               "on the same due date the preposition comes before the question and both before the meaning")
+        asking.answer(correct: true, progress: &questions, now: tomorrow)
+        asking.answer(correct: false, progress: &questions, now: tomorrow)
+        expect(asking.queue == [w, questionID] && questions[questionID].mistakes == 1 && questions[wp].mistakes == 0
+               && questions[w].mistakes == 0, "a wrong question word brings back the question alone")
+        asking.answer(correct: true, progress: &questions, now: tomorrow)
+        asking.answer(correct: true, progress: &questions, now: tomorrow)
+        expect(asking.isFinished && questions[questionID].step == 2 && questions[questionID].due == questions[wp].due
+               && questions[w].step == 3, "the question climbs independently at the same intervals as the preposition")
+        questions.markKnown(w, also: [.preposition])
+        expect(questions.unitState(w) == .learning && questions.forgetChecks(except: [w: [.preposition]])
+               && questions.unitState(w) == .learned, "a word needs its question until the exercise is removed")
+        questions.markKnown(w, also: [.question])
+        expect(questions[questionID].state == .learned, "marking a word known includes its question")
+        questions.reset([w])
+        expect(questions.units[questionID] == nil, "resetting the word clears its question")
+
         // The verb of a set phrase
         let phrase = "phrase", verb = Check.id(phrase, .verb)
         var verbProgress = TrainerProgress()
@@ -698,6 +728,34 @@ enum TrainerSelfCheck {
         }
         expect(badVerbGaps.isEmpty, "each verb gap (\(verbUnits.count)) removes one marked token and offers it with three other forms in both languages"
                + (badVerbGaps.isEmpty ? "" : ": " + badVerbGaps.prefix(5).map(\.de).joined(separator: " | ")))
+        let prepSet = Set(data.nodes.filter { $0.id == "praepositionen" }.flatMap { data.unitIDs(under: $0) })
+        let questionUnits = data.units.values.filter { $0.question != nil }
+        expect(data.units.values.allSatisfy { (checks[$0.id]?.contains(.question) == true) == ($0.question != nil) }
+               && questionUnits.allSatisfy { prepSet.contains($0.id) && ["verb", "adj"].contains($0.kind) },
+               "only prepared verbs and adjectives of the prepositions set get a question check")
+        let badQuestions = questionUnits.filter { !validQuestion($0, data: data) }
+        expect(badQuestions.isEmpty, "each question (\(questionUnits.count)) has one gap, a matching answer, wo(r)- or wen/wem, three distinct alternatives and a follow-up"
+               + (badQuestions.isEmpty ? "" : ": " + badQuestions.prefix(5).map(\.de).joined(separator: ", ")))
+        let notes = data.units.values.filter { $0.ruNote != nil }
+        expect(notes.allSatisfy { unit in
+            guard let note = unit.ruNote, unit.gov != nil, prepSet.contains(unit.id) else { return false }
+            return [note.ru, note.en].allSatisfy { !["", "-"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }, "every Russian usage note (\(notes.count)) has both languages and a government line")
+        expect(data.units.values.allSatisfy { unit in
+            let kinds = [ExerciseKind.meaning, .word] + (checks[unit.id] ?? []).map(\.exercise)
+            for kind in kinds {
+                let e = Exercise(unit: unit, kind: kind, lang: .en, data: data, using: &generator)
+                let expected = kind == .preposition || kind == .question ? unit.ruNote : nil
+                if e.feedbackNote(correct: true) != nil || e.feedbackNote(correct: false) != expected { return false }
+            }
+            return true
+        }, "feedback shows an available note only after a wrong preposition or question word")
+        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+            let right = questionUnits.compactMap { $0.question?.right }
+            expect(right.contains("Worauf") && right.contains("Womit") && right.contains("An wen") && right.contains("Bei wem")
+                   && !notes.isEmpty && notes.count < data.units.count,
+                   "the demo covers wo-, wor-, both cases for people and words with and without a note")
+        }
         // "das Gespräch über" is an answer option; the card and the voice say "das Gespräch"
         let prepositionShown = data.units.values.filter { unit in
             guard let prep = unit.prep else { return false }
@@ -741,6 +799,45 @@ enum TrainerSelfCheck {
         expect(NumberedLines.parse("1. первый\n1. снова первый\n2.", count: 2) == [1: "первый"],
                "a repeated number keeps its first text, and an empty line is no translation")
         return results
+    }
+
+    private static func validQuestion(_ unit: TrainerUnit, data: TrainerData) -> Bool {
+        guard let q = unit.question, let gov = unit.gov, q.text.wholeMatch(of: #/___ [^_?]+\?/#) != nil,
+              !q.answer.contains("_"), !q.followUp.contains("_"),
+              let prep = q.answer.split(separator: " ").first?.lowercased(),
+              q.answer.dropFirst(prep.count).contains(where: \.isLetter) else { return false }
+        let wo = ("aeiouü".contains(prep.prefix(1)) ? "Wor" : "Wo") + prep
+        let forms: Set<String> = ["Woran", "Worauf", "Woraus", "Wobei", "Wodurch", "Wofür", "Wogegen", "Wohinter",
+                                  "Worin", "Womit", "Wonach", "Woneben", "Worüber", "Worum", "Worunter", "Wovon",
+                                  "Wovor", "Wozu", "Wozwischen"]
+        var people = Set<String>()
+        for pair in gov.matches(of: #/(\w+(?:\s*\/\s*\w+)*)\s*\+\s*(Akk|Dat)\./#) {
+            if pair.1.split(whereSeparator: { !$0.isLetter }).contains(Substring(prep)) {
+                people.insert(prep.capitalized + (pair.2 == "Akk" ? " wen" : " wem"))
+            }
+        }
+        let reply = q.followUp.lowercased().split(whereSeparator: { !$0.isLetter })
+        if people.isEmpty { return false }
+        if q.right == wo {
+            guard reply.contains("da" + wo.dropFirst(2)) else { return false }
+        } else {
+            let pronouns = q.right.hasSuffix(" wen") ? ["mich", "dich", "ihn", "sie", "es", "uns", "euch"]
+                                                       : ["mir", "dir", "ihm", "ihr", "uns", "euch", "ihnen"]
+            guard people.contains(q.right), zip(reply, reply.dropFirst()).contains(where: {
+                $0.0 == prep && pronouns.contains(String($0.1))
+            }) else { return false }
+        }
+        let options = [q.right] + q.wrong
+        guard options.count == 4, Set(options).count == 4,
+              options.allSatisfy({ people.contains($0) || forms.contains($0) }),
+              q.feedback == q.right + q.text.dropFirst(TrainerUnit.blank.count) + " — " + q.followUp else { return false }
+        var generator = SystemRandomNumberGenerator()
+        for lang in ExplainLang.allCases {
+            let e = Exercise(unit: unit, kind: .question, lang: lang, data: data, using: &generator)
+            if e.prompt.plain != q.text + " — " + q.answer || e.options.count != 4 || Set(e.options) != Set(options)
+                || e.options[e.correct] != q.right || e.options.indices.contains(where: { e.confusedUnit(at: $0) != nil }) { return false }
+        }
+        return true
     }
 
     private static func validForms(_ unit: TrainerUnit, data: TrainerData) -> Bool {

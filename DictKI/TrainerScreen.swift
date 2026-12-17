@@ -211,6 +211,9 @@ struct NodeScreen: View {
                 if ProcessInfo.processInfo.arguments.contains("-autotrainerverb"),
                    let phrase = trainer.units(under: node).first(where: { $0.verbGap != nil }) {
                     studying = TrainerPlan(review: [Check.id(phrase.id, .verb)], fresh: [])
+                } else if ProcessInfo.processInfo.arguments.contains("-autotrainerquestion"),
+                          let unit = trainer.units(under: node).first(where: { $0.question != nil }) {
+                    studying = TrainerPlan(review: [Check.id(unit.id, .question)], fresh: [])
                 } else if !plan.isEmpty { studying = plan }
             }
             // `-autotrainerreset` asks to reset this block's progress, for screenshots; `-autotrainerreset now` resets
@@ -451,6 +454,7 @@ struct UnitCard: View {
                         if unit.de != unit.spoken { Text(unit.de).font(.subheadline.weight(.medium)) }
                         if let forms = unit.forms { Text(forms).font(.subheadline).foregroundStyle(theme.secondaryInk) }
                         if let government = unit.gov { Text(government).font(.subheadline.weight(.medium)).foregroundStyle(TrainerStyle.government) }
+                        if let note = unit.ruNote { RussianNoteLine(note: note) }
                         Text(unit.meaning(app.lang)).font(.title3)
                     }
                     .padding(12)
@@ -472,6 +476,7 @@ struct UnitCard: View {
                     if unit.de != unit.spoken { Text(unit.de).font(.subheadline.weight(.medium)) }
                     if let forms = unit.forms { Text(forms).font(.subheadline).foregroundStyle(theme.secondaryInk) }
                     if let government = unit.gov { Text(government).font(.subheadline.weight(.medium)).foregroundStyle(TrainerStyle.government) }
+                    if let note = unit.ruNote { RussianNoteLine(note: note) }
                     Text(unit.meaning(app.lang)).font(.body)
                 }
                 .padding(12)
