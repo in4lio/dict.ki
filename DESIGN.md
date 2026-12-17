@@ -297,7 +297,8 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 
 ### Exercise, verdict and feedback
 
-- A session is a full-screen cover. Toolbar: a close cross and a heading in `subheadline` semibold ("New words · 2 of 7", "Left: 9"). While new words are looked through, a speaker on the right switches on reading each word aloud as its card comes up: `speaker.wave.2.fill` when on, `speaker.slash` when off. The choice is kept between sessions. The exercises have no such switch.
+- A session is a full-screen cover. Toolbar: a close cross and a heading in `subheadline` semibold ("New words · 2 of 7", "Left: 9"). While new words are looked through, a speaker on the right switches on reading each word aloud as its card comes up: `speaker.wave.2.fill` when on, `speaker.slash` when off. Listening reviews share this switch so the learner can mute a session without new cards. The choice is kept between sessions.
+- A listening review plays the word once. A large blue "Play again" on `surface` replaces the sentence so the spelling waits until feedback. With sound off, speech unavailable or VoiceOver running, the written question keeps the same four choices.
 - Exercise: the session's squares, a prompt in `secondaryInk`, the sentence in `title3` medium with the word highlighted and, in a German sentence, the preposition with its case in orange, as on the card; then the options. The preposition exercise asks "Which preposition is missing?" over the German sentence with `___` in place of the preposition (the article after it stays; a contracted form such as "zum" goes as a whole), and the sentence in the learner's language under it in `subheadline` `secondaryInk`.
 - "Which verb is missing?" leaves `___` in place of the verb, the rest of the phrase highlighted and the translation below. All four options match the missing form so the learner has to recall which verb goes with the phrase.
 - The verb form exercise shows “gehen → er … (Perfekt)” in `title3` medium and the meaning below in `subheadline` `secondaryInk`. The example sentence waits until feedback because it may give away the form.
@@ -311,8 +312,9 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 
 ### Session summary
 
-- Centred: a 56-point tick in `tint`, "Session finished" in `title2` semibold, the counts of answers, mistakes and words marked as known in `secondaryInk`, and a large prominent "Done". The navigation heading is empty, because the page says it itself.
-- If reviews remain, the summary gives the number of checks still due across all sets so the learner knows there is more to do.
+- Centred: a 56-point tick in `tint`, "Session finished" in `title2` semibold, the first-try score, words marked as known and on-time recall across sessions in `secondaryInk`, and a large prominent "Done". The navigation heading is empty, because the page says it itself.
+- Show up to four missed words with their meanings on one `surface` block and count the rest. The summary scrolls above "Done" so long meanings and large text fit.
+- If reviews remain, the summary gives the number of words still due across all sets so the learner knows there is more to do.
 - Rule: the tick has the look's colour. Green is kept for a right answer.
 
 ## Accessibility

@@ -7,6 +7,7 @@ struct StudyScreen: View {
     @Environment(TrainerModel.self) private var trainer
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     let plan: TrainerPlan
     private enum Phase { case viewing, exercises, done }
@@ -14,8 +15,11 @@ struct StudyScreen: View {
     /// New units not looked at before: the viewing pass shows these.
     @State private var toView: [String] = []
     @State private var viewIndex = 0
-    /// Read each new word aloud as its card comes up in the viewing pass. Kept between sessions.
+    /// The same sound setting covers new cards and listening reviews, including review-only sessions.
     @AppStorage("autoSpeakNewWords") private var autoSpeak = false
+    @State private var previewSound: Bool?
+    @State private var speechAvailable = true
+    private var soundOn: Bool { previewSound ?? autoSpeak }
     /// How many of the new units the learner switched to "I already know this" while looking through them.
     @State private var knownCount = 0
     @State private var session = TrainerSession(plan: TrainerPlan(review: [], fresh: []))
@@ -49,24 +53,26 @@ struct StudyScreen: View {
                         .accessibilityLabel(app.t("Закончить занятие", "End the session"))
                 }
                 ToolbarItem(placement: .principal) { Text(heading).font(.subheadline.weight(.semibold)).monospacedDigit() }
-                // Only in the viewing pass: in the exercises the sound of the word would give the answer away.
-                if phase == .viewing {
+                if !voiceOver && (phase == .viewing || (exercise?.kind == .listen && speechAvailable && !answered)) {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
-                            autoSpeak.toggle()
-                            // Switched on, it reads the word at once, so the learner hears that it works.
-                            if autoSpeak { speakCurrent() }
+                            let enabled = !soundOn
+                            if previewSound != nil { previewSound = enabled } else { autoSpeak = enabled }
+                            if !enabled { Speaker.shared.stop() }
+                            else if phase == .viewing { speakCurrent() }
                         } label: {
-                            Image(systemName: autoSpeak ? "speaker.wave.2.fill" : "speaker.slash").thinLine()
+                            Image(systemName: soundOn ? "speaker.wave.2.fill" : "speaker.slash").thinLine()
                         }
                         .accessibilityLabel(app.t("Озвучивать слова сразу", "Read the words aloud at once"))
-                        .accessibilityValue(autoSpeak ? app.t("включено", "on") : app.t("выключено", "off"))
+                        .accessibilityValue(soundOn ? app.t("включено", "on") : app.t("выключено", "off"))
                         .accessibilityIdentifier("autoSpeakButton")
                     }
                 }
             }
         }
         .onAppear(perform: start)
+        .onChange(of: voiceOver) { if voiceOver { Speaker.shared.stop() } }
+        .onDisappear { Speaker.shared.stop() }
     }
 
     private var heading: String {
@@ -89,7 +95,7 @@ struct StudyScreen: View {
 
     /// Reads the word of the card in view, the way the speaker on the card does: with its article.
     private func speakCurrent() {
-        guard phase == .viewing, toView.indices.contains(viewIndex),
+        guard !voiceOver, phase == .viewing, toView.indices.contains(viewIndex),
               let unit = trainer.data?.units[toView[viewIndex]] else { return }
         Speaker.shared.say(Spoken.text(unit.spoken))
     }
@@ -168,9 +174,12 @@ struct StudyScreen: View {
     // MARK: Exercises
 
     private func loadExercise() {
+        if exercise?.kind == .listen { Speaker.shared.stop() }
         chosen = nil
         submittedPhrase = nil
         typing = TypedAttempt()
+        previewSound = nil
+        speechAvailable = true
         guard let data = trainer.data, let id = session.current, let unit = data.units[Check.unit(id)] else {
             exercise = nil
             phase = .done
@@ -184,6 +193,10 @@ struct StudyScreen: View {
         var kind = session.exercise(for: id, progress: trainer.progress)
         if session.answered == 0, arguments.contains("-autotrainerword") { kind = .word }
         if session.answered == 0, arguments.contains("-autotrainerprep"), unit.gap != nil { kind = .preposition }
+        if session.answered == 0, arguments.contains("-autotrainerlisten") {
+            kind = .listen
+            previewSound = true
+        }
         // `-autotrainertype` shows the typed exercise for the first unit, and `-autotrainertypeanswer <text>` types
         // that answer and checks it: for screenshots.
         if session.answered == 0, arguments.contains("-autotrainertype"), unit.typed != nil { kind = .typed }
@@ -258,7 +271,8 @@ struct StudyScreen: View {
         // A check shown for a screenshot before it opens (-autotrainerverb, -autotrainerform, -autotrainerphrase) is
         // answered in a throwaway copy of the progress, so it does not start a ladder in the learner's progress.
         let arguments = ProcessInfo.processInfo.arguments
-        let preview = (exercise.kind == .verbGap && arguments.contains("-autotrainerverb"))
+        let preview = (self.exercise?.kind == .listen && Check.isExtra(id))
+            || (exercise.kind == .verbGap && arguments.contains("-autotrainerverb"))
             || ((exercise.kind == .form || exercise.kind == .phrase) && !plan.review.contains(id))
         if preview {
             var copy = trainer.progress
@@ -300,7 +314,8 @@ struct StudyScreen: View {
     }
 
     @ViewBuilder private var exercises: some View {
-        if let exercise {
+        if let planned = exercise {
+            let exercise = planned.presented(muted: !soundOn, speechAvailable: speechAvailable, voiceOver: voiceOver)
             VStack(spacing: 0) {
                 Squares(states: sessionSquares)
                     .padding(.horizontal, 16).padding(.top, 10)
@@ -309,7 +324,12 @@ struct StudyScreen: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(question(exercise.kind)).font(.subheadline).foregroundStyle(theme.secondaryInk)
                         VStack(alignment: .leading, spacing: 6) {
-                            if exercise.kind == .form {
+                            if exercise.kind == .listen {
+                                ListenPrompt {
+                                    guard soundOn, !voiceOver, self.exercise?.id == exercise.id else { return }
+                                    speechAvailable = Speaker.shared.say(exercise.unit.spoken, forListening: true)
+                                }
+                            } else if exercise.kind == .form {
                                 FormPrompt(text: sentence(exercise), meaning: exercise.unit.meaning(app.lang))
                             } else {
                                 MarkedLine(text: sentence(exercise)).font(.title3.weight(.medium))
@@ -387,6 +407,7 @@ struct StudyScreen: View {
     private func question(_ kind: ExerciseKind) -> String {
         switch kind {
         case .meaning: return app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
+        case .listen: return app.t("Что значит услышанное слово?", "Which word did you hear? Choose its meaning.")
         case .word: return app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?")
         case .preposition: return app.t("Какой предлог пропущен?", "Which preposition is missing?")
         case .verbGap: return app.t("Какой глагол пропущен?", "Which verb is missing?")
@@ -399,6 +420,7 @@ struct StudyScreen: View {
     private func sentence(_ exercise: Exercise) -> String {
         switch exercise.kind {
         case .meaning: return exercise.unit.sDe
+        case .listen: return ""
         case .word: return exercise.unit.translation(app.lang)
         case .preposition: return exercise.unit.gapped
         case .verbGap: return exercise.unit.verbGapped
@@ -472,29 +494,45 @@ struct StudyScreen: View {
     // MARK: Summary
 
     private var summary: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            // In the colour of the look, like every tick that only says "done"; green is kept for a right answer.
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(theme.tint).accessibilityHidden(true)
-            Text(app.t("Занятие окончено", "Session finished")).font(.title2.weight(.semibold))
-            VStack(spacing: 4) {
-                Text(app.t("Ответов: \(session.answered)", "Answers: \(session.answered)"))
-                Text(app.t("Ошибок: \(session.mistakes)", "Mistakes: \(session.mistakes)"))
-                if knownCount > 0 { Text(app.t("Отмечено «уже знаю»: \(knownCount)", "Marked as known: \(knownCount)")) }
-                // Words, not checks, as everywhere the learner sees a count.
-                let remaining = trainer.duePlan().dueWords
-                if remaining > 0 {
-                    Text(app.t("Ещё ждут повторения слов: \(remaining)", "Words still due: \(remaining)"))
-                        .multilineTextAlignment(.center)
-                }
+        VStack(spacing: 0) {
+            ScrollView {
+                results.padding(16)
             }
-            .font(.subheadline).foregroundStyle(theme.secondaryInk).monospacedDigit()
-            Spacer()
+            .defaultScrollAnchor(.center, for: .alignment)
             Button { dismiss() } label: { Text(app.t("Готово", "Done")).frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent).tint(theme.buttonFill)
                 .controlSize(.large)
                 .padding(16)
         }
+    }
+
+    private var results: some View {
+        let score = session.summary
+        let missed = score.missed.compactMap { trainer.data?.units[$0] }
+        return VStack(spacing: 16) {
+            // In the colour of the look, like every tick that only says "done"; green is kept for a right answer.
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(theme.tint).accessibilityHidden(true)
+            Text(app.t("Занятие окончено", "Session finished")).font(.title2.weight(.semibold))
+            VStack(spacing: 4) {
+                if score.checks > 0 {
+                    Text(app.t("Верно с первого раза: \(score.rightFirstTime) из \(score.checks)",
+                               "Right on the first try: \(score.rightFirstTime) of \(score.checks)"))
+                }
+                if knownCount > 0 { Text(app.t("Отмечено «уже знаю»: \(knownCount)", "Marked as known: \(knownCount)")) }
+                if let rate = trainer.progress.recalledOnTimePercent {
+                    Text(app.t("Вспомнено в срок: \(rate) %", "Recalled on time: \(rate)%"))
+                }
+                // Words, not checks, as everywhere the learner sees a count.
+                let remaining = trainer.duePlan().dueWords
+                if remaining > 0 {
+                    Text(app.t("Ещё ждут повторения слов: \(remaining)", "Words still due: \(remaining)"))
+                }
+            }
+            .font(.subheadline).foregroundStyle(theme.secondaryInk).monospacedDigit()
+            if !missed.isEmpty { MissedWords(words: missed, more: score.more) }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 }
 
