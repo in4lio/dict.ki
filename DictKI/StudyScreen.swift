@@ -135,6 +135,13 @@ struct StudyScreen: View {
             first.insert(id, at: 0)
             rest.removeAll { $0 == id }
         }
+        // Pick the first eligible verb before the session shuffles the new words.
+        if ProcessInfo.processInfo.arguments.contains("-autotrainerform"),
+           let id = (first + rest).first(where: { trainer.data?.units[Check.unit($0)]?.tenses != nil }) {
+            let form = Check.id(Check.unit(id), .form)
+            first.removeAll { $0 == form }
+            first.insert(form, at: 0)
+        }
         session = TrainerSession(plan: TrainerPlan(review: first, fresh: rest))
         sessionUnits = session.queue
         touched = []
@@ -159,7 +166,8 @@ struct StudyScreen: View {
         var kind = session.exercise(for: id, progress: trainer.progress)
         if session.answered == 0, arguments.contains("-autotrainerword") { kind = .word }
         if session.answered == 0, arguments.contains("-autotrainerprep"), unit.gap != nil { kind = .preposition }
-        exercise = Exercise(unit: unit, kind: kind, lang: app.lang, data: data, using: &generator)
+        let step = session.exerciseStep(for: id, progress: trainer.progress)
+        exercise = Exercise(unit: unit, kind: kind, lang: app.lang, data: data, step: step, using: &generator)
         // `-autotraineranswers <n>` answers the first n exercises rightly, one after another, to see the row of
         // squares fill.
         if let n = Automation.value("-autotraineranswers").flatMap(Int.init), session.answered < n, let exercise {
@@ -194,6 +202,13 @@ struct StudyScreen: View {
         guard chosen == nil else { return }
         chosen = index
         if let id = session.current { touched.insert(id) }
+        // A form added just for a screenshot must not start a ladder in the learner's progress.
+        if let id = session.current, Check.kind(id) == .form, !plan.review.contains(id) {
+            var preview = trainer.progress
+            if preview[id].step == 0 { preview.record(id, correct: true, now: Date()) }
+            session.answer(correct: index == exercise.correct, progress: &preview, now: Date())
+            return
+        }
         trainer.answer(&session, correct: index == exercise.correct)
     }
 
@@ -218,7 +233,11 @@ struct StudyScreen: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(question(exercise.kind)).font(.subheadline).foregroundStyle(theme.secondaryInk)
                         VStack(alignment: .leading, spacing: 6) {
-                            MarkedLine(text: sentence(exercise)).font(.title3.weight(.medium))
+                            if exercise.kind == .form {
+                                FormPrompt(text: sentence(exercise), meaning: exercise.unit.meaning(app.lang))
+                            } else {
+                                MarkedLine(text: sentence(exercise)).font(.title3.weight(.medium))
+                            }
                             // The preposition exercise gives the sense of the sentence under it, so the learner
                             // looks for the preposition of this meaning and not of some other.
                             if exercise.kind == .preposition {
@@ -274,6 +293,7 @@ struct StudyScreen: View {
         case .meaning: return app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
         case .word: return app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?")
         case .preposition: return app.t("Какой предлог пропущен?", "Which preposition is missing?")
+        case .form: return app.t("Какая форма глагола подходит?", "Which verb form fits?")
         }
     }
 
@@ -282,6 +302,7 @@ struct StudyScreen: View {
         case .meaning: return exercise.unit.sDe
         case .word: return exercise.unit.translation(app.lang)
         case .preposition: return exercise.unit.gapped
+        case .form: return exercise.prompt.plain
         }
     }
 

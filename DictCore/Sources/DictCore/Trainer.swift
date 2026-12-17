@@ -31,6 +31,16 @@ public struct GapOptions: Codable, Sendable, Hashable {
     public let wrong: [String]
 }
 
+/// Third person singular. Other readings of the verb must never turn up as mistakes.
+public struct VerbTenses: Codable, Sendable, Hashable {
+    public let present: String
+    public let past: String
+    public let perfect: String
+    public let variants: [String]
+    public let wrongPast: [String]
+    public let wrongPerfect: [String]
+}
+
 /// One thing to learn: a word or a phrase with its meaning and one sentence.
 public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let id: String
@@ -62,6 +72,7 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     /// For a word whose preposition is checked on its own: the options of that exercise. The first preposition of the
     /// sentence is the one left out.
     public let gap: GapOptions?
+    public let tenses: VerbTenses?
 
     public func meaning(_ lang: ExplainLang) -> String { lang == .ru ? ru : en }
 
@@ -128,6 +139,7 @@ public struct TrainerData: Sendable {
             let kinds = CheckKind.allCases.filter { kind in
                 switch kind {
                 case .preposition: return unit.gap != nil
+                case .form: return unit.tenses != nil
                 }
             }
             if !kinds.isEmpty { checks[unit.id] = kinds }
@@ -192,11 +204,13 @@ public struct MarkedText: Sendable, Equatable {
 public enum CheckKind: String, CaseIterable, Sendable, Hashable {
     /// The preposition of a word of the prepositions set: "<unit>#prep".
     case preposition = "prep"
+    case form = "form"
 
     /// The exercise that asks this check.
     public var exercise: ExerciseKind {
         switch self {
         case .preposition: return .preposition
+        case .form: return .form
         }
     }
 }
@@ -256,6 +270,8 @@ public enum ExerciseKind: String, Sendable, Codable {
     case word
     /// A German sentence with the word's preposition left out: choose the preposition.
     case preposition
+    /// An infinitive and its meaning: choose the form for "er".
+    case form
 }
 
 /// The schedule of one unit: two exercises on the first day, then repetitions after 1, 3, 7, 14 and 30 days.
@@ -526,7 +542,8 @@ public struct Exercise: Sendable, Identifiable, Equatable {
     public let correct: Int
 
     /// Builds an exercise for a unit. The wrong options are drawn at random from the unit's prepared neighbours.
-    public init<G: RandomNumberGenerator>(unit: TrainerUnit, kind: ExerciseKind, lang: ExplainLang, data: TrainerData, using generator: inout G) {
+    public init<G: RandomNumberGenerator>(unit: TrainerUnit, kind: ExerciseKind, lang: ExplainLang, data: TrainerData,
+                                          step: Int = 1, using generator: inout G) {
         let right: String
         var pool: [String]
         switch kind {
@@ -542,6 +559,13 @@ public struct Exercise: Sendable, Identifiable, Equatable {
             prompt = MarkedText(unit.gapped)
             right = unit.gap?.right ?? ""
             pool = unit.gap?.wrong ?? []
+        case .form:
+            // A preview before the check opens asks the same tense as the first rung.
+            let past = step == 0 || step % 2 == 1
+            let tense = past ? "Präteritum" : "Perfekt"
+            prompt = MarkedText("\(unit.spoken) → er … (\(tense))")
+            right = (past ? unit.tenses?.past : unit.tenses?.perfect) ?? ""
+            pool = (past ? unit.tenses?.wrongPast : unit.tenses?.wrongPerfect) ?? []
         }
         var seen: Set<String> = [right]
         pool = pool.filter { seen.insert($0).inserted }.shuffled(using: &generator)
@@ -556,9 +580,8 @@ public struct Exercise: Sendable, Identifiable, Equatable {
     }
 }
 
-/// The order of work in one session. It holds checks (`Check`): a unit's own identifier for its meaning, and
-/// "<unit>#prep" for its preposition. Which exercise a meaning gets follows from its step, except that one answered
-/// wrongly comes back with the exercise it failed; a preposition always gets its own.
+/// The order of work in one session. It holds checks (`Check`): a unit's own identifier for its meaning,
+/// "<unit>#prep" for its preposition and "<unit>#form" for its verb forms.
 public struct TrainerSession: Sendable, Equatable {
     /// A unit answered wrongly comes back this many times at most; after that it waits until tomorrow.
     public static let returnsPerUnit = 2
@@ -569,8 +592,8 @@ public struct TrainerSession: Sendable, Equatable {
     public private(set) var answered = 0
     public private(set) var mistakes = 0
     private var returns: [String: Int] = [:]
-    /// The exercise each unit answered wrongly has to pass when it comes back.
-    private var failed: [String: ExerciseKind] = [:]
+    /// Keep the original step for a retry: stepping back would change the exercise or the tense.
+    private var failed: [String: Int] = [:]
 
     /// Repetitions come first, the one due longest at the front. New units follow in a random order: a block often
     /// lists its words alphabetically, and that order would hint at the answer.
@@ -581,10 +604,14 @@ public struct TrainerSession: Sendable, Equatable {
     public var current: String? { queue.first }
     public var isFinished: Bool { queue.isEmpty }
 
+    public func exerciseStep(for id: String, progress: TrainerProgress) -> Int {
+        failed[id] ?? progress[id].step
+    }
+
     /// Which exercise a check of this session gets now. A check beside the meaning has its one exercise.
     public func exercise(for id: String, progress: TrainerProgress) -> ExerciseKind {
         if let kind = Check.kind(id) { return kind.exercise }
-        return failed[id] ?? Ladder.exercise(atStep: progress[id].step)
+        return Ladder.exercise(atStep: exerciseStep(for: id, progress: progress))
     }
 
     /// Records the answer to the current unit in the progress and decides when the unit comes again.
@@ -592,7 +619,7 @@ public struct TrainerSession: Sendable, Equatable {
         guard let id = queue.first else { return }
         queue.removeFirst()
         answered += 1
-        let kind = exercise(for: id, progress: progress)
+        let step = exerciseStep(for: id, progress: progress)
         progress.record(id, correct: correct, now: now, returned: failed[id] != nil)
         if correct {
             failed[id] = nil
@@ -601,7 +628,7 @@ public struct TrainerSession: Sendable, Equatable {
             return
         }
         mistakes += 1
-        failed[id] = kind
+        failed[id] = step
         let count = (returns[id] ?? 0) + 1
         returns[id] = count
         if count <= Self.returnsPerUnit {

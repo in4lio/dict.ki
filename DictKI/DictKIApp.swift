@@ -49,6 +49,7 @@ struct DictKIApp: App {
 ///   -autotrainerchoose <n> in a session: choose option n (0 to 3) of the first exercise
 ///   -autotrainerword      in a session: show the second exercise (choose the German word) first
 ///   -autotrainerprep      in a session: show the preposition exercise of the first unit, when it has one
+///   -autotrainerform      in a session: show the first verb with a form exercise, even before it is due
 ///   -autotraineranswers <n> in a session: answer the first n exercises rightly, to see the row of squares fill
 ///   -autotrainerfirst <article> in a session: start with the first new word written with that article (der, die, das)
 ///   -autotrainerwrong     in a session: answer the first exercise wrongly, to see the feedback after a mistake

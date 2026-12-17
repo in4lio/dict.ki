@@ -166,12 +166,16 @@ The sets and runs are in `experiments/word-senses/`.
   wrong prepositions are none the word takes, in its line or in the dictionary. They fit the case of the article
   that follows, so the ending does not rule them out, and a large model checked each as wrong in that sentence.
   A word is learned when its meaning and its preposition are.
+- For now the irregular verbs set checks the forms for er/sie/es on one ladder of their own. Präteritum comes
+  first, then alternates with Perfekt so both get practice. A retry keeps the tense. The first variant in the set
+  is the answer. Other forms in the set and dictionary are kept out of the wrong options, including a second
+  auxiliary or a form used with another meaning.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
 - New words are asked in random order: a block lists its words alphabetically, and that order hinted at the answer.
 - "I already know this" is a switch on the word's card. On, the word is learned for good. Off, it is new again.
 - The button that starts a session says what the session will be: learn, repeat and learn, repeat, a break until a
   date, everything learned.
-- The rules are checked by 43 checks that run on a Mac (`dicteval --check-trainer`).
+- The checks run on a Mac (`dicteval --check-trainer`).
 
 ## 8. The screen
 
