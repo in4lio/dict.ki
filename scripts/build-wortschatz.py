@@ -29,8 +29,9 @@ or "-" in place of the wrong ones for a word that gets no such exercise. A large
 that --gap-tasks lists, as clearly wrong in that sentence; the script takes only candidates, at least three.
 
 For --question-tasks a model writes prepared/questions.tsv with eight tab-separated fields per line.
-Give the unit id, word, question starting with ___, short answer starting with the full preposition, right question
-word, three comma-separated wrong ones, a sentence referring back to the answer and a note on Russian usage.
+Give the unit id, word, question starting with ___, short answer starting with the preposition (or its contraction,
+such as zum), right question word, three comma-separated wrong ones, a sentence referring back to the answer and a
+note on Russian usage.
 Use wo(r)- and da(r)- for things, the preposition with wen/wem and a personal pronoun for people. Check that
 every alternative is wrong for this verb or adjective and answer. Write the note as "Russian | English" or "-"
 when the construction is the same. To skip a question, put "-" in fields three to seven.
@@ -772,7 +773,8 @@ def question_problem(unit, question, taken):
     if re.search(r'[\[\]{}]', text + answer + question['followUp']):
         return 'use plain text without marks'
     first, _, rest = answer.partition(' ')
-    prep = first.lower()
+    # "Zum Arzt." answers as naturally as "Zu dem Arzt."
+    prep = CONTRACTED.get(first.lower(), first.lower())
     # A shared case can follow two alternatives, as in "zu / mit + Dat.".
     pairs = [(p, case) for words, case in re.findall(r'(\w+(?:\s*/\s*\w+)*)\s*\+\s*(Akk|Dat)\.', unit['gov'])
              for p in re.split(r'\s*/\s*', words) if p in PREPOSITIONS]
