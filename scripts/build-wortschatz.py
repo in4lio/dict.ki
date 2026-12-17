@@ -258,12 +258,16 @@ class Dictionary:
         # "hing" and "hängte" belong to different entries of the same verb.
         return [i for (i,) in self.db.execute("SELECT id FROM entry WHERE lemma = ? AND pos = 'verb'", (lemma,))]
 
+    # Common verbs a learner should not meet as a wrong option: "schoss" would otherwise get "schiss".
+    COARSE_VERBS = ('scheißen', 'ficken', 'kacken', 'pissen', 'furzen', 'kotzen')
+
     def tense_pool(self):
         """Familiar verbs for look-alike options. Keep the same particle or auxiliary where possible."""
         pool = collections.defaultdict(list)
         rows = self.db.execute("SELECT label, value FROM forms_table JOIN entry ON entry.id = forms_table.entry_id "
                                "WHERE label IN ('Präteritum · er/sie/es', 'Perfekt · er/sie/es') AND freq_rank <= 5000 "
-                               "ORDER BY freq_rank, lemma, value")
+                               "AND lemma NOT IN (%s) ORDER BY freq_rank, lemma, value" % ', '.join('?' * len(self.COARSE_VERBS)),
+                               self.COARSE_VERBS)
         for label, value in rows:
             first, _, rest = value.split(' / ')[0].partition(' ')
             if label.startswith('Präteritum'):
