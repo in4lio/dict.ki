@@ -344,6 +344,10 @@ public struct UnitProgress: Codable, Sendable, Equatable {
     public var due: Date?
     public var answers = 0
     public var mistakes = 0
+    public var reviews = 0
+    public var recalledOnTime = 0
+    // Closing a session after a mistake must not turn its immediate retry into another review.
+    fileprivate var retryPending = false
     /// How often each other unit was chosen instead of this one.
     public var confusions: [String: Int] = [:]
 
@@ -357,6 +361,9 @@ public struct UnitProgress: Codable, Sendable, Equatable {
         due = try values.decodeIfPresent(Date.self, forKey: .due)
         answers = try values.decodeIfPresent(Int.self, forKey: .answers) ?? 0
         mistakes = try values.decodeIfPresent(Int.self, forKey: .mistakes) ?? 0
+        reviews = try values.decodeIfPresent(Int.self, forKey: .reviews) ?? 0
+        recalledOnTime = try values.decodeIfPresent(Int.self, forKey: .recalledOnTime) ?? 0
+        retryPending = try values.decodeIfPresent(Bool.self, forKey: .retryPending) ?? false
         confusions = try values.decodeIfPresent([String: Int].self, forKey: .confusions) ?? [:]
     }
 
@@ -367,6 +374,8 @@ public struct UnitProgress: Codable, Sendable, Equatable {
 public enum ExerciseKind: String, Sendable, Codable {
     /// A German sentence with the word marked: choose its meaning.
     case meaning
+    /// The same choice of meanings after hearing just the word.
+    case listen
     /// A sentence in the learner's language with the word marked: choose the German word.
     case word
     /// A German sentence with the word's preposition left out: choose the preposition.
@@ -390,6 +399,7 @@ public enum Ladder {
     /// The two exercises take turns, starting with the meaning. `typed`: the unit can be typed; its second exercise is
     /// then typed from rung `typedFrom` on.
     public static func exercise(atStep step: Int, typed: Bool = false) -> ExerciseKind {
+        if step == 4 || step == 6 { return .listen }
         if step % 2 == 0 { return .meaning }
         return typed && step >= typedFrom ? .typed : .word
     }
@@ -545,6 +555,13 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     /// first day moves on as usual.
     public mutating func record(_ id: String, correct: Bool, now: Date, returned: Bool = false, confusedWith other: String? = nil) {
         var p = self[id]
+        // Rung 1 can also be an extra check or a review that slipped back and was postponed.
+        let review = p.step >= 2 || (p.step == 1 && (Check.isExtra(id) || p.reviews > 0))
+        if review, !returned, !p.retryPending, let due = p.due, due <= now {
+            p.reviews += 1
+            if correct && Calendar.current.isDate(due, inSameDayAs: now) { p.recalledOnTime += 1 }
+        }
+        p.retryPending = !correct
         p.seen = true
         p.answers += 1
         if correct {
@@ -578,6 +595,7 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     /// Puts off a unit the session will not bring back today.
     public mutating func postpone(_ id: String, now: Date) {
         var p = self[id]
+        p.retryPending = false
         p.due = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))
         units[id] = p
     }
@@ -586,6 +604,16 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         let p = self[id]
         guard p.step >= 1, let due = p.due else { return false }
         return due <= now
+    }
+
+    public var recalledOnTimePercent: Int? {
+        var reviews = 0, right = 0
+        for p in units.values {
+            reviews += p.reviews
+            right += p.recalledOnTime
+        }
+        guard reviews > 0 else { return nil }
+        return Int((100 * Double(right) / Double(reviews)).rounded())
     }
 
     /// Count checks across sets, leaving out progress for words no longer in the file.
@@ -693,13 +721,22 @@ public enum StudyState: Sendable, Equatable {
 public struct Exercise: Sendable, Identifiable, Equatable {
     public let id: UUID
     public let unit: TrainerUnit
-    public let kind: ExerciseKind
-    public let prompt: MarkedText
+    public private(set) var kind: ExerciseKind
+    public private(set) var prompt: MarkedText
     /// The choices, or all the shuffled tiles for a phrase.
     public let options: [String]
     /// Index of the right choice. A phrase has no single right tile.
     public let correct: Int
     private var neighbours: [WrongOption] = []
+
+    /// Switching the sound off mid-question keeps the choices in place.
+    public func presented(muted: Bool, speechAvailable: Bool, voiceOver: Bool) -> Exercise {
+        guard kind == .listen, muted || !speechAvailable || voiceOver || unit.spoken.isEmpty else { return self }
+        var written = self
+        written.kind = .meaning
+        written.prompt = MarkedText(unit.sDe)
+        return written
+    }
 
     /// The first unit with a given text supplies that option when duplicates are dropped.
     public func confusedUnit(at index: Int) -> String? {
@@ -716,8 +753,8 @@ public struct Exercise: Sendable, Identifiable, Equatable {
         let right: String
         var pool: [String]
         switch kind {
-        case .meaning:
-            prompt = MarkedText(unit.sDe)
+        case .meaning, .listen:
+            prompt = MarkedText(kind == .listen ? "" : unit.sDe)
             right = unit.meaning(lang)
             neighbours = unit.near.compactMap { id in
                 data.units[id].map { WrongOption(unit: id, text: $0.meaning(lang)) }
@@ -776,6 +813,8 @@ public struct TrainerSession: Sendable, Equatable {
     public private(set) var queue: [String]
     public private(set) var answered = 0
     public private(set) var mistakes = 0
+    private var attempted: Set<String> = []
+    private var missedUnits: [String] = []
     private var returns: [String: Int] = [:]
     /// Keep the original step for a retry: stepping back would change the exercise or the tense.
     private var failed: [String: Int] = [:]
@@ -790,6 +829,12 @@ public struct TrainerSession: Sendable, Equatable {
 
     public var current: String? { queue.first }
     public var isFinished: Bool { queue.isEmpty }
+
+    /// Both first-day exercises belong to one check. Missing either puts the word on the list once.
+    public var summary: (checks: Int, rightFirstTime: Int, missed: [String], more: Int) {
+        let shown = Array(missedUnits.prefix(4))
+        return (attempted.count, attempted.count - returns.count, shown, missedUnits.count - shown.count)
+    }
 
     public func exerciseStep(for id: String, progress: TrainerProgress) -> Int {
         failed[id] ?? progress[id].step
@@ -806,6 +851,7 @@ public struct TrainerSession: Sendable, Equatable {
         guard let id = queue.first else { return }
         queue.removeFirst()
         answered += 1
+        attempted.insert(id)
         let step = exerciseStep(for: id, progress: progress)
         progress.record(id, correct: correct, now: now, returned: failed[id] != nil, confusedWith: other)
         if correct {
@@ -815,6 +861,8 @@ public struct TrainerSession: Sendable, Equatable {
             return
         }
         mistakes += 1
+        let unit = Check.unit(id)
+        if !missedUnits.contains(unit) { missedUnits.append(unit) }
         failed[id] = step
         let count = (returns[id] ?? 0) + 1
         returns[id] = count

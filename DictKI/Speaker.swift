@@ -30,20 +30,31 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
             ?? AVSpeechSynthesisVoice(language: "de-DE")
     }
 
-    func say(_ text: String) {
+    func stop() {
         if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+    }
+
+    @discardableResult
+    func say(_ text: String, forListening: Bool = false) -> Bool {
+        stop()
+        let voice = Self.voice
+        // A listening question needs a German voice. The other speakers can still try the system default.
+        if forListening && voice == nil { return false }
         // A tap on the speaker asks for sound, so the ring switch does not mute it. Other audio is lowered while the
         // word sounds and comes back afterwards.
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
-        try? session.setActive(true)
+        do { try session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers) }
+        catch { if forListening { return false } }
+        do { try session.setActive(true) }
+        catch { if forListening { return false } }
         let slow = last.map { $0.text == text && !$0.slow } ?? false
         last = (text, slow)
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = Self.voice
+        utterance.voice = voice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * (slow ? Self.slowShare : 1)
         onEvent?("say: \(text) | \(slow ? "slowly" : "at the usual speed"), rate \(utterance.rate) | voice: \(utterance.voice?.name ?? "none") (\(utterance.voice?.language ?? "?"), quality \(utterance.voice?.quality.rawValue ?? 0))")
         synthesizer.speak(utterance)
+        return true
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {

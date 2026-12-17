@@ -21,6 +21,8 @@ enum TrainerSelfCheck {
         }
         var progress = TrainerProgress()
         expect(Ladder.exercise(atStep: 0) == .meaning && Ladder.exercise(atStep: 1) == .word, "a new unit gets the meaning exercise, then the word exercise")
+        expect((0..<Ladder.learned).map { Ladder.exercise(atStep: $0) } == [.meaning, .word, .meaning, .word, .listen, .word, .listen],
+               "only the 7-day and 30-day meaning reviews are by ear")
         progress.markSeen("a")
         expect(progress["a"].step == 0 && progress["a"].due == nil && !progress.isDue("a", now: start), "viewing does not start a unit and schedules nothing")
         progress.record("a", correct: true, now: start)
@@ -38,6 +40,8 @@ enum TrainerSelfCheck {
             progress.record("a", correct: true, now: now)
         }
         expect(gaps == Ladder.days, "right answers walk the ladder \(Ladder.days): got \(gaps)")
+        expect(progress["a"].reviews == Ladder.days.count && progress.recalledOnTimePercent == 100,
+               "each scheduled rung counts once, including the final listening review")
         expect(progress["a"].due == nil && progress.counts(["a"], now: now + 400 * day).learned == 1, "a unit that passed the last rung is learned and never due")
         progress.record("b", correct: true, now: start)
         progress.record("b", correct: true, now: start)
@@ -74,6 +78,8 @@ enum TrainerSelfCheck {
         let older = try? JSONDecoder().decode(TrainerProgress.self, from: Data(#"{"units":{"a":{"step":3}}}"#.utf8))
         expect(older?["a"].step == 3 && older?["a"].seen == false, "a saved file that lacks some fields still opens")
         expect(older?["a"].confusions == [:], "earlier progress starts with no words confused")
+        expect(older?["a"].reviews == 0 && older?["a"].recalledOnTime == 0 && older?.recalledOnTimePercent == nil,
+               "earlier progress keeps its rung without inventing a recall rate")
 
         var mixed = TrainerProgress()
         var mix = TrainerSession(plan: TrainerPlan(review: [], fresh: ["a"]))
@@ -105,6 +111,8 @@ enum TrainerSelfCheck {
         expect(session.queue.count == 2 && session.queue.last == first, "a new unit that passed the first exercise comes again in the same session")
         while !session.isFinished { session.answer(correct: true, progress: &p3, now: start) }
         expect(session.answered == 4 && p3["x"].step == 2 && p3["y"].step == 2, "two new units take four right answers, and the session ends")
+        expect(session.summary.checks == 2 && session.summary.rightFirstTime == 2 && session.summary.missed.isEmpty
+               && p3.recalledOnTimePercent == nil, "the summary counts a new meaning once and neither first-day exercise is a review")
         var p4 = TrainerProgress()
         p4.record("y", correct: true, now: start)
         p4.record("y", correct: true, now: start)
@@ -125,7 +133,20 @@ enum TrainerSelfCheck {
         let week = start + 8 * day
         var back = TrainerSession(plan: TrainerPlan(ids: ["r"], progress: p6, now: week))
         let asked = back.exercise(for: "r", progress: p6)
-        back.answer(correct: false, progress: &p6, now: week)
+        var heard = p6, byEar = back
+        byEar.answer(correct: true, progress: &heard, now: week)
+        expect(asked == .listen && heard.checks(of: "r") == ["r"] && heard["r"].step == 5
+               && days(from: week, to: heard["r"].due ?? week) == 14, "a right answer by ear advances the meaning to the 14-day review")
+        back.answer(correct: false, progress: &p6, now: week, confusedWith: "s")
+        expect(p6["r"].confusions == ["s": 1] && p6["r"].step == 3 && p6["r"].reviews == 1,
+               "a wrong meaning by ear records the confusion and moves the same check back one rung")
+        let interrupted = (try? JSONEncoder().encode(p6)).flatMap { try? JSONDecoder().decode(TrainerProgress.self, from: $0) }
+        if var resumed = interrupted {
+            var again = TrainerSession(plan: TrainerPlan(ids: ["r"], progress: resumed, now: week))
+            again.answer(correct: true, progress: &resumed, now: week)
+            expect(resumed["r"].reviews == 1 && resumed.recalledOnTimePercent == 0,
+                   "an immediate retry after reopening the app cannot erase a missed review or add a new one")
+        } else { expect(false, "progress with a pending retry loads") }
         let askedAgain = back.exercise(for: "r", progress: p6)
         back.answer(correct: true, progress: &p6, now: week)
         expect(asked == askedAgain && back.isFinished && p6["r"].step == 3 && !p6.isDue("r", now: week + 2 * day) && p6.isDue("r", now: week + 3 * day),
@@ -136,6 +157,13 @@ enum TrainerSelfCheck {
         firstDay.answer(correct: true, progress: &p7, now: start)
         expect(p7["f"].step == 1 && firstDay.current == "f" && firstDay.exercise(for: "f", progress: p7) == .word,
                "a new unit answered wrongly, then rightly, goes on to the second exercise")
+        firstDay.answer(correct: true, progress: &p7, now: start)
+        expect(firstDay.summary.rightFirstTime == 0 && firstDay.summary.missed == ["f"] && p7.recalledOnTimePercent == nil,
+               "a retry and a right second exercise leave the first mistake in the summary")
+        var newWord = TrainerSession(plan: TrainerPlan(review: [], fresh: ["g"]))
+        for correct in [true, false, true] { newWord.answer(correct: correct, progress: &p7, now: start) }
+        expect(newWord.summary.checks == 1 && newWord.summary.rightFirstTime == 0 && newWord.summary.missed == ["g"]
+               && p7.recalledOnTimePercent == nil, "missing only the second exercise also counts as one missed check")
 
         // A backlog across sets
         let overdue = (0..<43).map { "r\($0)" }
@@ -197,6 +225,35 @@ enum TrainerSelfCheck {
         let nextDay = start + day + 1
         let both = TrainerPlan(ids: [w], progress: p8, now: nextDay)
         expect(both.review == [wp, w], "a word due with its meaning and its preposition gets the preposition first: \(both.review)")
+
+        // The session summary and the recall rate over several sessions
+        var history = p8
+        var quiz = TrainerSession(plan: both)
+        for correct in [false, true, true] { quiz.answer(correct: correct, progress: &history, now: nextDay) }
+        expect(quiz.isFinished && quiz.summary.checks == 2 && quiz.summary.rightFirstTime == 1
+               && quiz.summary.missed == [w] && quiz.summary.more == 0,
+               "the summary counts the preposition and meaning separately, skips retries and names the missed word")
+        expect(history[wp].reviews == 1 && history[w].reviews == 1 && history.recalledOnTimePercent == 50,
+               "only first attempts count for recall, including an extra check on its first scheduled day")
+        let late = nextDay + 2 * day
+        var catchUp = TrainerSession(plan: TrainerPlan(ids: [w], progress: history, now: late))
+        catchUp.answer(correct: true, progress: &history, now: late)
+        let savedHistory = (try? JSONEncoder().encode(history)).flatMap { try? JSONDecoder().decode(TrainerProgress.self, from: $0) }
+        expect(catchUp.summary.rightFirstTime == 1 && savedHistory == history && savedHistory?.recalledOnTimePercent == 33,
+               "a late right answer counts for the session but was not recalled on time, giving one of three across sessions")
+        history.reset([w])
+        expect(history.recalledOnTimePercent == nil, "a reset clears review counts with their word")
+        var misses = TrainerSession(plan: TrainerPlan(review: [wp, w, "b", "c", "d", "e"], fresh: []))
+        history = p8
+        while !misses.isFinished { misses.answer(correct: false, progress: &history, now: nextDay) }
+        expect(misses.summary.checks == 6 && misses.summary.rightFirstTime == 0
+               && misses.summary.missed == [w, "b", "c", "d"] && misses.summary.more == 1,
+               "the summary lists the first four missed words once each and counts the rest")
+        var postponed = TrainerSession(plan: TrainerPlan(ids: [w], progress: history, now: nextDay + day))
+        while !postponed.isFinished { postponed.answer(correct: true, progress: &history, now: nextDay + day) }
+        expect([wp, w].allSatisfy { history[$0].reviews == 2 && history[$0].recalledOnTime == 1 },
+               "both postponed checks get a new scheduled attempt tomorrow, even after falling to rung 1")
+
         var withPreposition = TrainerSession(plan: both)
         expect(withPreposition.exercise(for: wp, progress: p8) == .preposition && Check.unit(wp) == w && Check.kind(wp) == .preposition && Check.kind(w) == nil, "a preposition check gets the preposition exercise of its word")
         withPreposition.answer(correct: true, progress: &p8, now: nextDay)
@@ -338,7 +395,7 @@ enum TrainerSelfCheck {
             PhraseTiles(reference: "Ich gebe nicht auf.", extras: $0) == nil
         }, "a phrase needs one or two distinct extra words absent from the reference")
         // Typing the German word (18 December 2026)
-        expect((0..<Ladder.learned).map { Ladder.exercise(atStep: $0, typed: true) } == [.meaning, .word, .meaning, .typed, .meaning, .typed, .meaning]
+        expect((0..<Ladder.learned).map { Ladder.exercise(atStep: $0, typed: true) } == [.meaning, .word, .meaning, .typed, .listen, .typed, .listen]
                && (0..<Ladder.learned).allSatisfy { Ladder.exercise(atStep: $0, typed: false) == Ladder.exercise(atStep: $0) && Ladder.exercise(atStep: $0) != .typed },
                "the second exercise is a choice on the first day and typed from the first repetition on, only for a unit that can be typed")
         var pt = TrainerProgress()
@@ -558,6 +615,7 @@ enum TrainerSelfCheck {
         var generator = SystemRandomNumberGenerator()
         var bad: [String] = []
         var badNeighbours: [String] = []
+        var badListening: [String] = []
         for unit in data.units.values {
             for other in unit.near + unit.wrong.map(\.unit) where other == unit.id || data.units[other] == nil {
                 badNeighbours.append(unit.de)
@@ -567,9 +625,21 @@ enum TrainerSelfCheck {
                 bad.append("\(unit.de): the option \"\(option)\" has a leftover of the set's line")
             }
             for lang in ExplainLang.allCases {
-                for kind in [ExerciseKind.meaning, .word] + (unit.gap == nil ? [] : [.preposition]) {
+                for kind in [ExerciseKind.meaning, .listen, .word] + (unit.gap == nil ? [] : [.preposition]) {
                     let e = Exercise(unit: unit, kind: kind, lang: lang, data: data, using: &generator)
-                    let right = kind == .meaning ? unit.meaning(lang) : (kind == .word ? unit.answer : unit.gap?.right ?? "")
+                    let meaning = kind == .meaning || kind == .listen
+                    let right = meaning ? unit.meaning(lang) : (kind == .word ? unit.answer : unit.gap?.right ?? "")
+                    if kind == .listen {
+                        let written = e.presented(muted: true, speechAvailable: true, voiceOver: false)
+                        if !unit.spoken.contains(where: \.isLetter) || !e.prompt.plain.isEmpty || e.options.contains("")
+                            || e.presented(muted: false, speechAvailable: true, voiceOver: false) != e
+                            || written.kind != .meaning || written.prompt != MarkedText(unit.sDe)
+                            || written.options != e.options || written.correct != e.correct || written.id != e.id
+                            || e.presented(muted: false, speechAvailable: false, voiceOver: false) != written
+                            || e.presented(muted: false, speechAvailable: true, voiceOver: true) != written {
+                            badListening.append(unit.de)
+                        }
+                    }
                     if e.options.count != 4 || Set(e.options).count != 4 || e.options[e.correct] != right {
                         bad.append("\(unit.de): \(kind.rawValue) exercise in \(lang.rawValue) has options \(e.options)")
                     }
@@ -577,7 +647,7 @@ enum TrainerSelfCheck {
                         let other = e.confusedUnit(at: index)
                         if index == e.correct || kind == .preposition {
                             if other != nil { badNeighbours.append(unit.de) }
-                        } else if kind == .meaning {
+                        } else if meaning {
                             if other == nil || other != unit.near.first(where: { data.units[$0]?.meaning(lang) == text }) { badNeighbours.append(unit.de) }
                         } else if kind == .word {
                             if other == nil || other != unit.wrong.first(where: { $0.text == text })?.unit { badNeighbours.append(unit.de) }
@@ -586,6 +656,8 @@ enum TrainerSelfCheck {
                 }
             }
         }
+        expect(badListening.isEmpty, "every listening prompt hides the spoken word and keeps its choices when muted, speech is unavailable or VoiceOver runs"
+               + (badListening.isEmpty ? "" : ": " + badListening.prefix(5).joined(separator: ", ")))
         expect(badNeighbours.isEmpty, "only wrong meanings and German words point to another unit after shuffling in both languages"
                + (badNeighbours.isEmpty ? "" : ": " + badNeighbours.prefix(5).joined(separator: ", ")))
         expect(Spoken.text("Natürlich hat jeder die Pflicht […]") == "Natürlich hat jeder die Pflicht"
@@ -708,7 +780,7 @@ enum TrainerSelfCheck {
                + (prepositionShown.isEmpty ? "" : ": " + prepositionShown.prefix(5).map { "\($0.answer) → \($0.spoken)" }.joined(separator: " | ")))
         let sample = data.units.values.first { $0.de == "der Täter, – / die Täterin, -nen" }
         expect(sample == nil || sample?.spoken == "der Täter, die Täterin", "a pair of nouns is read without its plural notes: \(sample?.spoken ?? "no such unit")")
-        expect(bad.isEmpty, "both exercises of every unit have 4 different, cleanly written options with the right one among them" + (bad.isEmpty ? "" : ": " + bad.prefix(5).joined(separator: "; ")))
+        expect(bad.isEmpty, "written and listening choices have 4 different, clean options with the right one among them" + (bad.isEmpty ? "" : ": " + bad.prefix(5).joined(separator: "; ")))
         // The typed exercise: the reference is short and clean, the card names it, and the checker takes it
         let typeable = data.units.values.filter { $0.typed != nil }
         let awkward = CharacterSet(charactersIn: "/…()[]{}+=.,;").union(.decimalDigits)

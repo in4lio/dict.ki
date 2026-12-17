@@ -191,6 +191,11 @@ The sets and runs are in `experiments/word-senses/`.
   the dictionary. A learner who disagrees taps "My answer is right too". The answer then counts as right and is
   kept in the progress, so the checker can be corrected.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
+- To practise recognition without the sentence as a clue, the 7-day and 30-day reviews ask for the meaning
+  by ear. These rungs are provisional. The choices and the meaning's ladder stay the same with sound off.
+- The summary counts each check once. Both first-day exercises must pass on the first try. Across sessions,
+  recall is the share of scheduled reviews answered right on the due day. Late answers count in the total.
+  Immediate retries would inflate recall, so only the first attempt counts. Older progress starts without a rate.
 - To keep a backlog manageable, a session takes the oldest 40 due checks. At 30 or more due across all sets,
   new words wait unless the learner opens a block with nothing due. Both limits are provisional.
 - A session introduces one verb per family to keep similar words apart. The build strips common prefixes only
