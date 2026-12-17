@@ -28,6 +28,14 @@ public struct WrongOption: Codable, Sendable, Hashable {
 public struct GapOptions: Codable, Sendable, Hashable {
     public let right: String
     public let wrong: [String]
+    /// Other prepositions of this word checked as wrong here. Keep them when sampling three options.
+    public let siblings: [String]?
+}
+
+public struct CaseGap: Codable, Sendable, Hashable {
+    public let sentence: String
+    public let right: String
+    public let wrong: [String]
 }
 
 /// Third person singular. Other readings of the verb must never turn up as mistakes.
@@ -132,6 +140,8 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     /// For a word whose preposition is checked on its own: the options of that exercise. The first preposition of the
     /// sentence is the one left out.
     public let gap: GapOptions?
+    /// The same check can also ask for the form after the preposition.
+    public let caseGap: CaseGap?
     /// The verb of a set phrase, in the form used in the sentence.
     public let verbGap: GapOptions?
     public let tenses: VerbTenses?
@@ -302,7 +312,7 @@ public enum CheckKind: String, CaseIterable, Sendable, Hashable {
     case form = "form"
     case phrase = "phrase"
 
-    /// The exercise that asks this check.
+    /// The first exercise of this check.
     public var exercise: ExerciseKind {
         switch self {
         case .preposition: return .preposition
@@ -371,6 +381,8 @@ public enum ExerciseKind: String, Sendable, Codable {
     case word
     /// A German sentence with the word's preposition left out: choose the preposition.
     case preposition
+    /// Choose the form of the article or pronoun after the preposition.
+    case prepositionCase
     /// Choose the missing verb of a set phrase.
     case verbGap
     /// An infinitive and its meaning: choose the form for "er".
@@ -732,6 +744,15 @@ public struct Exercise: Sendable, Identifiable, Equatable {
             prompt = MarkedText(unit.gapped)
             right = unit.gap?.right ?? ""
             pool = unit.gap?.wrong ?? []
+            if pool.count > 3, let siblings = unit.gap?.siblings {
+                let keep = pool.filter { siblings.contains($0) }
+                let rest = pool.filter { !siblings.contains($0) }.shuffled(using: &generator)
+                pool = Array((keep + rest).prefix(3))
+            }
+        case .prepositionCase:
+            prompt = MarkedText(unit.caseGap?.sentence ?? unit.sDe)
+            right = unit.caseGap?.right ?? ""
+            pool = unit.caseGap?.wrong ?? []
         case .verbGap:
             prompt = MarkedText(unit.verbGapped)
             right = unit.verbGap?.right ?? ""
@@ -795,10 +816,14 @@ public struct TrainerSession: Sendable, Equatable {
         failed[id] ?? progress[id].step
     }
 
-    /// Which exercise a check of this session gets now. A check beside the meaning has its one exercise.
-    public func exercise(for id: String, progress: TrainerProgress) -> ExerciseKind {
-        if let kind = Check.kind(id) { return kind.exercise }
-        return Ladder.exercise(atStep: exerciseStep(for: id, progress: progress), typed: typeable.contains(id))
+    /// Which exercise a check of this session gets now.
+    public func exercise(for id: String, progress: TrainerProgress, hasCaseGap: Bool = false) -> ExerciseKind {
+        let step = exerciseStep(for: id, progress: progress)
+        if let kind = Check.kind(id) {
+            if kind == .preposition, hasCaseGap, step > 0, step.isMultiple(of: 2) { return .prepositionCase }
+            return kind.exercise
+        }
+        return Ladder.exercise(atStep: step, typed: typeable.contains(id))
     }
 
     /// Records the answer to the current unit in the progress and decides when the unit comes again.

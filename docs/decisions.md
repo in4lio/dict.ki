@@ -163,9 +163,13 @@ The sets and runs are in `experiments/word-senses/`.
 - A word of the prepositions set has its preposition checked on its own, on a ladder of its own: the German
   sentence with the preposition left out, and four prepositions to choose from. The check opens the day after the
   word's first day. In a session it comes before the word's other exercise, which would show the preposition. The
-  wrong prepositions are none the word takes, in its line or in the dictionary. They fit the case of the article
-  that follows, so the ending does not rule them out, and a large model checked each as wrong in that sentence.
+  wrong prepositions fit the following case so the ending does not rule them out. A model checks each in context.
+  The build rules out the word's own prepositions from its line and the dictionary, with one exception. To practise
+  different meanings of the same word, it proposes the other units' prepositions first and keeps those judged wrong here.
   A word is learned when all its open checks are learned.
+- The same ladder also checks the case so the learner practises both parts of the pair. For now odd rungs ask
+  for the preposition and even ones for the form after it. A retry keeps the question. The set gives the case
+  even for two-way prepositions. Without a separate form the build can decline, every rung asks for the preposition.
 - The verb of a set phrase gets its own ladder from the next day so it can come back even when the meaning
   is familiar. The builder checks the marked form and the model's three alternatives against the dictionary.
   Infinitives and participles stay as written. An unclear verb or a second valid answer rules out the gap.

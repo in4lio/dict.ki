@@ -181,9 +181,10 @@ struct StudyScreen: View {
         // when it has one, and `-autotrainerchoose <n>` picks an option a moment after the exercise appears, as a tap
         // would: all three are for screenshots.
         let arguments = ProcessInfo.processInfo.arguments
-        var kind = session.exercise(for: id, progress: trainer.progress)
+        var kind = session.exercise(for: id, progress: trainer.progress, hasCaseGap: unit.caseGap != nil)
         if session.answered == 0, arguments.contains("-autotrainerword") { kind = .word }
         if session.answered == 0, arguments.contains("-autotrainerprep"), unit.gap != nil { kind = .preposition }
+        if arguments.contains("-autotrainercase"), Check.kind(id) == .preposition, unit.caseGap != nil { kind = .prepositionCase }
         // `-autotrainertype` shows the typed exercise for the first unit, and `-autotrainertypeanswer <text>` types
         // that answer and checks it: for screenshots.
         if session.answered == 0, arguments.contains("-autotrainertype"), unit.typed != nil { kind = .typed }
@@ -255,10 +256,10 @@ struct StudyScreen: View {
     private func record(_ exercise: Exercise, confusedWith other: String? = nil) {
         guard let id = session.current else { return }
         touched.insert(id)
-        // A check shown for a screenshot before it opens (-autotrainerverb, -autotrainerform, -autotrainerphrase) is
-        // answered in a throwaway copy of the progress, so it does not start a ladder in the learner's progress.
+        // A screenshot preview must not start or advance a ladder in the learner's progress.
         let arguments = ProcessInfo.processInfo.arguments
         let preview = (exercise.kind == .verbGap && arguments.contains("-autotrainerverb"))
+            || (exercise.kind == .prepositionCase && arguments.contains("-autotrainercase"))
             || ((exercise.kind == .form || exercise.kind == .phrase) && !plan.review.contains(id))
         if preview {
             var copy = trainer.progress
@@ -316,7 +317,7 @@ struct StudyScreen: View {
                                     .accessibilityLabel(exercise.prompt.plain.replacingOccurrences(of: TrainerUnit.blank, with: app.t("пропуск", "blank")))
                             }
                             // The translation narrows the choice to the intended meaning.
-                            if exercise.kind == .preposition || exercise.kind == .verbGap {
+                            if exercise.kind == .preposition || exercise.kind == .prepositionCase || exercise.kind == .verbGap {
                                 MarkedLine(text: exercise.unit.translation(app.lang)).font(.subheadline).foregroundStyle(theme.secondaryInk)
                             }
                         }
@@ -389,6 +390,7 @@ struct StudyScreen: View {
         case .meaning: return app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
         case .word: return app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?")
         case .preposition: return app.t("Какой предлог пропущен?", "Which preposition is missing?")
+        case .prepositionCase: return app.t("Какая форма подходит после предлога?", "Which form fits after the preposition?")
         case .verbGap: return app.t("Какой глагол пропущен?", "Which verb is missing?")
         case .form: return app.t("Какая форма глагола подходит?", "Which verb form fits?")
         case .phrase: return app.t("Составьте фразу по-немецки.", "Build the German phrase.")
@@ -401,6 +403,7 @@ struct StudyScreen: View {
         case .meaning: return exercise.unit.sDe
         case .word: return exercise.unit.translation(app.lang)
         case .preposition: return exercise.unit.gapped
+        case .prepositionCase: return exercise.unit.caseGap?.sentence ?? exercise.unit.sDe
         case .verbGap: return exercise.unit.verbGapped
         case .form: return exercise.prompt.plain
         case .phrase: return exercise.prompt.plain

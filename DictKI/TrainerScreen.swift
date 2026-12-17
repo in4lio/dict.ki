@@ -211,6 +211,9 @@ struct NodeScreen: View {
                 if ProcessInfo.processInfo.arguments.contains("-autotrainerverb"),
                    let phrase = trainer.units(under: node).first(where: { $0.verbGap != nil }) {
                     studying = TrainerPlan(review: [Check.id(phrase.id, .verb)], fresh: [])
+                } else if ProcessInfo.processInfo.arguments.contains("-autotrainercase"),
+                          let unit = trainer.units(under: node).first(where: { $0.caseGap != nil }) {
+                    studying = TrainerPlan(review: [Check.preposition(unit.id)], fresh: [])
                 } else if !plan.isEmpty { studying = plan }
             }
             // `-autotrainerreset` asks to reset this block's progress, for screenshots; `-autotrainerreset now` resets
