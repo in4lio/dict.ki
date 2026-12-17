@@ -696,6 +696,7 @@ def write_app_file(groups, dictionary):
             wrong = [{'unit': o['unit']['id'], 'text': o['base']} for o in candidates[:WRONG_OPTIONS]]
             count['options show the base form only'] += 1
         if unit['gov']:
+            unit['prep'] = preposition_shown(unit)
             unit['answer'] = with_preposition(unit['answer'], info)
             for w in wrong:
                 w['text'] = with_preposition(w['text'], first[w['unit']])

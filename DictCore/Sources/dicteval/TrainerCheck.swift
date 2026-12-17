@@ -173,6 +173,14 @@ enum TrainerSelfCheck {
         }
         expect(unspeakable.isEmpty, "the form read aloud of every unit has no notation of the set left"
                + (unspeakable.isEmpty ? "" : ": " + unspeakable.prefix(8).map { "\($0.de) → \($0.spoken)" }.joined(separator: " | ")))
+        // "das Gespräch über" is an answer option; the card and the voice say "das Gespräch"
+        let prepositionShown = data.units.values.filter { unit in
+            guard let prep = unit.prep else { return false }
+            let last = prep.components(separatedBy: " … ").last ?? prep
+            return unit.spoken.hasSuffix(" " + last) || !unit.answer.contains(prep)
+        }
+        expect(prepositionShown.isEmpty, "a word of the prepositions set names its preposition in its answer option, not in its heading or when read aloud"
+               + (prepositionShown.isEmpty ? "" : ": " + prepositionShown.prefix(5).map { "\($0.answer) → \($0.spoken)" }.joined(separator: " | ")))
         let sample = data.units.values.first { $0.de == "der Täter, – / die Täterin, -nen" }
         expect(sample == nil || sample?.spoken == "der Täter, die Täterin", "a pair of nouns is read without its plural notes: \(sample?.spoken ?? "no such unit")")
         expect(bad.isEmpty, "both exercises of every unit have 4 different, cleanly written options with the right one among them" + (bad.isEmpty ? "" : ": " + bad.prefix(5).joined(separator: "; ")))

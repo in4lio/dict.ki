@@ -46,9 +46,12 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let shortDe: String?
     /// Units of the same kind and topic; their meanings are the wrong options of the first exercise.
     public let near: [String]
-    /// The right option of the second exercise: "gab auf (aufgeben)".
+    /// The right option of the second exercise: "gab auf (aufgeben)"; for a word of the prepositions set with its
+    /// preposition, "führte zu (führen)", "das Gespräch über".
     public let answer: String
     public let wrong: [WrongOption]
+    /// The preposition a word of the prepositions set takes in its sentence: "zu"; "mit … über" when there are two.
+    public let prep: String?
 
     public func meaning(_ lang: ExplainLang) -> String { lang == .ru ? ru : en }
     public func translation(_ lang: ExplainLang) -> String { lang == .ru ? sRu : sEn }
@@ -70,6 +73,9 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
             if depth == 0, open > text.startIndex {
                 text = String(text[text.index(after: open)..<text.index(before: text.endIndex)])
             }
+        } else if let prep, text.hasSuffix(" " + prep) {
+            // "das Gespräch über" names the word with its preposition only as an answer option
+            text = String(text.dropLast(prep.count + 1))
         }
         return Spoken.text(text)
     }
