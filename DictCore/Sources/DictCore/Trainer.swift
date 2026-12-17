@@ -24,6 +24,13 @@ public struct WrongOption: Codable, Sendable, Hashable {
     public let text: String
 }
 
+/// The options of the preposition exercise: the preposition left out of the sentence and wrong ones a model checked
+/// as wrong in that sentence.
+public struct GapOptions: Codable, Sendable, Hashable {
+    public let right: String
+    public let wrong: [String]
+}
+
 /// One thing to learn: a word or a phrase with its meaning and one sentence.
 public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let id: String
@@ -52,8 +59,25 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let wrong: [WrongOption]
     /// The preposition a word of the prepositions set takes in its sentence: "zu"; "mit … über" when there are two.
     public let prep: String?
+    /// For a word whose preposition is checked on its own: the options of that exercise. The first preposition of the
+    /// sentence is the one left out.
+    public let gap: GapOptions?
 
     public func meaning(_ lang: ExplainLang) -> String { lang == .ru ? ru : en }
+
+    /// The German sentence of the preposition exercise: the first preposition is left out, the article after it
+    /// stays. "Der Unfall [führte] {zu einem} Stau." gives "Der Unfall [führte] ___ einem Stau."; a contracted "{zum}"
+    /// goes as a whole, since the article is in it.
+    public var gapped: String { Self.gapped(sDe) }
+
+    public static func gapped(_ sentence: String) -> String {
+        guard let open = sentence.firstIndex(of: "{"), let close = sentence[open...].firstIndex(of: "}") else { return sentence }
+        let rest = sentence[sentence.index(after: open)..<close].split(separator: " ").dropFirst().joined(separator: " ")
+        return String(sentence[..<open]) + blank + (rest.isEmpty ? "" : " " + rest) + String(sentence[sentence.index(after: close)...])
+    }
+
+    /// What stands for the left-out preposition.
+    public static let blank = "___"
     public func translation(_ lang: ExplainLang) -> String { lang == .ru ? sRu : sEn }
 
     /// The word as a voice should read it: the dictionary form without the notation of the set.
@@ -96,6 +120,9 @@ public struct TrainerData: Sendable {
         nodes = file.nodes
         units = Dictionary(file.units.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
+
+    /// The units whose preposition is checked on its own.
+    public var prepositionUnits: [String] { units.values.filter { $0.gap != nil }.map(\.id) }
 
     /// The units below a node, in the order of the sets, each once.
     public func unitIDs(under node: TrainerNode) -> [String] {
@@ -147,6 +174,20 @@ public struct MarkedText: Sendable, Equatable {
 
 // MARK: Progress
 
+/// What the trainer checks about a unit, each on its own schedule (the plan of 17 December 2026). The meaning is
+/// checked under the unit's own identifier, so progress saved before checks existed keeps its meaning. The preposition
+/// of a word of the prepositions set is checked under "<unit>#prep"; it opens the day after the word's first day.
+public enum Check {
+    static let prepositionSuffix = "#prep"
+
+    public static func preposition(_ unit: String) -> String { unit + prepositionSuffix }
+    public static func isPreposition(_ check: String) -> Bool { check.hasSuffix(prepositionSuffix) }
+    /// The unit a check belongs to.
+    public static func unit(_ check: String) -> String {
+        isPreposition(check) ? String(check.dropLast(prepositionSuffix.count)) : check
+    }
+}
+
 /// What the learner has done with one unit.
 public struct UnitProgress: Codable, Sendable, Equatable {
     /// The unit was looked at in the viewing pass before learning. Looking does not move the schedule.
@@ -179,6 +220,8 @@ public enum ExerciseKind: String, Sendable, Codable {
     case meaning
     /// A sentence in the learner's language with the word marked: choose the German word.
     case word
+    /// A German sentence with the word's preposition left out: choose the preposition.
+    case preposition
 }
 
 /// The schedule of one unit: two exercises on the first day, then repetitions after 1, 3, 7, 14 and 30 days.
@@ -235,18 +278,77 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     /// "I already know this": the unit is learned for good and the trainer leaves it alone. Until 15 December 2026 it
     /// came back for a check after a week; the owner chose the plain rule, because the mark can be taken back
     /// (`reset`), which makes the unit new again.
-    public mutating func markKnown(_ id: String) {
-        var p = self[id]
-        p.seen = true
-        p.step = Ladder.learned
-        p.due = nil
-        units[id] = p
+    /// `preposition`: the word's preposition is checked on its own; "I already know this" covers it too.
+    public mutating func markKnown(_ id: String, preposition: Bool = false) {
+        for check in preposition ? [id, Check.preposition(id)] : [id] {
+            var p = self[check]
+            p.seen = true
+            p.step = Ladder.learned
+            p.due = nil
+            units[check] = p
+        }
+    }
+
+    /// Opens the preposition check of these units once a unit has passed the two exercises of its first day: it is
+    /// due from the start of the next day, not in the same session (the owner's choice of 17 December 2026). It starts
+    /// on the first rung, as a unit does after its first exercise. A unit learned before checks existed opens it too,
+    /// unless it was only switched to "I already know this" without answering, which covers the preposition.
+    /// -> whether anything was opened.
+    @discardableResult
+    public mutating func openPrepositions(_ ids: [String], now: Date) -> Bool {
+        var opened = false
+        for id in ids where units[Check.preposition(id)] == nil {
+            let meaning = self[id]
+            guard meaning.step >= 2 else { continue }
+            var p = UnitProgress()
+            p.seen = true
+            if meaning.state == .learned && meaning.answers == 0 {
+                p.step = Ladder.learned
+            } else {
+                p.step = 1
+                p.due = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))
+            }
+            units[Check.preposition(id)] = p
+            opened = true
+        }
+        return opened
+    }
+
+    /// Forgets the preposition checks of units that no longer have the exercise: a new file of word sets can take it
+    /// away from a word. -> whether anything was forgotten.
+    @discardableResult
+    public mutating func forgetPrepositions(except kept: Set<String>) -> Bool {
+        let gone = units.keys.filter { Check.isPreposition($0) && !kept.contains(Check.unit($0)) }
+        for check in gone { units[check] = nil }
+        return !gone.isEmpty
+    }
+
+    /// The checks of a unit that have a schedule: its meaning, and its preposition once that is open.
+    public func checks(of id: String) -> [String] {
+        units[Check.preposition(id)] == nil ? [id] : [id, Check.preposition(id)]
+    }
+
+    /// The state of a unit as a whole: new until its meaning is started, learned when every open check is learned.
+    public func unitState(_ id: String) -> UnitProgress.State {
+        let states = checks(of: id).map { self[$0].state }
+        if states.first == .fresh { return .fresh }
+        return states.allSatisfy { $0 == .learned } ? .learned : .learning
+    }
+
+    /// Whether any check of the unit is due.
+    public func isUnitDue(_ id: String, now: Date) -> Bool {
+        checks(of: id).contains { isDue($0, now: now) }
+    }
+
+    /// The earliest date among the unit's checks that are not learned.
+    public func unitDue(_ id: String) -> Date? {
+        checks(of: id).compactMap { self[$0].step < Ladder.learned ? self[$0].due : nil }.min()
     }
 
     /// The earliest date after `now` on which one of these units has something to do: a repetition, or a new unit
     /// that was put off after wrong answers. nil when nothing is scheduled.
     public func nextDue(among ids: [String], after now: Date) -> Date? {
-        ids.compactMap { id -> Date? in
+        ids.flatMap(checks(of:)).compactMap { id -> Date? in
             let p = self[id]
             guard p.step < Ladder.learned, let due = p.due, due > now else { return nil }
             return due
@@ -273,9 +375,13 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         units[id] = p
     }
 
-    /// Forgets everything saved about these units: they are new again, and the viewing pass shows them again.
+    /// Forgets everything saved about these units, their prepositions too: they are new again, and the viewing pass
+    /// shows them again.
     public mutating func reset(_ ids: [String]) {
-        for id in ids { units[id] = nil }
+        for id in ids {
+            units[id] = nil
+            units[Check.preposition(id)] = nil
+        }
     }
 
     /// How many of these units have anything saved: viewed, started or learned.
@@ -296,17 +402,17 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         return due <= now
     }
 
+    /// Counts units, not checks: a word due with its meaning and with its preposition is one word due.
     public func counts(_ ids: [String], now: Date) -> NodeCounts {
         var c = NodeCounts()
         for id in ids {
-            let p = self[id]
             c.total += 1
-            switch p.state {
+            switch unitState(id) {
             case .fresh: c.fresh += 1
             case .learning: c.learning += 1
             case .learned: c.learned += 1
             }
-            if isDue(id, now: now) { c.due += 1 }
+            if isUnitDue(id, now: now) { c.due += 1 }
         }
         return c
     }
@@ -316,6 +422,7 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
 
 /// What a session will hold: the repetitions that are due, then some new units.
 public struct TrainerPlan: Sendable, Equatable, Identifiable {
+    /// Checks, not units: a word can be due with its meaning and with its preposition.
     public let review: [String]
     public let fresh: [String]
     public var isEmpty: Bool { review.isEmpty && fresh.isEmpty }
@@ -329,8 +436,17 @@ public struct TrainerPlan: Sendable, Equatable, Identifiable {
     }
 
     public init(ids: [String], progress: TrainerProgress, now: Date, newLimit: Int = TrainerPlan.newUnitsPerSession) {
-        review = ids.filter { progress.isDue($0, now: now) }
+        let due = ids.flatMap(progress.checks(of:)).filter { progress.isDue($0, now: now) }
             .sorted { (progress[$0].due ?? now) < (progress[$1].due ?? now) }
+        // A word's preposition comes before the word's other exercise: the first exercise shows the preposition in
+        // the sentence, and the second names it in every option.
+        var order: [String] = []
+        for check in due where !order.contains(check) {
+            let preposition = Check.preposition(check)
+            if !Check.isPreposition(check), due.contains(preposition) { order.append(preposition) }
+            order.append(check)
+        }
+        review = order
         // A new unit put off until tomorrow after wrong answers is not offered again today.
         fresh = Array(ids.filter { progress[$0].step == 0 && (progress[$0].due ?? now) <= now }.prefix(newLimit))
     }
@@ -382,6 +498,10 @@ public struct Exercise: Sendable, Identifiable, Equatable {
             prompt = MarkedText(unit.translation(lang))
             right = unit.answer
             pool = unit.wrong.map(\.text)
+        case .preposition:
+            prompt = MarkedText(unit.gapped)
+            right = unit.gap?.right ?? ""
+            pool = unit.gap?.wrong ?? []
         }
         var seen: Set<String> = [right]
         pool = pool.filter { seen.insert($0).inserted }.shuffled(using: &generator)
@@ -396,8 +516,9 @@ public struct Exercise: Sendable, Identifiable, Equatable {
     }
 }
 
-/// The order of work in one session. It holds unit identifiers; which exercise a unit gets follows from its step,
-/// except that a unit answered wrongly comes back with the exercise it failed.
+/// The order of work in one session. It holds checks (`Check`): a unit's own identifier for its meaning, and
+/// "<unit>#prep" for its preposition. Which exercise a meaning gets follows from its step, except that one answered
+/// wrongly comes back with the exercise it failed; a preposition always gets its own.
 public struct TrainerSession: Sendable, Equatable {
     /// A unit answered wrongly comes back this many times at most; after that it waits until tomorrow.
     public static let returnsPerUnit = 2
@@ -420,9 +541,10 @@ public struct TrainerSession: Sendable, Equatable {
     public var current: String? { queue.first }
     public var isFinished: Bool { queue.isEmpty }
 
-    /// Which exercise a unit of this session gets now.
+    /// Which exercise a check of this session gets now. A preposition has its one exercise.
     public func exercise(for id: String, progress: TrainerProgress) -> ExerciseKind {
-        failed[id] ?? Ladder.exercise(atStep: progress[id].step)
+        if Check.isPreposition(id) { return .preposition }
+        return failed[id] ?? Ladder.exercise(atStep: progress[id].step)
     }
 
     /// Records the answer to the current unit in the progress and decides when the unit comes again.

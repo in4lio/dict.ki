@@ -146,17 +146,20 @@ struct StudyScreen: View {
 
     private func loadExercise() {
         chosen = nil
-        guard let data = trainer.data, let id = session.current, let unit = data.units[id] else {
+        guard let data = trainer.data, let id = session.current, let unit = data.units[Check.unit(id)] else {
             exercise = nil
             phase = .done
             return
         }
         var generator = SystemRandomNumberGenerator()
-        // `-autotrainerword` shows the second exercise for the first unit, and `-autotrainerchoose <n>` picks an option
-        // a moment after the exercise appears, as a tap would: both are for screenshots.
+        // `-autotrainerword` shows the second exercise for the first unit, `-autotrainerprep` its preposition exercise
+        // when it has one, and `-autotrainerchoose <n>` picks an option a moment after the exercise appears, as a tap
+        // would: all three are for screenshots.
         let arguments = ProcessInfo.processInfo.arguments
-        let forced = session.answered == 0 && arguments.contains("-autotrainerword")
-        exercise = Exercise(unit: unit, kind: forced ? .word : session.exercise(for: id, progress: trainer.progress), lang: app.lang, data: data, using: &generator)
+        var kind = session.exercise(for: id, progress: trainer.progress)
+        if session.answered == 0, arguments.contains("-autotrainerword") { kind = .word }
+        if session.answered == 0, arguments.contains("-autotrainerprep"), unit.gap != nil { kind = .preposition }
+        exercise = Exercise(unit: unit, kind: kind, lang: app.lang, data: data, using: &generator)
         // `-autotraineranswers <n>` answers the first n exercises rightly, one after another, to see the row of
         // squares fill.
         if let n = Automation.value("-autotraineranswers").flatMap(Int.init), session.answered < n, let exercise {
@@ -190,7 +193,7 @@ struct StudyScreen: View {
     private func choose(_ index: Int, in exercise: Exercise) {
         guard chosen == nil else { return }
         chosen = index
-        touched.insert(exercise.unit.id)
+        if let id = session.current { touched.insert(id) }
         trainer.answer(&session, correct: index == exercise.correct)
     }
 
@@ -213,12 +216,15 @@ struct StudyScreen: View {
                 ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text(exercise.kind == .meaning
-                             ? app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
-                             : app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?"))
-                            .font(.subheadline).foregroundStyle(theme.secondaryInk)
-                        MarkedLine(text: exercise.kind == .meaning ? exercise.unit.sDe : exercise.unit.translation(app.lang))
-                            .font(.title3.weight(.medium))
+                        Text(question(exercise.kind)).font(.subheadline).foregroundStyle(theme.secondaryInk)
+                        VStack(alignment: .leading, spacing: 6) {
+                            MarkedLine(text: sentence(exercise)).font(.title3.weight(.medium))
+                            // The preposition exercise gives the sense of the sentence under it, so the learner
+                            // looks for the preposition of this meaning and not of some other.
+                            if exercise.kind == .preposition {
+                                MarkedLine(text: exercise.unit.translation(app.lang)).font(.subheadline).foregroundStyle(theme.secondaryInk)
+                            }
+                        }
                         // The verdict belongs to the options and stands close under them; the card of the word
                         // follows at the distance of a new block. Right above the card it read as the card's heading,
                         // and in Sapporo 72 the red article of a "die" noun under the red "Wrong" read as the
@@ -260,6 +266,22 @@ struct StudyScreen: View {
                     .accessibilityIdentifier("nextExerciseButton")
                 }
             }
+        }
+    }
+
+    private func question(_ kind: ExerciseKind) -> String {
+        switch kind {
+        case .meaning: return app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
+        case .word: return app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?")
+        case .preposition: return app.t("Какой предлог пропущен?", "Which preposition is missing?")
+        }
+    }
+
+    private func sentence(_ exercise: Exercise) -> String {
+        switch exercise.kind {
+        case .meaning: return exercise.unit.sDe
+        case .word: return exercise.unit.translation(app.lang)
+        case .preposition: return exercise.unit.gapped
         }
     }
 

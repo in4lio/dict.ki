@@ -1,0 +1,14 @@
+# The wrong options of the preposition exercise (see scripts/build-wortschatz.py, --gap-tasks).
+# unit	word	right	wrong ("-": no preposition exercise)
+d7c59ecc3d0e	warten	auf	für, um, an
+affd9fc19963	sich freuen	auf	an, in, vor
+5c633a680b7d	denken	an	in, um, für
+07ba6916d29b	sich kümmern	um	für, auf, über
+b4cb66133a90	sich interessieren	für	an, in, über
+f687853f702c	sich ärgern	über	auf, an, gegen
+69f24550dd45	träumen	von	nach, zu, aus
+34cd8378a0c0	einladen	zu	in, aus, von
+1110e7cb5658	aufhören	mit	an, auf, aus
+afbfe0d9dd0e	sich erkundigen	nach	an, in, auf
+1c36dfa5e0a9	gratulieren	zu	mit, an, über
+e12a5c8ee127	sich bedanken	bei	an, zu, von

@@ -5,6 +5,8 @@
     /usr/bin/python3 -I scripts/build-wortschatz.py            # builds the sets and writes the file for the app
     /usr/bin/python3 -I scripts/build-wortschatz.py --report   # the same, and prints coverage and differences
     /usr/bin/python3 -I scripts/build-wortschatz.py --tasks    # the same, and writes one task file per block
+    /usr/bin/python3 -I scripts/build-wortschatz.py --gap-tasks  # the same, and lists the preposition exercises a model
+                                                                 # still has to check (build/gap-tasks.tsv)
     /usr/bin/python3 -I scripts/build-wortschatz.py --check <sets>/prepared/themen/01-01.tsv ...
                                                                # checks these prepared files only; writes nothing
     /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets --app my-sets/build/wortschatz.json
@@ -18,6 +20,11 @@ Which file for the app: DictKI/Resources/wortschatz.json for the private sets (g
 is there) and DictKI/Resources/wortschatz-demo.json for the demo set. Any other folder is written to
 <folder>/build/wortschatz.json unless --app <file> names a file. The file holds the tree of groups and blocks, and for
 every unit what the trainer shows and the answer options of the two choice exercises.
+
+The preposition exercise of a word of the prepositions set leaves the first preposition out of its sentence. Its wrong
+options come from prepared/gaps.tsv: one line per unit, "<unit id> <TAB> <word> <TAB> <right> <TAB> <wrong, wrong, wrong>",
+or "-" in place of the wrong ones for a word that gets no such exercise. A large model chooses them from the candidates
+that --gap-tasks lists, as clearly wrong in that sentence; the script takes only candidates, at least three.
 
 Reads <sets>/wortschatz_*.md (the source; this script never changes it) and DictKI/Resources/dict.sqlite.
 A line of a set is "- <German> — <Russian>"; "## " starts a group and "### " a block. A heading is
@@ -82,6 +89,8 @@ SET_ORDER = ('themen', 'unregelmaessige_verben', 'praepositionen', 'nomen_verb_v
 WRONG_OPTIONS = 6
 NEAR_UNITS = 8
 PREPARED = os.path.join(SETS, 'prepared')
+# the prepositions the wrong options of the preposition exercise are taken from
+GAP_POOL = ('an', 'auf', 'aus', 'bei', 'für', 'gegen', 'in', 'mit', 'nach', 'über', 'um', 'von', 'vor', 'zu')
 TASKS = os.path.join(SETS, 'build', 'tasks')
 PREPARED_FIELDS = ('item', 'en', 'sentence_de', 'sentence_ru', 'sentence_en', 'source', 'short_ru', 'short_de')
 REFLEXIVE = {'mich', 'dich', 'sich', 'uns', 'euch', 'mir', 'dir'}
@@ -637,6 +646,42 @@ def with_preposition(text, info):
     return '%s %s (%s)' % (text[:-len(base) - 3], preposition, base)
 
 
+def gap_candidates(unit, info, dictionary):
+    """-> (the preposition the exercise leaves out, the prepositions that may stand as wrong options) for a word of the
+    prepositions set; None when its sentence marks no preposition. A wrong option is none of the word's own
+    prepositions, in the set's line or in the dictionary's patterns, and none that stands elsewhere in the sentence."""
+    spans = [s.split()[0].lower() for s in marked(unit['sDe'], '{', '}') if s.split()]
+    if not spans:
+        return None
+    right = CONTRACTED.get(spans[0], spans[0])
+    taken = {g.split(' + ')[0].strip() for g in unit['gov'].split(' / ')} | {CONTRACTED.get(s, s) for s in spans}
+    if info['entry']:
+        taken |= {g['pattern'].split()[0].lower() for g in dictionary.government(info['entry']) if g['pattern'].split()}
+    return right, [p for p in GAP_POOL if p not in taken and p != right]
+
+
+def plain_gapped(sentence):
+    """The sentence of the preposition exercise as plain text, as the app shows it (TrainerUnit.gapped)."""
+    match = re.search(r'\{([^}]*)\}', sentence)
+    if match:
+        rest = ' '.join(match.group(1).split()[1:])
+        sentence = sentence[:match.start()] + '___' + (' ' + rest if rest else '') + sentence[match.end():]
+    return plain(sentence)
+
+
+def read_gaps():
+    """-> {unit id: [wrong prepositions], or None for a word that gets no preposition exercise}"""
+    path = os.path.join(PREPARED, 'gaps.tsv')
+    gaps = {}
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as lines:
+            for line in lines:
+                if line.strip() and not line.startswith('#'):
+                    fields = line.rstrip('\n').split('\t')
+                    gaps[fields[0]] = None if fields[3].strip() == '-' else [w.strip() for w in fields[3].split(',') if w.strip()]
+    return gaps
+
+
 def write_app_file(groups, dictionary):
     """-> (counts for the report, the units of the previous file that are gone)"""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is not named in SET_ORDER: its units would be in no block'
@@ -663,6 +708,7 @@ def write_app_file(groups, dictionary):
                 + 4 * (common_suffix(la, lb) >= 4) + 2 * (common_prefix(la, lb) >= 4))
 
     count = collections.Counter()
+    gaps, gap_tasks, gap_problems = read_gaps(), [], []
     for info in infos:
         unit = info['unit']
         others = [o for o in by_kind[pool(info)]
@@ -702,6 +748,20 @@ def write_app_file(groups, dictionary):
                 w['text'] = with_preposition(w['text'], first[w['unit']])
             count['options name the preposition'] += 1
         unit['wrong'] = wrong
+        found = gap_candidates(unit, info, dictionary) if unit['gov'] else None
+        if found:
+            right, allowed = found
+            chosen = gaps.get(unit['id'], [])
+            if unit['id'] not in gaps:
+                gap_tasks.append([unit['id'], unit['de'], plain_gapped(unit['sDe']), plain(unit['sRu']), right, ', '.join(allowed)])
+                count['preposition exercises still to check'] += 1
+            elif chosen is None:
+                count['words left without a preposition exercise'] += 1
+            elif len(chosen) >= 3 and len(set(chosen)) == len(chosen) and all(w in allowed for w in chosen):
+                unit['gap'] = {'right': right, 'wrong': chosen}
+                count['preposition exercises'] += 1
+            else:
+                gap_problems.append('%s (%s): %s is not three or more of %s' % (unit['id'], unit['de'], ', '.join(chosen), ', '.join(allowed)))
         count['units'] += 1
         count['units with fewer than 3 wrong options'] += len(wrong) < 3
 
@@ -717,6 +777,8 @@ def write_app_file(groups, dictionary):
         else:
             for g in mine:
                 nodes.append(node(name, g, units=[], children=block_nodes(name, g, ids)))
+    count['gap problems'] = gap_problems
+    count['gap tasks'] = gap_tasks
     document = {'version': 1, 'nodes': nodes, 'units': [i['unit'] for i in infos]}
     assert len({u['id'] for u in document['units']}) == len(document['units']), 'two units have the same id'
     # a unit's id comes from its German line: a line edited in a set is a new unit for the app, and the progress
@@ -853,6 +915,17 @@ def main():
     print('\nfor the app: %d units; the options of the second exercise show the form for %d and the base form alone for %d; '
           '%d units have fewer than 3 wrong options'
           % (app['units'], app['options show the form'], app['options show the base form only'], app['units with fewer than 3 wrong options']))
+    print('the preposition exercise: %d ready, %d still to be checked by a model, %d words left without it'
+          % (app['preposition exercises'], app['preposition exercises still to check'], app['words left without a preposition exercise']))
+    for problem in app['gap problems']:
+        print('   ', problem)
+    if '--gap-tasks' in sys.argv[1:]:
+        tasks = os.path.join(SETS, 'build', 'gap-tasks.tsv')
+        with open(tasks, 'w', encoding='utf-8') as out:
+            out.write('# unit\tword\tsentence\tRussian\tright\tcandidates\n')
+            for row in app['gap tasks']:
+                out.write('\t'.join(row) + '\n')
+        print('wrote %d preposition exercises to check to %s' % (len(app['gap tasks']), os.path.relpath(tasks, REPO)))
     if gone:
         print('\n%d units of the previous file for the app are gone or have a new id; progress saved for them on the phone no longer applies:' % len(gone))
         for de in gone:

@@ -125,6 +125,41 @@ enum TrainerSelfCheck {
         expect(p7["f"].step == 1 && firstDay.current == "f" && firstDay.exercise(for: "f", progress: p7) == .word,
                "a new unit answered wrongly, then rightly, goes on to the second exercise")
 
+        // The preposition as a check of its own (17 December 2026)
+        var p8 = TrainerProgress()
+        let w = "w", wp = Check.preposition("w")
+        p8.record(w, correct: true, now: start)
+        expect(!p8.openPrepositions([w], now: start) && p8.checks(of: w) == [w], "the preposition does not open while the first day's exercises are not done")
+        p8.record(w, correct: true, now: start)
+        p8.openPrepositions([w], now: start)
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: start))!
+        expect(p8.checks(of: w) == [w, wp] && !p8.isDue(wp, now: start + 3600) && p8.isDue(wp, now: tomorrow)
+               && TrainerPlan(ids: [w], progress: p8, now: start + 3600).isEmpty,
+               "after the first day the preposition opens, due from the start of the next day and not in the same session")
+        let nextDay = start + day + 1
+        let both = TrainerPlan(ids: [w], progress: p8, now: nextDay)
+        expect(both.review == [wp, w], "a word due with its meaning and its preposition gets the preposition first: \(both.review)")
+        var withPreposition = TrainerSession(plan: both)
+        expect(withPreposition.exercise(for: wp, progress: p8) == .preposition && Check.unit(wp) == w, "a preposition check gets the preposition exercise of its word")
+        withPreposition.answer(correct: true, progress: &p8, now: nextDay)
+        expect(p8[wp].step == 2 && !p8.isDue(wp, now: nextDay) && p8.isDue(wp, now: nextDay + day), "a right preposition climbs its own ladder: next in 1 day")
+        expect(p8.counts([w], now: nextDay) == NodeCounts(total: 1, fresh: 0, learning: 1, learned: 0, due: 1), "a word counts once, whichever of its checks is due")
+        var p9 = p8
+        for _ in 0..<10 { p9.record(w, correct: true, now: nextDay) }
+        expect(p9[w].state == .learned && p9.unitState(w) == .learning, "a word is learned only when its preposition is learned too")
+        p9.reset([w])
+        expect(p9.checks(of: w) == [w] && p9[w] == UnitProgress() && p9[wp] == UnitProgress(), "a reset forgets the preposition too")
+        p9.markKnown(w, preposition: true)
+        expect(p9.unitState(w) == .learned && p9[wp].state == .learned && !p9.openPrepositions([w], now: start), "\"I already know this\" covers the preposition")
+        var p10 = TrainerProgress()
+        p10.markKnown("k")
+        for _ in 0..<7 { p10.record("e", correct: true, now: start) }
+        p10.openPrepositions(["k", "e"], now: start)
+        expect(p10.unitState("k") == .learned && p10.unitState("e") == .learning && p10.isDue(Check.preposition("e"), now: tomorrow),
+               "a word learned before checks existed opens its preposition, one only switched to known does not")
+        expect(p10.forgetPrepositions(except: []) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
+               "a word whose preposition exercise is gone from the data loses its preposition check")
+
         // The data file
         guard let data = try? TrainerData(contentsOf: dataURL) else {
             expect(false, "the data file can be read: \(dataURL.path)")
@@ -151,9 +186,9 @@ enum TrainerSelfCheck {
                 bad.append("\(unit.de): the option \"\(option)\" has a leftover of the set's line")
             }
             for lang in ExplainLang.allCases {
-                for kind in [ExerciseKind.meaning, .word] {
+                for kind in [ExerciseKind.meaning, .word] + (unit.gap == nil ? [] : [.preposition]) {
                     let e = Exercise(unit: unit, kind: kind, lang: lang, data: data, using: &generator)
-                    let right = kind == .meaning ? unit.meaning(lang) : unit.answer
+                    let right = kind == .meaning ? unit.meaning(lang) : (kind == .word ? unit.answer : unit.gap?.right ?? "")
                     if e.options.count != 4 || Set(e.options).count != 4 || e.options[e.correct] != right {
                         bad.append("\(unit.de): \(kind.rawValue) exercise in \(lang.rawValue) has options \(e.options)")
                     }
@@ -173,6 +208,19 @@ enum TrainerSelfCheck {
         }
         expect(unspeakable.isEmpty, "the form read aloud of every unit has no notation of the set left"
                + (unspeakable.isEmpty ? "" : ": " + unspeakable.prefix(8).map { "\($0.de) → \($0.spoken)" }.joined(separator: " | ")))
+        let gapped = data.units.values.filter { $0.gap != nil }
+        let badGaps = gapped.filter { unit in
+            guard let gap = unit.gap, let prep = unit.prep else { return true }
+            let sentence = unit.gapped
+            return !prep.hasPrefix(gap.right) || gap.wrong.contains(gap.right) || gap.wrong.count < 3
+                || sentence.components(separatedBy: TrainerUnit.blank).count != 2 || sentence == unit.sDe
+                || !MarkedText(sentence).hasWord
+        }
+        expect(badGaps.isEmpty, "every preposition exercise (\(gapped.count)) leaves out its word's first preposition and has at least 3 other ones"
+               + (badGaps.isEmpty ? "" : ": " + badGaps.prefix(5).map { "\($0.de): \($0.gapped)" }.joined(separator: " | ")))
+        expect(TrainerUnit.gapped("Der Unfall [führte] {zu einem} Stau.") == "Der Unfall [führte] ___ einem Stau."
+               && TrainerUnit.gapped("Alle [Überredung] {zum} Bleiben half nichts.") == "Alle [Überredung] ___ Bleiben half nichts.",
+               "the preposition is left out and its article stays; a contracted form goes as a whole")
         // "das Gespräch über" is an answer option; the card and the voice say "das Gespräch"
         let prepositionShown = data.units.values.filter { unit in
             guard let prep = unit.prep else { return false }

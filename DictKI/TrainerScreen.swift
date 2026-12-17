@@ -32,7 +32,8 @@ struct TrainerScreen: View {
                                     }
                                     .font(.subheadline)
                                     Spacer(minLength: 8)
-                                    Text(wordCount(due.review.count))
+                                    // Words, not checks: a word due with its meaning and its preposition is one.
+                                    Text(wordCount(Set(due.review.map(Check.unit)).count))
                                         .font(.subheadline).monospacedDigit()
                                 }
                                 .foregroundStyle(theme.secondaryInk)
@@ -72,7 +73,7 @@ struct TrainerScreen: View {
         .navigationDestination(for: TrainerNode.self) { NodeScreen(node: $0) }
         // The same menu as on a set, group or block; here it resets all of them.
         .modifier(ResetMenu(question: app.t("Сбросить весь прогресс обучения?", "Reset all learning progress?"),
-                            saved: trainer.progress.units.count, confirming: $confirmingReset) { trainer.resetAll() })
+                            saved: trainer.progress.units.keys.count { !Check.isPreposition($0) }, confirming: $confirmingReset) { trainer.resetAll() })
         .fullScreenCover(item: $studying) { plan in
             StudyScreen(plan: plan).environment(\.theme, theme).tint(theme.controlTint)
         }
@@ -261,7 +262,7 @@ struct ProgressSquares: View {
     private var states: [SquareMark.State] {
         if node.children.isEmpty {
             return trainer.units(under: node).map { unit in
-                switch trainer.progress[unit.id].state {
+                switch trainer.progress.unitState(unit.id) {
                 case .learned: return .full
                 case .learning: return .started
                 case .fresh: return .empty
@@ -360,7 +361,7 @@ struct UnitRow: View {
     let unit: TrainerUnit
 
     var body: some View {
-        let mark = stateMark(trainer.progress[unit.id].state)
+        let mark = stateMark(trainer.progress.unitState(unit.id))
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             // The same square as in the strip of squares above the list: the strip is the index of the list.
             SquareMark(state: mark.state)
@@ -372,7 +373,7 @@ struct UnitRow: View {
                 Text(unit.meaning(app.lang)).font(.subheadline).foregroundStyle(theme.secondaryInk)
             }
             Spacer(minLength: 4)
-            if trainer.progress.isDue(unit.id, now: Date()) {
+            if trainer.progress.isUnitDue(unit.id, now: Date()) {
                 Image(systemName: DueIcon.name).foregroundStyle(theme.due).font(.footnote).imageScale(.small)
                     .accessibilityLabel(app.t("пора повторить", "due for repetition"))
             }
@@ -395,11 +396,10 @@ struct UnitScreen: View {
     let unit: TrainerUnit
 
     var body: some View {
-        let progress = trainer.progress[unit.id]
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 UnitCard(unit: unit)
-                Text(status(progress)).font(.footnote).foregroundStyle(theme.secondaryInk)
+                Text(status).font(.footnote).foregroundStyle(theme.secondaryInk)
             }
             .padding(16)
         }
@@ -408,12 +408,13 @@ struct UnitScreen: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func status(_ progress: UnitProgress) -> String {
-        switch progress.state {
+    /// The word as a whole: its meaning and, for a word of the prepositions set, its preposition.
+    private var status: String {
+        switch trainer.progress.unitState(unit.id) {
         case .fresh: return app.t("Не начато.", "Not started.")
         case .learned: return app.t("Выучено.", "Learned.")
         case .learning:
-            guard let due = progress.due else { return "" }
+            guard let due = trainer.progress.unitDue(unit.id) else { return "" }
             if due <= Date() { return app.t("Пора повторить.", "Due for repetition.") }
             return app.t("Следующее повторение: ", "Next repetition: ") + due.formatted(date: .abbreviated, time: .omitted)
         }
@@ -493,7 +494,7 @@ struct UnitCard: View {
             // On: the word is learned for good and the trainer leaves it alone. It is also on for a word learned by
             // the exercises. Off: the word is new again.
             Toggle(app.t("Уже знаю", "I already know this"), isOn: Binding(
-                get: { trainer.progress[unit.id].state == .learned },
+                get: { trainer.progress.unitState(unit.id) == .learned },
                 set: { known in if known { trainer.markKnown(unit.id) } else { trainer.resetUnit(unit.id) } }))
                 .tint(theme.tint)
                 .padding(.horizontal, 12).padding(.vertical, 8)
