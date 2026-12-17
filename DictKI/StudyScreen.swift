@@ -25,6 +25,8 @@ struct StudyScreen: View {
     @State private var touched: Set<String> = []
     @State private var exercise: Exercise?
     @State private var chosen: Int?
+    @State private var submittedPhrase: [String]?
+    private var answered: Bool { chosen != nil || submittedPhrase != nil }
     @State private var started = false
 
     var body: some View {
@@ -142,6 +144,16 @@ struct StudyScreen: View {
             first.removeAll { $0 == form }
             first.insert(form, at: 0)
         }
+        // A mixed block may start with a noun. Pick an available phrase for the screenshot.
+        if ProcessInfo.processInfo.arguments.contains("-autotrainerphrase"),
+           let id = (first + rest).first(where: { check in
+               guard let unit = trainer.data?.units[Check.unit(check)] else { return false }
+               return unit.phrase != nil && unit.shortTranslation(app.lang) != nil
+           }) {
+            let check = Check.id(Check.unit(id), .phrase)
+            first.removeAll { $0 == check }
+            first.insert(check, at: 0)
+        }
         session = TrainerSession(plan: TrainerPlan(review: first, fresh: rest))
         sessionUnits = session.queue
         touched = []
@@ -153,6 +165,7 @@ struct StudyScreen: View {
 
     private func loadExercise() {
         chosen = nil
+        submittedPhrase = nil
         guard let data = trainer.data, let id = session.current, let unit = data.units[Check.unit(id)] else {
             exercise = nil
             phase = .done
@@ -175,7 +188,11 @@ struct StudyScreen: View {
             let pace = Automation.value("-autopace").flatMap(Int.init) ?? 250
             Task {
                 try? await Task.sleep(for: .milliseconds(pace))
-                choose(exercise.correct, in: exercise)
+                if exercise.kind == .phrase, let phrase = exercise.unit.phrase {
+                    submitPhrase(phrase.words, in: exercise)
+                } else {
+                    choose(exercise.correct, in: exercise)
+                }
                 try? await Task.sleep(for: .milliseconds(pace))
                 loadExercise()
             }
@@ -185,11 +202,15 @@ struct StudyScreen: View {
            let wrong = exercise.options.indices.first(where: { $0 != exercise.correct }) {
             Task {
                 try? await Task.sleep(for: .milliseconds(700))
-                choose(wrong, in: exercise)
+                if exercise.kind == .phrase, let phrase = exercise.unit.phrase {
+                    submitPhrase(phrase.words.dropLast() + [phrase.extras[0]], in: exercise)
+                } else {
+                    choose(wrong, in: exercise)
+                }
             }
         }
         if session.answered == 0, let n = Automation.value("-autotrainerchoose").flatMap(Int.init),
-           let exercise, exercise.options.indices.contains(n) {
+           let exercise, exercise.kind != .phrase, exercise.options.indices.contains(n) {
             Task {
                 try? await Task.sleep(for: .milliseconds(700))
                 choose(n, in: exercise)
@@ -199,24 +220,37 @@ struct StudyScreen: View {
 
     /// The answer counts from the moment of the choice: closing the session on the feedback card does not lose it.
     private func choose(_ index: Int, in exercise: Exercise) {
-        guard chosen == nil else { return }
+        guard !answered, self.exercise?.id == exercise.id else { return }
         chosen = index
-        if let id = session.current { touched.insert(id) }
-        // A screenshot can ask for a verb before its check opens. Start it on the first rung in a throwaway copy.
-        if exercise.kind == .verbGap, ProcessInfo.processInfo.arguments.contains("-autotrainerverb"), let id = session.current {
-            var preview = TrainerProgress()
-            preview.record(id, correct: true, now: Date())
-            session.answer(correct: index == exercise.correct, progress: &preview, now: Date())
-            return
+        record(exercise, confusedWith: exercise.confusedUnit(at: index))
+    }
+
+    private func submitPhrase(_ words: [String], in exercise: Exercise) {
+        guard !answered, self.exercise?.id == exercise.id, words.count == exercise.unit.phrase?.words.count else { return }
+        submittedPhrase = words
+        record(exercise)
+    }
+
+    private func isRight(_ exercise: Exercise) -> Bool {
+        if let submittedPhrase { return exercise.unit.phrase?.accepts(submittedPhrase) == true }
+        return chosen == exercise.correct
+    }
+
+    private func record(_ exercise: Exercise, confusedWith other: String? = nil) {
+        guard let id = session.current else { return }
+        touched.insert(id)
+        // A check shown for a screenshot before it opens (-autotrainerverb, -autotrainerform, -autotrainerphrase) is
+        // answered in a throwaway copy of the progress, so it does not start a ladder in the learner's progress.
+        let arguments = ProcessInfo.processInfo.arguments
+        let preview = (exercise.kind == .verbGap && arguments.contains("-autotrainerverb"))
+            || ((exercise.kind == .form || exercise.kind == .phrase) && !plan.review.contains(id))
+        if preview {
+            var copy = trainer.progress
+            if copy[id].step == 0 { copy.record(id, correct: true, now: Date()) }
+            session.answer(correct: isRight(exercise), progress: &copy, now: Date())
+        } else {
+            trainer.answer(&session, correct: isRight(exercise), confusedWith: other)
         }
-        // A form added just for a screenshot must not start a ladder in the learner's progress.
-        if let id = session.current, Check.kind(id) == .form, !plan.review.contains(id) {
-            var preview = trainer.progress
-            if preview[id].step == 0 { preview.record(id, correct: true, now: Date()) }
-            session.answer(correct: index == exercise.correct, progress: &preview, now: Date())
-            return
-        }
-        trainer.answer(&session, correct: index == exercise.correct, confusedWith: exercise.confusedUnit(at: index))
     }
 
     /// The session as squares, one per word, as progress is drawn everywhere else in the trainer (the owner's wish
@@ -256,14 +290,26 @@ struct StudyScreen: View {
                         // and in Sapporo 72 the red article of a "die" noun under the red "Wrong" read as the
                         // mistake (final style review, 16 December 2026).
                         VStack(alignment: .leading, spacing: 8) {
-                            VStack(spacing: 10) {
-                                ForEach(Array(exercise.options.enumerated()), id: \.offset) { index, option in
-                                    OptionButton(text: option, state: optionState(index, exercise)) { choose(index, in: exercise) }
+                            if exercise.kind == .phrase, let phrase = exercise.unit.phrase {
+                                PhraseExercise(tiles: exercise.options, count: phrase.words.count, submitted: submittedPhrase) {
+                                    submitPhrase($0, in: exercise)
+                                }
+                            } else {
+                                VStack(spacing: 10) {
+                                    ForEach(Array(exercise.options.enumerated()), id: \.offset) { index, option in
+                                        OptionButton(text: option, state: optionState(index, exercise)) { choose(index, in: exercise) }
+                                    }
                                 }
                             }
-                            if chosen != nil { verdict(exercise).id("feedback") }
+                            if answered {
+                                verdict(exercise).id("feedback")
+                                if exercise.kind == .phrase, !isRight(exercise), let right = exercise.unit.shortDe {
+                                    Text(right).font(.body.weight(.medium))
+                                        .accessibilityLabel(app.t("Правильный ответ: ", "Correct answer: ") + right)
+                                }
+                            }
                         }
-                        if chosen != nil { feedback(exercise) }
+                        if answered { feedback(exercise) }
                     }
                     .padding(16)
                 }
@@ -271,15 +317,15 @@ struct StudyScreen: View {
                 .id(exercise.id)
                 // At a large text size the options fill the screen, and the feedback with the right answer would stay
                 // below the "Next" button. After the choice it is scrolled into view; where everything fits, nothing moves.
-                .onChange(of: chosen) {
-                    guard chosen != nil else { return }
+                .onChange(of: answered) {
+                    guard answered else { return }
                     Task {
                         try? await Task.sleep(for: .milliseconds(80))
                         withAnimation { proxy.scrollTo("feedback", anchor: .top) }
                     }
                 }
                 }
-                if chosen != nil {
+                if answered {
                     Divider()
                     Button {
                         loadExercise()
@@ -302,6 +348,7 @@ struct StudyScreen: View {
         case .preposition: return app.t("Какой предлог пропущен?", "Which preposition is missing?")
         case .verbGap: return app.t("Какой глагол пропущен?", "Which verb is missing?")
         case .form: return app.t("Какая форма глагола подходит?", "Which verb form fits?")
+        case .phrase: return app.t("Составьте фразу по-немецки.", "Build the German phrase.")
         }
     }
 
@@ -312,6 +359,7 @@ struct StudyScreen: View {
         case .preposition: return exercise.unit.gapped
         case .verbGap: return exercise.unit.verbGapped
         case .form: return exercise.prompt.plain
+        case .phrase: return exercise.prompt.plain
         }
     }
 
@@ -324,7 +372,7 @@ struct StudyScreen: View {
     /// The verdict. The icon carries the colour and the word stands in ink: green letters on white had a contrast
     /// of 2.2:1.
     private func verdict(_ exercise: Exercise) -> some View {
-        let right = chosen == exercise.correct
+        let right = isRight(exercise)
         return HStack(spacing: 6) {
             Image(systemName: right ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(right ? Color.green : Color.red)
             Text(right ? app.t("Верно", "Right") : app.t("Неверно", "Wrong"))

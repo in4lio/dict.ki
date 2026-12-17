@@ -32,6 +32,10 @@ as above, with the phrase, its exact verb form and three clearly wrong verbs in 
 For the irregular verbs the first form of each tense is the answer. The other forms in the set and the dictionary
 rule out wrong options, including the other auxiliary when the verb takes both.
 
+For the tile exercise, prepared/phrases.tsv adds an English prompt to a short pair. Each line holds the exact short
+German sentence, its English translation and optionally a wrong particle checked for that sentence, separated by tabs.
+Without an English prompt (no line or "-" for the translation) the exercise is available in Russian only.
+
 Reads <sets>/wortschatz_*.md (the source; this script never changes it) and DictKI/Resources/dict.sqlite.
 A line of a set is "- <German> — <Russian>"; "## " starts a group and "### " a block. A heading is
 "<German> — <Russian>"; a set that has English titles too writes "<German> — <Russian> — <English>".
@@ -814,6 +818,8 @@ def add_verb_gaps(infos, dictionary, count):
     problems.extend('verb-gaps.tsv: no matching phrase for %s' % key for key in answers)
     count['verb gap problems'] = problems
     count['verb gap tasks'] = tasks
+
+
 def perfect_forms(text):
     """Expand both "hat/ist gezogen" and "hat gesendet / gesandt" in the order given."""
     text = re.sub(r'\b(hat|ist)\s*/\s*(hat|ist) ([^/]+)', r'\1 \3 / \2 \3', ' '.join(text.split()))
@@ -914,6 +920,65 @@ def verb_tenses(info, dictionary, pool):
             'wrongPast': wrong_past, 'wrongPerfect': wrong_perfect}
 
 
+def read_phrases():
+    # Key by sentence so that a new example cannot inherit the old prompt or particle.
+    path = os.path.join(PREPARED, 'phrases.tsv')
+    phrases = {}
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as lines:
+            for number, line in enumerate(lines, 1):
+                if not line.strip() or line.startswith('#'):
+                    continue
+                fields = [f.strip() for f in line.split('\t')]
+                if len(fields) not in (2, 3) or not all(fields) or fields[0] in phrases:
+                    sys.exit('%s:%d: invalid or repeated phrase' % (path, number))
+                phrases[fields[0]] = (none_if_dash(fields[1]), fields[2] if len(fields) == 3 else None)
+    return phrases
+
+
+def add_phrase(unit, phrases):
+    """Choose one or two extra tiles. Return the reason when a unit has no exercise."""
+    de, ru = unit['shortDe'], unit['shortRu']
+    if not de or not ru:
+        return 'no short pair'
+    words = de.split()
+    if not 2 <= len(words) <= 8:
+        return 'outside 2 to 8 words'
+    words[-1] = words[-1].rstrip('.!?…')
+    if any(not any(c.isalpha() for c in w) for w in words) or re.search(r'[\[\]{}/()]', de + ru):
+        return 'marks or incomplete words'
+    en, particle = phrases.get(de, (None, None))
+    if en:
+        unit['shortEn'] = en
+    # A different particle can give a second valid translation. Only use one checked in this sentence.
+    used = {w.strip('.,!?…;:').lower() for w in words}
+    extra = []
+    if particle:
+        if particle not in PREPOSITIONS + ('ab', 'ein') or particle in used:
+            sys.exit('invalid extra tile "%s" for "%s"' % (particle, de))
+        extra.append(particle)
+    # Prefer an object or article over a subject, whose capital letter can give the first tile away.
+    forms = {'mich': 'mir', 'mir': 'mich', 'dich': 'dir', 'dir': 'dich', 'ihm': 'ihn', 'ihn': 'ihm',
+             'uns': 'sich', 'euch': 'sich', 'der': 'die', 'die': 'den', 'das': 'den', 'den': 'dem',
+             'dem': 'den', 'ein': 'einen', 'eine': 'einen', 'einen': 'einem', 'einem': 'einen'}
+    subjects = {'Ich': 'Mich', 'Du': 'Dich', 'Er': 'Ihn', 'Sie': 'Ihr', 'Wir': 'Uns', 'Ihr': 'Euch',
+                'Der': 'Den', 'Die': 'Den', 'Das': 'Den'}
+    for index, word in enumerate(words[1:], 1):
+        if word == 'ein' and index == len(words) - 1:
+            continue  # the prefix of a separable verb
+        other = forms.get(word.rstrip(',;:'))
+        if other and other.lower() not in used:
+            extra.append(other)
+            break
+    if not extra:
+        other = subjects.get(words[0])
+        if not other or other.lower() in used:
+            return 'no suitable extra tile'
+        extra.append(other)
+    unit['phraseExtras'] = extra
+    return 'bilingual' if en else 'Russian only'
+
+
 def write_app_file(groups, dictionary):
     """-> (counts for the report, the units of the previous file that are gone)"""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is not named in SET_ORDER: its units would be in no block'
@@ -942,8 +1007,10 @@ def write_app_file(groups, dictionary):
     count = collections.Counter()
     gaps, gap_tasks, gap_problems = read_gaps(), [], []
     tense_pool = dictionary.tense_pool()
+    phrases, phrase_counts = read_phrases(), collections.Counter()
     for info in infos:
         unit = info['unit']
+        phrase_counts[add_phrase(unit, phrases)] += 1
         if unit['kind'] == 'verb':
             unit['family'] = dictionary.verb_family(info['lemma'])
         others = [o for o in by_kind[pool(info)]
@@ -1021,6 +1088,7 @@ def write_app_file(groups, dictionary):
                 nodes.append(node(name, g, units=[], children=block_nodes(name, g, ids)))
     count['gap problems'] = gap_problems
     count['gap tasks'] = gap_tasks
+    count['phrases'] = phrase_counts
     add_verb_gaps(infos, dictionary, count)
     document = {'version': 1, 'nodes': nodes, 'units': [i['unit'] for i in infos]}
     assert len({u['id'] for u in document['units']}) == len(document['units']), 'two units have the same id'
@@ -1164,6 +1232,7 @@ def main():
           % (app['form exercises'], app['unparsed verbs']))
     for problem in app['gap problems']:
         print('   ', problem)
+    print('the phrase exercise: ' + ', '.join('%d %s' % (n, reason) for reason, n in app['phrases'].items()))
     if '--gap-tasks' in sys.argv[1:]:
         tasks = os.path.join(SETS, 'build', 'gap-tasks.tsv')
         with open(tasks, 'w', encoding='utf-8') as out:

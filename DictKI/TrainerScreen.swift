@@ -78,7 +78,7 @@ struct TrainerScreen: View {
             StudyScreen(plan: plan).environment(\.theme, theme).tint(theme.controlTint)
         }
         .onAppear {
-            trainer.load()
+            trainer.load(lang: app.lang)
             openNodeFromArguments()
         }
     }
@@ -486,14 +486,14 @@ struct UnitCard: View {
                 }
                 MarkedLine(text: unit.translation(app.lang)).font(.subheadline).foregroundStyle(theme.secondaryInk)
                 // The short second example of a verb: a row of the same block, German first, with its speaker.
-                if let shortRu = unit.shortRu, let shortDe = unit.shortDe, app.lang == .ru {
+                if let translation = unit.shortTranslation(app.lang), let shortDe = unit.shortDe {
                     Divider().padding(.vertical, 2)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(shortDe).font(.body.weight(.medium))
                         Spacer(minLength: 0)
                         SpeakButton(text: shortDe)
                     }
-                    Text(shortRu).font(.subheadline).foregroundStyle(theme.secondaryInk)
+                    Text(translation).font(.subheadline).foregroundStyle(theme.secondaryInk)
                 }
             }
             .padding(12)

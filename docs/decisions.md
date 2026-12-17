@@ -165,7 +165,7 @@ The sets and runs are in `experiments/word-senses/`.
   word's first day. In a session it comes before the word's other exercise, which would show the preposition. The
   wrong prepositions are none the word takes, in its line or in the dictionary. They fit the case of the article
   that follows, so the ending does not rule them out, and a large model checked each as wrong in that sentence.
-  A word is learned when its meaning and its preposition are.
+  A word is learned when all its open checks are learned.
 - The verb of a set phrase gets its own ladder from the next day so it can come back even when the meaning
   is familiar. The builder checks the marked form and the model's three alternatives against the dictionary.
   Infinitives and participles stay as written. An unclear verb or a second valid answer rules out the gap.
@@ -173,6 +173,10 @@ The sets and runs are in `experiments/word-senses/`.
   first, then alternates with Perfekt so both get practice. A retry keeps the tense. The first variant in the set
   is the answer. Other forms in the set and dictionary are kept out of the wrong options, including a second
   auxiliary or a form used with another meaning.
+- To practise word order and separable prefixes without typing, the learner builds a short German phrase from
+  shuffled words and one or two extra tiles. It has its own ladder from the next day. For now only the reference
+  order counts, ignoring final punctuation and the case of the first word. A missing English prompt hides the
+  exercise in English and keeps its progress.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
 - To keep a backlog manageable, a session takes the oldest 40 due checks. At 30 or more due across all sets,
   new words wait unless the learner opens a block with nothing due. Both limits are provisional.
