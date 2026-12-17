@@ -160,6 +160,64 @@ enum TrainerSelfCheck {
         expect(p10.forgetChecks(except: [:]) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
                "a word whose preposition exercise is gone from the data loses its preposition check")
 
+        // A short phrase on its own ladder, even when the word also has a preposition.
+        let phraseID = Check.id(w, .phrase)
+        let kinds: [String: [CheckKind]] = [w: [.preposition, .phrase]]
+        var phrases = TrainerProgress()
+        phrases.record(w, correct: true, now: start)
+        expect(!phrases.openChecks(kinds, now: start) && phrases.units[phraseID] == nil,
+               "the phrase waits until both first-day exercises are done")
+        phrases.record(w, correct: true, now: start)
+        phrases.openChecks(kinds, now: start)
+        let phrasePlan = TrainerPlan(ids: [w], progress: phrases, now: tomorrow)
+        expect(phraseID == "w#phrase" && Check.unit(phraseID) == w && Check.kind(phraseID) == .phrase
+               && phrases[phraseID].due == tomorrow && phrasePlan.review == [wp, phraseID, w],
+               "the phrase opens tomorrow, after the preposition and before the meaning")
+        var phraseSession = TrainerSession(plan: phrasePlan)
+        phraseSession.answer(correct: true, progress: &phrases, now: tomorrow)
+        expect(phraseSession.current == phraseID && phraseSession.exercise(for: phraseID, progress: phrases) == .phrase
+               && phrases[phraseID].step == 1, "the preposition advances without advancing the phrase")
+        phraseSession.answer(correct: false, progress: &phrases, now: tomorrow)
+        phraseSession.answer(correct: true, progress: &phrases, now: tomorrow)
+        expect(phraseSession.current == phraseID && phraseSession.exercise(for: phraseID, progress: phrases) == .phrase
+               && phrases[phraseID].mistakes == 1 && phrases[w].mistakes == 0, "only the failed phrase comes back")
+        phraseSession.answer(correct: true, progress: &phrases, now: tomorrow)
+        expect(phraseSession.isFinished && phrases[phraseID].step == 2 && phrases[phraseID].due == phrases[wp].due
+               && phrases[w].step == 3, "the phrase and preposition climb separate ladders with the same intervals")
+        phrases.markKnown(w, also: [.preposition])
+        expect(phrases.unitState(w) == .learning && phrases.forgetChecks(except: [w: [.preposition]])
+               && phrases.unitState(w) == .learned && phrases[wp].state == .learned, "only the missing phrase is forgotten")
+        phrases.markKnown(w, also: [.phrase])
+        expect(phrases[phraseID].state == .learned, "marking a word known covers its phrase")
+        phrases.reset([w])
+        expect(phrases.units[phraseID] == nil, "resetting a word clears its phrase")
+
+        let tiles = PhraseTiles(reference: "Ich gebe nicht auf.", extras: ["aus"])!
+        expect(tiles.words == ["Ich", "gebe", "nicht", "auf"] && tiles.accepts(["ich", "gebe", "nicht", "auf!?"]),
+               "a phrase ignores the case of the first word and final punctuation")
+        expect(!tiles.accepts(["Ich", "gebe", "auf", "nicht"]) && !tiles.accepts(["Ich", "gebe", "nicht", "aus"])
+               && !tiles.accepts(["Ich", "gebe", "nicht"]) && !tiles.accepts(tiles.words + ["aus"]),
+               "a phrase rejects a misplaced prefix, a wrong tile, a missing word or a longer answer")
+        let repeated = PhraseTiles(reference: "Ja, das ist das Ziel!", extras: ["den", "dem"])!
+        expect(repeated.words == ["Ja,", "das", "ist", "das", "Ziel"] && repeated.accepts(repeated.words)
+               && !repeated.accepts(["Ja", "das", "ist", "das", "Ziel"]) && !repeated.accepts(["Ja,", "das", "ist", "das", "ziel"])
+               && !repeated.accepts(["Ja,", "Das", "ist", "das", "Ziel"]), "repeated words, internal punctuation and later capitals count")
+        var answer = PhraseAnswer(tiles: ["Ziel", "das", "ist", "den", "Ja,", "das"], count: repeated.words.count)
+        for tile in [4, 1, 1, 3, 2] { answer.add(tile) }
+        expect(answer.selected == [4, 1, 3, 2] && answer.words == nil, "a tile can be used once and a short answer cannot be checked")
+        answer.remove(3)
+        for tile in [5, 0, 3] { answer.add(tile) }
+        expect(answer.words == repeated.words, "removing a tile keeps the order and the full answer takes no more tiles")
+        answer.remove(1)
+        expect(answer.selected == [4, 2, 5, 0] && answer.words == nil, "either copy of a repeated word can be put back before checking")
+        expect(PhraseTiles(reference: "Geh!", extras: ["du"]) == nil && PhraseTiles(reference: "Geh weg!", extras: ["du"]) != nil
+               && PhraseTiles(reference: "Sie fährt mit der Bahn in die Stadt.", extras: ["den"]) != nil
+               && PhraseTiles(reference: "Sie fährt heute mit der Bahn in die Stadt.", extras: ["den"]) == nil,
+               "phrases have two to eight words")
+        expect([[], ["auf"], ["ich"], ["aus", "Aus"], ["aus an"], ["aus", "an", "ab"]].allSatisfy {
+            PhraseTiles(reference: "Ich gebe nicht auf.", extras: $0) == nil
+        }, "a phrase needs one or two distinct extra words absent from the reference")
+
         // The data file
         guard let data = try? TrainerData(contentsOf: dataURL) else {
             expect(false, "the data file can be read: \(dataURL.path)")
@@ -218,6 +276,52 @@ enum TrainerSelfCheck {
         }
         expect(badGaps.isEmpty, "every preposition exercise (\(gapped.count)) leaves out its word's first preposition and has at least 3 other ones"
                + (badGaps.isEmpty ? "" : ": " + badGaps.prefix(5).map { "\($0.de): \($0.gapped)" }.joined(separator: " | ")))
+        let extraChecks = data.extraChecks
+        let phraseUnits = data.units.values.filter { $0.phraseExtras != nil }
+        let scheduled = extraChecks.filter { $0.value.contains(.phrase) }.keys
+        expect(Set(scheduled) == Set(phraseUnits.map(\.id)), "only units with prepared tiles get a phrase check")
+        let badPhrases = phraseUnits.filter { unit in
+            guard let phrase = unit.phrase, let de = unit.shortDe, let ru = unit.shortRu else { return true }
+            let words = de.split(whereSeparator: \.isWhitespace).map(String.init)
+            var wrong = phrase.words
+            guard let other = wrong.firstIndex(where: { $0 != wrong[0] }) else { return true }
+            wrong.swapAt(0, other)
+            if !phrase.accepts(words) || phrase.accepts(wrong) || !(1...2).contains(phrase.extras.count)
+                || Set(phrase.extras.map { $0.lowercased() }).count != phrase.extras.count { return true }
+            for extra in phrase.extras {
+                if phrase.words.contains(where: { $0.lowercased() == extra.lowercased() })
+                    || phrase.accepts(phrase.words.dropLast() + [extra]) { return true }
+            }
+            for lang in ExplainLang.allCases {
+                guard let prompt = lang == .ru ? ru : unit.shortEn else { continue }
+                let e = Exercise(unit: unit, kind: .phrase, lang: lang, data: data, using: &generator)
+                if prompt.isEmpty || e.prompt.plain != prompt || e.options.sorted() != (phrase.words + phrase.extras).sorted() { return true }
+            }
+            return false
+        }
+        expect(badPhrases.isEmpty, "each phrase (\(phraseUnits.count)) has its short prompt, all its words and distinct extra tiles, and accepts only the reference order"
+               + (badPhrases.isEmpty ? "" : ": " + badPhrases.prefix(5).map(\.de).joined(separator: " | ")))
+        if let unit = phraseUnits.first {
+            let orders = (0..<20).map { _ in Exercise(unit: unit, kind: .phrase, lang: .ru, data: data, using: &generator).options }
+            expect(Set(orders).count > 1, "the tiles are shuffled for each exercise")
+        }
+        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+            let verbs = data.units.values.filter { $0.kind == "verb" && $0.shortDe != nil && $0.shortRu != nil }
+            expect(!verbs.isEmpty && verbs.allSatisfy { $0.phrase != nil && $0.shortTranslation(.en) != nil },
+                   "every demo verb with a short pair (\(verbs.count)) has a phrase in both languages")
+        }
+        var languages = TrainerProgress()
+        for unit in phraseUnits { languages.markKnown(unit.id, also: [.phrase]) }
+        languages.setLanguage(.en, data: data)
+        let translated = phraseUnits.allSatisfy { unit in
+            languages.checks(of: unit.id).contains(Check.id(unit.id, .phrase)) == (unit.shortTranslation(.en) != nil)
+        }
+        let savedPhrases = (try? JSONEncoder().encode(languages)).flatMap { try? JSONDecoder().decode(TrainerProgress.self, from: $0) }
+        languages.setLanguage(.ru, data: data)
+        expect(translated && savedPhrases == languages && phraseUnits.allSatisfy { languages.checks(of: $0.id).contains(Check.id($0.id, .phrase)) },
+               "English hides phrases without an English prompt and switching back restores them")
+        languages.resetAll()
+        expect(languages.units.isEmpty, "resetting all words forgets all phrase progress too")
         expect(TrainerUnit.gapped("Der Unfall [führte] {zu einem} Stau.") == "Der Unfall [führte] ___ einem Stau."
                && TrainerUnit.gapped("Alle [Überredung] {zum} Bleiben half nichts.") == "Alle [Überredung] ___ Bleiben half nichts.",
                "the preposition is left out and its article stays; a contracted form goes as a whole")

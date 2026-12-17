@@ -165,13 +165,17 @@ The sets and runs are in `experiments/word-senses/`.
   word's first day. In a session it comes before the word's other exercise, which would show the preposition. The
   wrong prepositions are none the word takes, in its line or in the dictionary. They fit the case of the article
   that follows, so the ending does not rule them out, and a large model checked each as wrong in that sentence.
-  A word is learned when its meaning and its preposition are.
+  A word is learned when all its open checks are learned.
+- To practise word order and separable prefixes without typing, the learner builds a short German phrase from
+  shuffled words and one or two extra tiles. It has its own ladder from the next day. For now only the reference
+  order counts, ignoring final punctuation and the case of the first word. A missing English prompt hides the
+  exercise in English and keeps its progress.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
 - New words are asked in random order: a block lists its words alphabetically, and that order hinted at the answer.
 - "I already know this" is a switch on the word's card. On, the word is learned for good. Off, it is new again.
 - The button that starts a session says what the session will be: learn, repeat and learn, repeat, a break until a
   date, everything learned.
-- The rules are checked by 43 checks that run on a Mac (`dicteval --check-trainer`).
+- The rules and the data are checked on a Mac (`dicteval --check-trainer`).
 
 ## 8. The screen
 

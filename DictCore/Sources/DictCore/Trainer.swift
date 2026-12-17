@@ -31,6 +31,63 @@ public struct GapOptions: Codable, Sendable, Hashable {
     public let wrong: [String]
 }
 
+/// Keep repeated words as separate tiles. Drop the final punctuation so it cannot give away the last tile.
+public struct PhraseTiles: Sendable, Equatable {
+    public let words: [String]
+    public let extras: [String]
+
+    public init?(reference: String, extras: [String]) {
+        var words = reference.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (2...8).contains(words.count), (1...2).contains(extras.count) else { return nil }
+        words[words.count - 1] = Self.withoutEnding(words[words.count - 1])
+        guard words.allSatisfy({ $0.contains(where: \.isLetter) }) else { return nil }
+        var used = Set(words.map { $0.trimmingCharacters(in: .punctuationCharacters).lowercased() })
+        for extra in extras {
+            guard !extra.isEmpty, extra.allSatisfy(\.isLetter), used.insert(extra.lowercased()).inserted else { return nil }
+        }
+        self.words = words
+        self.extras = extras
+    }
+
+    private static func withoutEnding(_ word: String) -> String {
+        var word = word
+        while word.last?.isPunctuation == true { word.removeLast() }
+        return word
+    }
+
+    public func accepts(_ answer: [String]) -> Bool {
+        guard answer.count == words.count, answer[0].lowercased() == words[0].lowercased() else { return false }
+        var answer = answer
+        answer[answer.count - 1] = Self.withoutEnding(answer[answer.count - 1])
+        return answer.dropFirst() == words.dropFirst()
+    }
+}
+
+/// A tile's position in the shuffled row distinguishes two copies of the same word.
+public struct PhraseAnswer: Sendable, Equatable {
+    public let tiles: [String]
+    public let count: Int
+    public private(set) var selected: [Int] = []
+
+    public init(tiles: [String], count: Int) {
+        self.tiles = tiles
+        self.count = count
+    }
+
+    public var words: [String]? {
+        selected.count == count ? selected.map { tiles[$0] } : nil
+    }
+
+    public mutating func add(_ index: Int) {
+        guard selected.count < count, tiles.indices.contains(index), !selected.contains(index) else { return }
+        selected.append(index)
+    }
+
+    public mutating func remove(_ index: Int) {
+        selected.removeAll { $0 == index }
+    }
+}
+
 /// One thing to learn: a word or a phrase with its meaning and one sentence.
 public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let id: String
@@ -48,9 +105,11 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let sDe: String
     public let sRu: String
     public let sEn: String
-    /// A very short sentence for translation into German; verbs only.
+    /// Older sets have the short sentence in Russian and German only.
     public let shortRu: String?
     public let shortDe: String?
+    public let shortEn: String?
+    public let phraseExtras: [String]?
     /// Units of the same kind and topic; their meanings are the wrong options of the first exercise.
     public let near: [String]
     /// The right option of the second exercise: "gab auf (aufgeben)"; for a word of the prepositions set with its
@@ -64,6 +123,16 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     public let gap: GapOptions?
 
     public func meaning(_ lang: ExplainLang) -> String { lang == .ru ? ru : en }
+
+    public func shortTranslation(_ lang: ExplainLang) -> String? {
+        guard let text = lang == .ru ? shortRu : shortEn, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
+    }
+
+    public var phrase: PhraseTiles? {
+        guard let shortDe, shortTranslation(.ru) != nil, let phraseExtras else { return nil }
+        return PhraseTiles(reference: shortDe, extras: phraseExtras)
+    }
 
     /// The German sentence of the preposition exercise: the first preposition is left out, the article after it
     /// stays. "Der Unfall [führte] {zu einem} Stau." gives "Der Unfall [führte] ___ einem Stau."; a contracted "{zum}"
@@ -128,6 +197,7 @@ public struct TrainerData: Sendable {
             let kinds = CheckKind.allCases.filter { kind in
                 switch kind {
                 case .preposition: return unit.gap != nil
+                case .phrase: return unit.phrase != nil
                 }
             }
             if !kinds.isEmpty { checks[unit.id] = kinds }
@@ -192,11 +262,13 @@ public struct MarkedText: Sendable, Equatable {
 public enum CheckKind: String, CaseIterable, Sendable, Hashable {
     /// The preposition of a word of the prepositions set: "<unit>#prep".
     case preposition = "prep"
+    case phrase = "phrase"
 
     /// The exercise that asks this check.
     public var exercise: ExerciseKind {
         switch self {
         case .preposition: return .preposition
+        case .phrase: return .phrase
         }
     }
 }
@@ -256,6 +328,8 @@ public enum ExerciseKind: String, Sendable, Codable {
     case word
     /// A German sentence with the word's preposition left out: choose the preposition.
     case preposition
+    /// Put the words of the short German sentence in order.
+    case phrase
 }
 
 /// The schedule of one unit: two exercises on the first day, then repetitions after 1, 3, 7, 14 and 30 days.
@@ -298,8 +372,18 @@ public struct NodeCounts: Sendable, Equatable {
 /// The learner's progress over all units. A value type: the app saves it after every change.
 public struct TrainerProgress: Codable, Sendable, Equatable {
     public private(set) var units: [String: UnitProgress] = [:]
+    // Changing language hides untranslated exercises without discarding their ladders.
+    private enum CodingKeys: CodingKey { case units }
+    private var hiddenChecks: Set<String> = []
 
     public init() {}
+
+    public mutating func setLanguage(_ lang: ExplainLang, data: TrainerData) {
+        hiddenChecks = Set(data.units.values.compactMap { unit in
+            guard unit.phraseExtras != nil, unit.shortTranslation(lang) == nil else { return nil }
+            return Check.id(unit.id, .phrase)
+        })
+    }
 
     public subscript(id: String) -> UnitProgress { units[id] ?? UnitProgress() }
 
@@ -364,7 +448,7 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
 
     /// The checks of a unit that have a schedule: its meaning, and each other check once that is open.
     public func checks(of id: String) -> [String] {
-        [id] + CheckKind.allCases.map { Check.id(id, $0) }.filter { units[$0] != nil }
+        [id] + CheckKind.allCases.map { Check.id(id, $0) }.filter { units[$0] != nil && !hiddenChecks.contains($0) }
     }
 
     /// The state of a unit as a whole: new until its meaning is started, learned when every open check is learned.
@@ -422,6 +506,8 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
             for kind in CheckKind.allCases { units[Check.id(id, kind)] = nil }
         }
     }
+
+    public mutating func resetAll() { units.removeAll() }
 
     /// How many of these units have anything saved: viewed, started or learned.
     public func saved(among ids: [String]) -> Int {
@@ -522,11 +608,16 @@ public struct Exercise: Sendable, Identifiable, Equatable {
     public let unit: TrainerUnit
     public let kind: ExerciseKind
     public let prompt: MarkedText
+    /// The choices, or all the shuffled tiles for a phrase.
     public let options: [String]
+    /// Index of the right choice. A phrase has no single right tile.
     public let correct: Int
 
     /// Builds an exercise for a unit. The wrong options are drawn at random from the unit's prepared neighbours.
     public init<G: RandomNumberGenerator>(unit: TrainerUnit, kind: ExerciseKind, lang: ExplainLang, data: TrainerData, using generator: inout G) {
+        self.id = UUID()
+        self.unit = unit
+        self.kind = kind
         let right: String
         var pool: [String]
         switch kind {
@@ -542,15 +633,18 @@ public struct Exercise: Sendable, Identifiable, Equatable {
             prompt = MarkedText(unit.gapped)
             right = unit.gap?.right ?? ""
             pool = unit.gap?.wrong ?? []
+        case .phrase:
+            prompt = MarkedText(unit.shortTranslation(lang) ?? "")
+            let phrase = unit.phrase
+            options = ((phrase?.words ?? []) + (phrase?.extras ?? [])).shuffled(using: &generator)
+            correct = -1
+            return
         }
         var seen: Set<String> = [right]
         pool = pool.filter { seen.insert($0).inserted }.shuffled(using: &generator)
         var options = Array(pool.prefix(3))
         let place = Int.random(in: 0...options.count, using: &generator)
         options.insert(right, at: place)
-        self.id = UUID()
-        self.unit = unit
-        self.kind = kind
         self.options = options
         self.correct = place
     }

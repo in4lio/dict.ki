@@ -36,7 +36,9 @@ final class TrainerModel {
 
     /// Reads the word sets. The trainer screen calls this when it opens, so the dictionary screen does not pay for it
     /// at every start of the app.
-    func load() {
+    func load(lang: ExplainLang) {
+        // Settings can change while the loaded sets stay in memory.
+        defer { if let data { progress.setLanguage(lang, data: data) } }
         guard data == nil, loadError == nil else { return }
         // The owner's own sets when the app was built with them: that file is kept out of the public repository.
         // Otherwise the demo set that ships with the code. Later the sets are to come from a server (public ones for
@@ -123,7 +125,7 @@ final class TrainerModel {
 
     /// Forgets the progress of every unit, also of units that are no longer in the word sets.
     func resetAll() {
-        progress = TrainerProgress()
+        progress.resetAll()
         save()
     }
 
