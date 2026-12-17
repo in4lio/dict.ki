@@ -217,7 +217,7 @@ struct StudyScreen: View {
                              ? app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
                              : app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?"))
                             .font(.subheadline).foregroundStyle(theme.secondaryInk)
-                        MarkedLine(text: exercise.kind == .meaning ? exercise.unit.sDe : exercise.unit.translation(app.lang), showGovernment: false)
+                        MarkedLine(text: exercise.kind == .meaning ? exercise.unit.sDe : exercise.unit.translation(app.lang))
                             .font(.title3.weight(.medium))
                         // The verdict belongs to the options and stands close under them; the card of the word
                         // follows at the distance of a new block. Right above the card it read as the card's heading,

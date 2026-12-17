@@ -518,7 +518,6 @@ enum TrainerStyle {
 /// A sentence with the studied word highlighted, and the preposition with its case in a second colour.
 struct MarkedLine: View {
     let text: String
-    var showGovernment = true
 
     var body: some View {
         Text(attributed).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -532,7 +531,7 @@ struct MarkedLine: View {
             case .word:
                 part.backgroundColor = Color.accentColor.opacity(0.18)
                 part.inlinePresentationIntent = .stronglyEmphasized
-            case .government where showGovernment:
+            case .government:
                 part.foregroundColor = TrainerStyle.government
                 part.inlinePresentationIntent = .stronglyEmphasized
             default:
