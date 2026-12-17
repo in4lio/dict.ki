@@ -73,6 +73,18 @@ enum TrainerSelfCheck {
         expect(reread == progress, "the progress is the same after saving and reading")
         let older = try? JSONDecoder().decode(TrainerProgress.self, from: Data(#"{"units":{"a":{"step":3}}}"#.utf8))
         expect(older?["a"].step == 3 && older?["a"].seen == false, "a saved file that lacks some fields still opens")
+        expect(older?["a"].confusions == [:], "earlier progress starts with no words confused")
+
+        var mixed = TrainerProgress()
+        var mix = TrainerSession(plan: TrainerPlan(review: [], fresh: ["a"]))
+        mix.answer(correct: false, progress: &mixed, now: start, confusedWith: "b")
+        mix.answer(correct: false, progress: &mixed, now: start, confusedWith: "b")
+        mix.answer(correct: true, progress: &mixed, now: start)
+        let savedMix = (try? JSONEncoder().encode(mixed)).flatMap { try? JSONDecoder().decode(TrainerProgress.self, from: $0) }
+        expect(mixed["a"].confusions == ["b": 2] && mixed.units["b"] == nil && savedMix == mixed,
+               "the studied word remembers how often the other word was chosen, even after saving")
+        mixed.reset(["a"])
+        expect(mixed["a"].confusions.isEmpty, "resetting the studied word forgets its confusions")
 
         // Plan and session
         var p2 = TrainerProgress()
@@ -125,6 +137,52 @@ enum TrainerSelfCheck {
         expect(p7["f"].step == 1 && firstDay.current == "f" && firstDay.exercise(for: "f", progress: p7) == .word,
                "a new unit answered wrongly, then rightly, goes on to the second exercise")
 
+        // A backlog across sets
+        let overdue = (0..<43).map { "r\($0)" }
+        var backlog = TrainerProgress()
+        for (i, id) in overdue.enumerated() { backlog.record(id, correct: true, now: start + Double(i)) }
+        let newestFirst = Array(overdue.reversed())
+        let limited = TrainerPlan(ids: newestFirst, progress: backlog, now: later, newLimit: 0)
+        expect(limited.review == Array(overdue.prefix(40)) && limited.dueWords == 43,
+               "Repeat today takes the oldest 40 checks and shows the full count of due words")
+        let block = TrainerPlan(ids: newestFirst + ["new"], progress: backlog, now: later)
+        expect(block.review == limited.review && block.fresh.isEmpty, "a block has the same review limit")
+        var batch = TrainerSession(plan: limited)
+        while !batch.isFinished { batch.answer(correct: true, progress: &backlog, now: later) }
+        expect(backlog.dueCount(now: later) == 3 && TrainerPlan(ids: newestFirst, progress: backlog, now: later).review == Array(overdue.suffix(3)),
+               "the rest stay due in order for the next session")
+
+        var busy = TrainerProgress()
+        for id in overdue.prefix(29) {
+            busy.record(id, correct: true, now: start)
+            busy.record(id, correct: true, now: start)
+        }
+        let local = ["r0", "new"]
+        expect(TrainerPlan(ids: local, progress: busy, now: later).fresh == ["new"], "with 29 checks due a block still adds new words")
+        busy.openChecks(["r1": [.preposition]], now: start)
+        let paused = TrainerPlan(ids: local, progress: busy, now: later)
+        expect(busy.dueCount(now: later) == 30 && paused.review == ["r0"] && paused.newWordsPaused && paused.fresh.isEmpty
+               && StudyState(ids: local, progress: busy, now: later, plan: paused) == .repeatOnly,
+               "at 30 due checks, including a preposition outside the block, a mixed session offers only reviews")
+        let deliberate = TrainerPlan(ids: ["new"], progress: busy, now: later)
+        expect(deliberate.fresh == ["new"] && !deliberate.newWordsPaused, "a block with nothing due still offers new words")
+        expect(!TrainerPlan(ids: ["r0"], progress: busy, now: later).newWordsPaused, "no warning when there were no new words to offer")
+        for id in overdue[29..<40] { busy.record(id, correct: true, now: later) }
+        let edge = TrainerPlan(ids: Array(overdue.prefix(40)), progress: busy, now: later)
+        expect(edge.review.count == 40 && edge.dueWords == 40 && edge.review.prefix(3) == ["r0", Check.preposition("r1"), "r1"]
+               && edge.review.last == "r38", "a preposition takes its own review slot before the meaning")
+        var tie = TrainerProgress()
+        for id in overdue.prefix(39) { tie.record(id, correct: true, now: start) }
+        tie.record("last", correct: true, now: start)
+        tie.record("last", correct: true, now: start)
+        tie.openChecks(["last": [.preposition]], now: start)
+        let atLimit = Array(overdue.prefix(39)) + ["last"]
+        expect(TrainerPlan(ids: atLimit, progress: tie, now: later).review.last == Check.preposition("last"),
+               "with one slot left and the same due date, the preposition comes first")
+        tie.postpone(Check.preposition("last"), now: start + day)
+        expect(TrainerPlan(ids: atLimit, progress: tie, now: later).review.last == "last",
+               "a newer preposition cannot displace an older check at the limit")
+
         // The preposition as a check of its own (17 December 2026)
         var p8 = TrainerProgress()
         let w = "w", wp = Check.preposition("w")
@@ -167,6 +225,30 @@ enum TrainerSelfCheck {
         }
         let all = data.nodes.flatMap { data.unitIDs(under: $0) }
         expect(!data.nodes.isEmpty && !all.isEmpty, "the data file has \(data.nodes.count) sets and \(Set(all).count) units")
+        if let id = all.first {
+            var current = busy
+            current.record(id, correct: true, now: start)
+            expect(current.dueCount(in: data, now: later) == 1, "the summary counts only reviews for words still in the sets")
+        }
+        let bases = ["schlafen": "schlafen", "einschlafen": "schlafen", "aufstehen": "stehen", "sich bedanken": "danken",
+                     "vergessen": "vergessen", "aufgeben": "geben", "ausgeben": "geben", "abgeben": "geben",
+                     "kommen": "kommen", "ankommen": "kommen", "bekommen": "kommen"]
+        let samples = data.units.values.filter { $0.kind == "verb" && bases[$0.de] != nil }
+        expect(samples.allSatisfy { $0.family == bases[$0.de] }, "sample verbs (\(samples.count)) have the expected base, including separable and inseparable prefixes")
+        expect(data.units.values.allSatisfy { unit in
+            guard let family = unit.family else { return true }
+            return unit.kind == "verb" && family.count >= 5 && unit.de.contains(family)
+        }, "only verbs have family keys and none is a short fragment")
+        if let sleep = samples.first(where: { $0.de == "schlafen" }), let fallAsleep = samples.first(where: { $0.de == "einschlafen" }),
+           let another = data.units.values.first(where: { $0.kind != "verb" }) {
+            let relatives = [sleep.id, fallAsleep.id, another.id]
+            var learning = TrainerProgress()
+            let firstTwo = TrainerPlan(ids: relatives, progress: learning, now: start, newLimit: 2, data: data)
+            expect(firstTwo.fresh == [sleep.id, another.id], "only one new verb per family, filling the slot with the next word")
+            learning.record(sleep.id, correct: true, now: start)
+            let next = TrainerPlan(ids: relatives, progress: learning, now: start, data: data)
+            expect(next.review == [sleep.id] && next.fresh == [fallAsleep.id, another.id], "a review does not keep its relative out of a later session")
+        }
         var listed = 0, missing = 0
         var nodeIDs: [String] = []
         func walk(_ node: TrainerNode) {
@@ -180,7 +262,11 @@ enum TrainerSelfCheck {
         expect(Set(all).count == data.units.count && Set(nodeIDs).count == nodeIDs.count, "every unit stands in a block, and no two sets, groups or blocks share an identifier")
         var generator = SystemRandomNumberGenerator()
         var bad: [String] = []
+        var badNeighbours: [String] = []
         for unit in data.units.values {
+            for other in unit.near + unit.wrong.map(\.unit) where other == unit.id || data.units[other] == nil {
+                badNeighbours.append(unit.de)
+            }
             if !MarkedText(unit.sDe).hasWord || !MarkedText(unit.sRu).hasWord || !MarkedText(unit.sEn).hasWord { bad.append("\(unit.de): a sentence without a marked word") }
             for option in [unit.answer] + unit.wrong.map(\.text) where option.hasSuffix("/") || option.contains("  ") || option.trimmingCharacters(in: .whitespaces) != option {
                 bad.append("\(unit.de): the option \"\(option)\" has a leftover of the set's line")
@@ -192,9 +278,21 @@ enum TrainerSelfCheck {
                     if e.options.count != 4 || Set(e.options).count != 4 || e.options[e.correct] != right {
                         bad.append("\(unit.de): \(kind.rawValue) exercise in \(lang.rawValue) has options \(e.options)")
                     }
+                    for (index, text) in e.options.enumerated() {
+                        let other = e.confusedUnit(at: index)
+                        if index == e.correct || kind == .preposition {
+                            if other != nil { badNeighbours.append(unit.de) }
+                        } else if kind == .meaning {
+                            if other == nil || other != unit.near.first(where: { data.units[$0]?.meaning(lang) == text }) { badNeighbours.append(unit.de) }
+                        } else if kind == .word {
+                            if other == nil || other != unit.wrong.first(where: { $0.text == text })?.unit { badNeighbours.append(unit.de) }
+                        }
+                    }
                 }
             }
         }
+        expect(badNeighbours.isEmpty, "only wrong meanings and German words point to another unit after shuffling in both languages"
+               + (badNeighbours.isEmpty ? "" : ": " + badNeighbours.prefix(5).joined(separator: ", ")))
         expect(Spoken.text("Natürlich hat jeder die Pflicht […]") == "Natürlich hat jeder die Pflicht"
                && Spoken.text("jdm die Daumen drücken") == "jemandem die Daumen drücken"
                && Spoken.text("Ich bin (mir) sicher, dass es regnet.") == "Ich bin mir sicher, dass es regnet."

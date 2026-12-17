@@ -75,10 +75,10 @@ final class TrainerModel {
     }
 
     func plan(_ node: TrainerNode, now: Date = Date()) -> TrainerPlan {
-        TrainerPlan(ids: unitIDs[node.id] ?? [], progress: progress, now: now)
+        TrainerPlan(ids: unitIDs[node.id] ?? [], progress: progress, now: now, data: data)
     }
 
-    /// Every unit of every set that is due now, the longest overdue first; no new units.
+    /// One session of reviews across all sets, the longest overdue first.
     func duePlan(now: Date = Date()) -> TrainerPlan {
         var seen = Set<String>()
         let ids = (data?.nodes ?? []).flatMap { unitIDs[$0.id] ?? [] }.filter { seen.insert($0).inserted }
@@ -106,8 +106,8 @@ final class TrainerModel {
     }
 
     /// What the study button of a set, group or block says.
-    func studyState(_ node: TrainerNode, now: Date = Date()) -> StudyState {
-        StudyState(ids: unitIDs[node.id] ?? [], progress: progress, now: now)
+    func studyState(_ node: TrainerNode, plan: TrainerPlan, now: Date = Date()) -> StudyState {
+        StudyState(ids: unitIDs[node.id] ?? [], progress: progress, now: now, plan: plan)
     }
 
     /// How many units of a set, group or block have anything saved.
@@ -127,8 +127,8 @@ final class TrainerModel {
         save()
     }
 
-    func answer(_ session: inout TrainerSession, correct: Bool) {
-        session.answer(correct: correct, progress: &progress, now: Date())
+    func answer(_ session: inout TrainerSession, correct: Bool, confusedWith other: String? = nil) {
+        session.answer(correct: correct, progress: &progress, now: Date(), confusedWith: other)
         // A word that has just passed its first day gets its other checks, due tomorrow.
         progress.openChecks(extraChecks, now: Date())
         save()

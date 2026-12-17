@@ -94,6 +94,10 @@ GAP_POOL = ('an', 'auf', 'aus', 'bei', 'für', 'gegen', 'in', 'mit', 'nach', 'ü
 TASKS = os.path.join(SETS, 'build', 'tasks')
 PREPARED_FIELDS = ('item', 'en', 'sentence_de', 'sentence_ru', 'sentence_en', 'source', 'short_ru', 'short_de')
 REFLEXIVE = {'mich', 'dich', 'sich', 'uns', 'euch', 'mir', 'dir'}
+# Leave out ambiguous beginnings such as ge- (gehören) and emp- (empfehlen).
+VERB_PREFIXES = ('zurück', 'weiter', 'wieder', 'zusammen', 'durch', 'unter', 'über', 'nach', 'fort', 'fest',
+                 'her', 'hin', 'mit', 'vor', 'weg', 'ein', 'auf', 'aus', 'bei', 'ab', 'an', 'um', 'zu',
+                 'miss', 'ent', 'ver', 'zer', 'be', 'er')
 # forms of haben, sein and werden: beside one of them, a form like "besucht" is the participle, not "er besucht"
 AUXILIARIES = set('habe hast hat haben habt hatte hattest hatten hattet hätte hättest hätten hättet '
                   'bin bist ist sind seid war warst waren wart wäre wärst wären wärt sei seien gewesen '
@@ -230,6 +234,17 @@ class Dictionary:
 
     def forms(self, entry_id):
         return {token.lower() for (form,) in self.db.execute('SELECT form FROM form WHERE entry_id = ?', (entry_id,)) for token in form.split()}
+
+    def verb_family(self, lemma):
+        """Only strip a prefix if what remains is itself a verb: bekommen -> kommen, vergessen stays whole."""
+        if len(lemma) < 5:
+            return None
+        for prefix in VERB_PREFIXES:
+            if lemma.startswith(prefix) and len(lemma) - len(prefix) >= 5:
+                base = lemma[len(prefix):]
+                if self.db.execute("SELECT 1 FROM entry WHERE lemma = ? AND pos = 'verb'", (base,)).fetchone():
+                    return self.verb_family(base)
+        return lemma
 
     def paradigm(self, entry_id):
         """-> [(label, [the form and its variants])] in the order of the dictionary's table of forms."""
@@ -711,6 +726,8 @@ def write_app_file(groups, dictionary):
     gaps, gap_tasks, gap_problems = read_gaps(), [], []
     for info in infos:
         unit = info['unit']
+        if unit['kind'] == 'verb':
+            unit['family'] = dictionary.verb_family(info['lemma'])
         others = [o for o in by_kind[pool(info)]
                   if o is not info and o['lemma'].lower() != info['lemma'].lower() and o['unit']['ru'] != unit['ru']]
         others.sort(key=lambda o: (-closeness(info, o), o['unit']['id']))

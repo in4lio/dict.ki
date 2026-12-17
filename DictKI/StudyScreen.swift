@@ -194,7 +194,7 @@ struct StudyScreen: View {
         guard chosen == nil else { return }
         chosen = index
         if let id = session.current { touched.insert(id) }
-        trainer.answer(&session, correct: index == exercise.correct)
+        trainer.answer(&session, correct: index == exercise.correct, confusedWith: exercise.confusedUnit(at: index))
     }
 
     /// The session as squares, one per word, as progress is drawn everywhere else in the trainer (the owner's wish
@@ -327,6 +327,9 @@ struct StudyScreen: View {
                     if let forms = unit.forms { Text(forms).font(.footnote).foregroundStyle(theme.secondaryInk) }
                     if let government = unit.gov { Text(government).font(.footnote.weight(.medium)).foregroundStyle(TrainerStyle.government) }
                     Text(unit.meaning(app.lang)).font(.subheadline)
+                    if let chosen, let id = exercise.confusedUnit(at: chosen), let other = trainer.data?.units[id] {
+                        ChosenWord(unit: other)
+                    }
                     Divider().padding(.vertical, 2)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         MarkedLine(text: unit.sDe).font(.subheadline.weight(.medium))
@@ -355,6 +358,11 @@ struct StudyScreen: View {
                 Text(app.t("Ответов: \(session.answered)", "Answers: \(session.answered)"))
                 Text(app.t("Ошибок: \(session.mistakes)", "Mistakes: \(session.mistakes)"))
                 if knownCount > 0 { Text(app.t("Отмечено «уже знаю»: \(knownCount)", "Marked as known: \(knownCount)")) }
+                let remaining = trainer.progress.dueCount(in: trainer.data, now: Date())
+                if remaining > 0 {
+                    Text(app.t("Всего осталось повторений: \(remaining)", "Reviews left across all sets: \(remaining)"))
+                        .multilineTextAlignment(.center)
+                }
             }
             .font(.subheadline).foregroundStyle(theme.secondaryInk).monospacedDigit()
             Spacer()

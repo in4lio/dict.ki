@@ -18,7 +18,7 @@ struct TrainerScreen: View {
             if let data = trainer.data {
                 List {
                     if !due.isEmpty {
-                        // Today's repetitions from every set in one session.
+                        // Today's repetitions from every set, one session at a time.
                         // Built like the card of a block: a title line above, the button below with no line under it.
                         Section {
                             VStack(alignment: .leading, spacing: 10) {
@@ -33,7 +33,7 @@ struct TrainerScreen: View {
                                     .font(.subheadline)
                                     Spacer(minLength: 8)
                                     // Words, not checks: a word due with its meaning and its preposition is one.
-                                    Text(wordCount(Set(due.review.map(Check.unit)).count))
+                                    Text(wordCount(due.dueWords))
                                         .font(.subheadline).monospacedDigit()
                                 }
                                 .foregroundStyle(theme.secondaryInk)
@@ -163,9 +163,14 @@ struct NodeScreen: View {
                     if let title = node.title(app.lang) { Text(title).font(.subheadline).foregroundStyle(theme.secondaryInk) }
                     ProgressSquares(node: node)
                     ProgressLine(counts: counts)
+                    if plan.newWordsPaused {
+                        Text(app.t("В сумме по всем наборам осталось не меньше \(TrainerPlan.pauseNewAt) повторений. Чтобы учить новые слова, выберите блок без повторений на сегодня.",
+                                   "At least \(TrainerPlan.pauseNewAt) reviews are due across all sets. To study new words, choose a block with no reviews due."))
+                            .font(.subheadline).foregroundStyle(theme.secondaryInk)
+                    }
                     // The button is the status: it names what the session will hold, or why there is none now.
                     Button { studying = plan } label: {
-                        Text(studyTitle(trainer.studyState(node))).font(.headline).frame(maxWidth: .infinity)
+                        Text(studyTitle(trainer.studyState(node, plan: plan))).font(.headline).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent).tint(theme.buttonFill)
                     .disabled(plan.isEmpty)
