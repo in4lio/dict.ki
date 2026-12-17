@@ -134,6 +134,16 @@ final class TrainerModel {
         save()
     }
 
+    /// "My answer is right too": a typed answer the checker took as wrong counts as right. The session and the progress
+    /// go back to where they stood before that answer (the feedback screen changes nothing in between), the answer
+    /// counts again, as right, and the disagreement is kept in the progress.
+    func overrule(_ session: inout TrainerSession, before: (session: TrainerSession, progress: TrainerProgress), unit: String, typed: String) {
+        session = before.session
+        progress = before.progress
+        progress.recordDisagreement(unit, typed: typed, now: Date())
+        answer(&session, correct: true)
+    }
+
     private func save() {
         do {
             try JSONEncoder().encode(progress).write(to: progressURL, options: .atomic)

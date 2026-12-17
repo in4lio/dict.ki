@@ -25,6 +25,9 @@ struct StudyScreen: View {
     @State private var touched: Set<String> = []
     @State private var exercise: Exercise?
     @State private var chosen: Int?
+    /// The typed exercise's answer. Once it is checked, `chosen` is set too, to the right option for a right answer and
+    /// to -1 for a wrong one, so the verdict, the card and "Next" follow as after a choice.
+    @State private var typing = TypedAttempt()
     @State private var started = false
 
     var body: some View {
@@ -136,6 +139,7 @@ struct StudyScreen: View {
             rest.removeAll { $0 == id }
         }
         session = TrainerSession(plan: TrainerPlan(review: first, fresh: rest))
+        session.typeable = trainer.data?.typeable ?? []
         sessionUnits = session.queue
         touched = []
         phase = .exercises
@@ -146,6 +150,7 @@ struct StudyScreen: View {
 
     private func loadExercise() {
         chosen = nil
+        typing = TypedAttempt()
         guard let data = trainer.data, let id = session.current, let unit = data.units[Check.unit(id)] else {
             exercise = nil
             phase = .done
@@ -159,7 +164,18 @@ struct StudyScreen: View {
         var kind = session.exercise(for: id, progress: trainer.progress)
         if session.answered == 0, arguments.contains("-autotrainerword") { kind = .word }
         if session.answered == 0, arguments.contains("-autotrainerprep"), unit.gap != nil { kind = .preposition }
+        // `-autotrainertype` shows the typed exercise for the first unit, and `-autotrainertypeanswer <text>` types
+        // that answer and checks it: for screenshots.
+        if session.answered == 0, arguments.contains("-autotrainertype"), unit.typed != nil { kind = .typed }
+        if kind == .typed, unit.typed == nil { kind = .word }
         exercise = Exercise(unit: unit, kind: kind, lang: app.lang, data: data, using: &generator)
+        if session.answered == 0, kind == .typed, let answer = Automation.value("-autotrainertypeanswer"), let exercise {
+            Task {
+                try? await Task.sleep(for: .milliseconds(700))
+                typing.text = answer
+                checkTyped(exercise)
+            }
+        }
         // `-autotraineranswers <n>` answers the first n exercises rightly, one after another, to see the row of
         // squares fill.
         if let n = Automation.value("-autotraineranswers").flatMap(Int.init), session.answered < n, let exercise {
@@ -197,6 +213,25 @@ struct StudyScreen: View {
         trainer.answer(&session, correct: index == exercise.correct)
     }
 
+    /// A typed answer counts from the moment it is checked, as a choice does.
+    private func checkTyped(_ exercise: Exercise) {
+        guard chosen == nil, let reference = exercise.unit.typed else { return }
+        let result = TypedResult(checking: typing.text, against: reference)
+        typing.result = result
+        typing.before = (session, trainer.progress)
+        chosen = result.isRight ? exercise.correct : -1
+        if let id = session.current { touched.insert(id) }
+        trainer.answer(&session, correct: result.isRight)
+    }
+
+    /// "My answer is right too": the answer counts as right after all, and the disagreement is kept.
+    private func overrule(_ exercise: Exercise) {
+        guard let before = typing.before, !typing.overruled else { return }
+        typing.overruled = true
+        chosen = exercise.correct
+        trainer.overrule(&session, before: before, unit: exercise.unit.id, typed: typing.text)
+    }
+
     /// The session as squares, one per word, as progress is drawn everywhere else in the trainer (the owner's wish
     /// of 16 December 2026). Empty: the word has not come up yet. Started: it was answered and comes again in this
     /// session, as a new word between its two exercises or a word answered wrongly. Full: done for today.
@@ -230,12 +265,18 @@ struct StudyScreen: View {
                         // and in Sapporo 72 the red article of a "die" noun under the red "Wrong" read as the
                         // mistake (final style review, 16 December 2026).
                         VStack(alignment: .leading, spacing: 8) {
-                            VStack(spacing: 10) {
-                                ForEach(Array(exercise.options.enumerated()), id: \.offset) { index, option in
-                                    OptionButton(text: option, state: optionState(index, exercise)) { choose(index, in: exercise) }
+                            // The typed exercise has its field at the bottom of the screen and no options here.
+                            if exercise.kind != .typed {
+                                VStack(spacing: 10) {
+                                    ForEach(Array(exercise.options.enumerated()), id: \.offset) { index, option in
+                                        OptionButton(text: option, state: optionState(index, exercise)) { choose(index, in: exercise) }
+                                    }
                                 }
                             }
                             if chosen != nil { verdict(exercise).id("feedback") }
+                            if exercise.kind == .typed, let reference = exercise.unit.typed {
+                                TypedFeedback(reference: reference, attempt: typing) { overrule(exercise) }
+                            }
                         }
                         if chosen != nil { feedback(exercise) }
                     }
@@ -264,6 +305,10 @@ struct StudyScreen: View {
                     .controlSize(.large)
                     .padding(16)
                     .accessibilityIdentifier("nextExerciseButton")
+                } else if exercise.kind == .typed, let reference = exercise.unit.typed {
+                    Divider()
+                    TypedInputBar(text: $typing.text, reference: reference) { checkTyped(exercise) }
+                        .id(exercise.id)
                 }
             }
         }
@@ -274,6 +319,7 @@ struct StudyScreen: View {
         case .meaning: return app.t("Что значит выделенное слово?", "What does the highlighted word mean?")
         case .word: return app.t("Какое немецкое слово стоит на месте выделенного?", "Which German word stands for the highlighted one?")
         case .preposition: return app.t("Какой предлог пропущен?", "Which preposition is missing?")
+        case .typed: return app.t("Напишите выделенное по-немецки, в начальной форме", "Type the highlighted part in German, in its dictionary form")
         }
     }
 
@@ -282,6 +328,7 @@ struct StudyScreen: View {
         case .meaning: return exercise.unit.sDe
         case .word: return exercise.unit.translation(app.lang)
         case .preposition: return exercise.unit.gapped
+        case .typed: return exercise.unit.translation(app.lang)
         }
     }
 
