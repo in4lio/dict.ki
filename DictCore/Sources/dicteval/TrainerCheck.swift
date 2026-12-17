@@ -160,6 +160,37 @@ enum TrainerSelfCheck {
         expect(p10.forgetChecks(except: [:]) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
                "a word whose preposition exercise is gone from the data loses its preposition check")
 
+        // The verb of a set phrase
+        let phrase = "phrase", verb = Check.id(phrase, .verb)
+        var verbProgress = TrainerProgress()
+        verbProgress.record(phrase, correct: true, now: start)
+        expect(!verbProgress.openChecks([phrase: [.verb]], now: start), "the verb waits for both first-day exercises")
+        verbProgress.record(phrase, correct: true, now: start)
+        verbProgress.openChecks([phrase: [.verb]], now: start)
+        expect(verb == "phrase#verb" && Check.unit(verb) == phrase && Check.kind(verb) == .verb
+               && !verbProgress.isDue(verb, now: tomorrow - 1) && verbProgress.isDue(verb, now: tomorrow),
+               "the phrase's #verb check opens at the start of the next day")
+        var verbSession = TrainerSession(plan: TrainerPlan(ids: [phrase], progress: verbProgress, now: tomorrow))
+        expect(verbSession.queue == [verb, phrase] && verbSession.exercise(for: verb, progress: verbProgress) == .verbGap,
+               "the verb gap comes before the meaning of the phrase")
+        verbSession.answer(correct: false, progress: &verbProgress, now: tomorrow)
+        expect(verbSession.queue == [phrase, verb] && verbProgress[verb].mistakes == 1 && verbProgress[phrase].mistakes == 0,
+               "a wrong verb brings back the verb alone")
+        verbSession.answer(correct: true, progress: &verbProgress, now: tomorrow)
+        verbSession.answer(correct: true, progress: &verbProgress, now: tomorrow)
+        expect(verbSession.isFinished && verbProgress[verb].step == 2 && verbProgress[phrase].step == 3
+               && TrainerPlan(ids: [phrase], progress: verbProgress, now: tomorrow + day).review == [verb],
+               "the verb climbs its own ladder and can be due on its own")
+        for _ in 0..<Ladder.learned { verbProgress.record(phrase, correct: true, now: tomorrow) }
+        expect(verbProgress.unitState(phrase) == .learning && verbProgress.forgetChecks(except: [:])
+               && verbProgress.unitState(phrase) == .learned, "a phrase needs its verb until the data removes the exercise")
+        verbProgress.markKnown(phrase, also: [.verb])
+        expect(verbProgress[verb].state == .learned && verbProgress.unitState(phrase) == .learned,
+               "marking a phrase as known includes the verb")
+        verbProgress.reset([phrase])
+        expect(verbProgress.checks(of: phrase) == [phrase] && verbProgress[phrase] == UnitProgress(),
+               "a reset clears both the phrase and its verb")
+
         // The data file
         guard let data = try? TrainerData(contentsOf: dataURL) else {
             expect(false, "the data file can be read: \(dataURL.path)")
@@ -221,6 +252,44 @@ enum TrainerSelfCheck {
         expect(TrainerUnit.gapped("Der Unfall [führte] {zu einem} Stau.") == "Der Unfall [führte] ___ einem Stau."
                && TrainerUnit.gapped("Alle [Überredung] {zum} Bleiben half nichts.") == "Alle [Überredung] ___ Bleiben half nichts.",
                "the preposition is left out and its article stays; a contracted form goes as a whole")
+        expect(TrainerUnit.verbGapped("Hier [spielt] Zeit [eine Rolle].", verb: "spielt") == "Hier ___ Zeit [eine Rolle]."
+               && TrainerUnit.verbGapped("Das [machte] [Eindruck] {auf uns}.", verb: "machte") == "Das ___ [Eindruck] {auf uns}."
+               && TrainerUnit.verbGapped("[Sag] bitte [Bescheid]!", verb: "Sag") == "___ bitte [Bescheid]!",
+               "the verb alone goes, leaving the phrase, preposition and punctuation in place")
+        expect(TrainerUnit.verbGapped("Ich [habe Zweifel] {an dem} Plan.", verb: "habe") == "Ich ___ [Zweifel] {an dem} Plan."
+               && TrainerUnit.verbGapped("Sie [machte] [sich Gedanken] {über uns}.", verb: "machte") == "Sie ___ [sich Gedanken] {über uns}."
+               && TrainerUnit.verbGapped("Wir müssen [in der Lage sein], zu helfen.", verb: "sein") == "Wir müssen [in der Lage] ___, zu helfen."
+               && TrainerUnit.verbGapped("Sie hat [nach dem Weg gefragt].", verb: "gefragt") == "Sie hat [nach dem Weg] ___.",
+               "a shared mark keeps the other words, even with an infinitive or participle")
+        expect(TrainerUnit.verbGapped("Ich habe [Zweifel].", verb: "habe") == "Ich habe [Zweifel]."
+               && TrainerUnit.verbGapped("[Spielt] ihr [Karten]?", verb: "Spiel") == "[Spielt] ihr [Karten]?",
+               "a verb gap never takes an unmarked word or part of a word")
+        let verbUnits = data.units.values.filter { $0.verbGap != nil }
+        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+            let demo = ["Verspätung haben": "hat", "nach dem Weg fragen": "gefragt", "Bescheid sagen": "Sag",
+                        "Überstunden machen": "machen", "Schlange stehen": "stehen", "den Tisch decken": "decken"]
+            expect(demo.allSatisfy { phrase, form in verbUnits.contains { $0.de == phrase && $0.verbGap?.right == form } },
+                   "all six demo phrases ask for their verb in the form of the example")
+        }
+        let extraChecks = data.extraChecks
+        expect(data.units.values.allSatisfy { (extraChecks[$0.id]?.contains(.verb) == true) == ($0.verbGap != nil) },
+               "only units with prepared verb options get the verb check")
+        let badVerbGaps = verbUnits.filter { unit in
+            guard unit.kind == "phrase", let gap = unit.verbGap else { return true }
+            let options = [gap.right] + gap.wrong
+            let original = MarkedText(unit.sDe), prompt = MarkedText(unit.verbGapped)
+            let words = original.pieces.filter { $0.mark == .word }.flatMap { $0.text.split(whereSeparator: \.isWhitespace) }
+            guard words.filter({ $0 == gap.right }).count == 1, prompt.plain.components(separatedBy: TrainerUnit.blank).count == 2,
+                  prompt.plain.replacingOccurrences(of: TrainerUnit.blank, with: gap.right) == original.plain,
+                  options.count == 4, Set(options.map { $0.lowercased() }).count == 4,
+                  options.allSatisfy({ $0.allSatisfy(\.isLetter) && $0.first?.isUppercase == gap.right.first?.isUppercase }) else { return true }
+            return ExplainLang.allCases.contains { lang in
+                let e = Exercise(unit: unit, kind: .verbGap, lang: lang, data: data, using: &generator)
+                return e.prompt != prompt || e.options.count != 4 || Set(e.options) != Set(options) || e.options[e.correct] != gap.right
+            }
+        }
+        expect(badVerbGaps.isEmpty, "each verb gap (\(verbUnits.count)) removes one marked token and offers it with three other forms in both languages"
+               + (badVerbGaps.isEmpty ? "" : ": " + badVerbGaps.prefix(5).map(\.de).joined(separator: " | ")))
         // "das Gespräch über" is an answer option; the card and the voice say "das Gespräch"
         let prepositionShown = data.units.values.filter { unit in
             guard let prep = unit.prep else { return false }

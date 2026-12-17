@@ -201,7 +201,13 @@ struct NodeScreen: View {
         }
         .onAppear {
             // `-autotrainerstudy` starts a session at once, for screenshots.
-            if ProcessInfo.processInfo.arguments.contains("-autotrainerstudy"), studying == nil, !plan.isEmpty, node.children.isEmpty { studying = plan }
+            if ProcessInfo.processInfo.arguments.contains("-autotrainerstudy"), studying == nil, node.children.isEmpty {
+                // The demo phrases come eighth, beyond the seven new words in a session.
+                if ProcessInfo.processInfo.arguments.contains("-autotrainerverb"),
+                   let phrase = trainer.units(under: node).first(where: { $0.verbGap != nil }) {
+                    studying = TrainerPlan(review: [Check.id(phrase.id, .verb)], fresh: [])
+                } else if !plan.isEmpty { studying = plan }
+            }
             // `-autotrainerreset` asks to reset this block's progress, for screenshots; `-autotrainerreset now` resets
             // it without asking, to check the reset itself where nothing can tap the button.
             if ProcessInfo.processInfo.arguments.contains("-autotrainerreset"), node.children.isEmpty, saved > 0 {
