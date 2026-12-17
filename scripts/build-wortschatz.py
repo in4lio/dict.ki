@@ -621,6 +621,22 @@ def block_nodes(name, group, ids):
     return [node('%s/%s' % (name, b['id']), b, children=[], units=ids.get((name, group['n'], b['id']), [])) for b in group['blocks']]
 
 
+def preposition_shown(unit):
+    """-> the preposition a word of the prepositions set takes in its sentence, as an answer option names it: "zu";
+    "mit … über" when the sentence has two; the line's own ("als") when the sentence marks none."""
+    found = [CONTRACTED.get(s.split()[0].lower(), s.split()[0].lower()) for s in marked(unit['sDe'], '{', '}') if s.split()]
+    return ' … '.join(found) if found else unit['gov'].split(' / ')[0].split(' + ')[0]
+
+
+def with_preposition(text, info):
+    """An answer option with the word's preposition: "führte (führen)" -> "führte zu (führen)", "stolz" -> "stolz auf"."""
+    base, preposition = info['base'], preposition_shown(info['unit'])
+    if text == base:
+        return '%s %s' % (base, preposition)
+    assert text.endswith(' (%s)' % base), text
+    return '%s %s (%s)' % (text[:-len(base) - 3], preposition, base)
+
+
 def write_app_file(groups, dictionary):
     """-> (counts for the report, the units of the previous file that are gone)"""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is not named in SET_ORDER: its units would be in no block'
@@ -660,10 +676,13 @@ def write_app_file(groups, dictionary):
                 near.append(o)
         unit['near'] = [o['unit']['id'] for o in near[:NEAR_UNITS]]
         form, how = form_in_sentence(info, dictionary)
+        # a word of the prepositions set is learned with its preposition, and every option names one: its wrong
+        # options come from that set too, or an option without a preposition would be ruled out at a glance
+        candidates = [o for o in near if o['unit']['gov']] if unit['gov'] else near
         wrong = []
         if how is not None:
             # prefer verbs that are reflexive like the unit, so that "sich" does not give the answer away
-            for o in sorted(near, key=lambda o: o['reflexive'] != info['reflexive']):
+            for o in sorted(candidates, key=lambda o: o['reflexive'] != info['reflexive']):
                 other = same_form(o, how, dictionary)
                 if other and other.lower() != form.lower():
                     wrong.append({'unit': o['unit']['id'], 'text': other if other == o['base'] else '%s (%s)' % (other, o['base'])})
@@ -674,8 +693,13 @@ def write_app_file(groups, dictionary):
             count['options show the form'] += 1
         else:
             unit['answer'] = info['base']
-            wrong = [{'unit': o['unit']['id'], 'text': o['base']} for o in near[:WRONG_OPTIONS]]
+            wrong = [{'unit': o['unit']['id'], 'text': o['base']} for o in candidates[:WRONG_OPTIONS]]
             count['options show the base form only'] += 1
+        if unit['gov']:
+            unit['answer'] = with_preposition(unit['answer'], info)
+            for w in wrong:
+                w['text'] = with_preposition(w['text'], first[w['unit']])
+            count['options name the preposition'] += 1
         unit['wrong'] = wrong
         count['units'] += 1
         count['units with fewer than 3 wrong options'] += len(wrong) < 3

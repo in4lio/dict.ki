@@ -157,6 +157,9 @@ The sets and runs are in `experiments/word-senses/`.
   preposition line, as on the card. The meaning to choose includes the preposition, so the learner sees the pair.
   The sentence in the learner's language marks only the word: its preposition often has no counterpart there
   (Russian says "wait" with no preposition for "warten auf").
+- In the prepositions set every option of the second exercise names its word's preposition, "führte zu
+  (führen)", "die Arbeit an": the set teaches the pair, not the word alone. The wrong options of such a word come
+  from the same set, so that each of them has a preposition too.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
 - New words are asked in random order: a block lists its words alphabetically, and that order hinted at the answer.
 - "I already know this" is a switch on the word's card. On, the word is learned for good. Off, it is new again.
