@@ -12,9 +12,12 @@ public enum Spoken {
         (#",\s*[-–][\p{L}]*"#, ""),                 // ", -en", ", –"
         (#"\s*/\s*"#, ", "),                        // "geben / sagen"
         (#"…|\.\.\."#, ""),
-        (#"\bjdm\b\.?"#, "jemandem"), (#"\bjdn\b\.?"#, "jemanden"), (#"\bjds\b\.?"#, "jemandes"),
-        (#"\bjmd\b\.?"#, "jemand"), (#"\bjmdm\b\.?"#, "jemandem"), (#"\bjmdn\b\.?"#, "jemanden"), (#"\bjmds\b\.?"#, "jemandes"),
-        (#"\betw\."#, "etwas"),
+        // The placeholders of a dictionary, in any letter case; the build script keeps typing away from the same ones
+        // (NOT_TYPED in scripts/build-wortschatz.py).
+        (#"(?i)\bj(m?)dm\b\.?"#, "jemandem"), (#"(?i)\bj(m?)dn\b\.?"#, "jemanden"), (#"(?i)\bj(m?)ds\b\.?"#, "jemandes"),
+        (#"(?i)\bj(m?)d\b\.?"#, "jemand"), (#"(?i)\bj-m\b"#, "jemandem"), (#"(?i)\bj-n\b"#, "jemanden"), (#"(?i)\bj-s\b"#, "jemandes"),
+        (#"(?i)\be-e\b"#, "eine"), (#"(?i)\be-m\b"#, "einem"), (#"(?i)\be-n\b"#, "einen"), (#"(?i)\be-r\b"#, "einer"),
+        (#"(?i)\be-s\b"#, "eines"), (#"(?i)\betw\b\.?"#, "etwas"),
         (#"\s+,"#, ","), (#",(\s*,)+"#, ","), (#"\s+"#, " "),
     ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
 

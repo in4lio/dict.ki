@@ -24,13 +24,18 @@ public struct TypedReference: Codable, Sendable, Hashable {
     public let prep: String?
     /// Frequent words of the dictionary one letter away from the word: typing one of them is another word, not a typo.
     public let near: [String]?
+    /// The words of a phrase typed only as they are, its articles, prepositions and pronouns, as the build script found
+    /// them with the dictionary: "seit" in "seit Jahren arbeiten". Without it the checker goes by its own list.
+    public let exact: [String]?
 
-    public init(article: String? = nil, sich: Reflexive? = nil, word: String, prep: String? = nil, near: [String]? = nil) {
+    public init(article: String? = nil, sich: Reflexive? = nil, word: String, prep: String? = nil, near: [String]? = nil,
+                exact: [String]? = nil) {
         self.article = article
         self.sich = sich
         self.word = word
         self.prep = prep
         self.near = near
+        self.exact = exact
     }
 
     /// The answer as the feedback shows it: "der Eindruck", "sich freuen auf", "(sich) entfernen".
@@ -93,10 +98,12 @@ public struct TypedResult: Sendable, Equatable {
 
     public init(checking typed: String, against reference: TypedReference) {
         // An answer far longer than the reference cannot be right, and comparing it letter by letter would cost time
-        // and memory for nothing: a pasted page is simply wrong.
-        let limit = reference.text.count * 2 + 16
-        guard typed.count <= limit else {
-            pieces = [Piece(text: String(typed.prefix(limit)) + "…", part: .word, right: false)]
+        // and memory for nothing: a pasted page is simply wrong. First a limit in bytes, before anything is cut into
+        // letters, since one letter can carry any number of combining marks; then one in letters, spaces aside.
+        var rest = typed.utf8.count <= Self.maxBytes ? typed.split(whereSeparator: \.isWhitespace).map(String.init) : []
+        let length = rest.reduce(rest.count) { $0 + $1.count }
+        guard typed.utf8.count <= Self.maxBytes, length <= reference.text.count * 2 + 16 else {
+            pieces = [Piece(text: Self.clipped(typed), part: .word, right: false)]
             wrong = Part.allCases.filter { part in
                 switch part {
                 case .article: return reference.article != nil
@@ -109,11 +116,10 @@ public struct TypedResult: Sendable, Equatable {
             capital = false
             return
         }
-        var rest = typed.split(whereSeparator: \.isWhitespace).map(String.init)
-        // A full stop or comma at the end is not part of the answer.
-        if let last = rest.last {
-            let cut = last.trimmingCharacters(in: CharacterSet(charactersIn: ".,;!?"))
-            if cut.isEmpty { rest.removeLast() } else { rest[rest.count - 1] = cut }
+        // A full stop or comma at the very end is not part of the answer; one before a word is.
+        if var last = rest.last {
+            while let end = last.last, ".,;!?".contains(end) { last.removeLast() }
+            if last.isEmpty { rest.removeLast() } else { rest[rest.count - 1] = last }
         }
         let wordCount = reference.word.split(separator: " ").count
         var pieces: [Piece] = []
@@ -157,7 +163,8 @@ public struct TypedResult: Sendable, Equatable {
             wrong.insert(.preposition)
         }
 
-        let (spelling, capital) = Self.spelling(of: rest, as: reference.word, near: reference.near ?? [])
+        let exact = reference.exact.map { Set($0.map { $0.lowercased() }) } ?? Self.grammatical
+        let (spelling, capital) = Self.spelling(of: rest, as: reference.word, near: reference.near ?? [], exact: exact)
         let wordRight = spelling == .exact || spelling == .typo
         if !rest.isEmpty { pieces.append(Piece(text: rest.joined(separator: " "), part: .word, right: wordRight)) }
         if !wordRight { wrong.insert(.word) }
@@ -174,17 +181,47 @@ public struct TypedResult: Sendable, Equatable {
     static let reflexives: Set<String> = ["sich", "mich", "dich", "uns", "euch", "mir", "dir"]
     static let prepositions: Set<String> = ["als", "an", "auf", "aus", "bei", "durch", "für", "gegen", "gegenüber", "hinter", "in",
                                             "mit", "nach", "neben", "ohne", "über", "um", "unter", "von", "vor", "wegen", "zu", "zwischen"]
-    /// Words of a phrase that carry its grammar: one letter off in them is a mistake, not a typo.
-    static let grammatical: Set<String> = articles.union(prepositions).union(reflexives).union([
-        "am", "ans", "aufs", "beim", "durchs", "fürs", "im", "ins", "übers", "ums", "unterm", "vom", "vorm", "zum", "zur",
-        "kein", "keine", "keinen", "keinem", "keiner", "keines", "es",
-    ])
+    /// Words of a phrase that carry its grammar: one letter off in them is a mistake, not a typo. For a reference
+    /// without `exact`. The build script keeps the same list, FUNCTION_WORDS, and its self-test compares the two; "sein"
+    /// is left out, since it is the verb of many phrases.
+    // function words: begin
+    public static let grammatical: Set<String> = [
+        "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "eines",
+        "kein", "keine", "keinen", "keinem", "keiner", "keines",
+        "ab", "an", "auf", "aus", "außer", "außerhalb", "bei", "bis", "durch", "entlang", "für", "gegen", "gegenüber", "hinter",
+        "in", "innerhalb", "mit", "nach", "neben", "ohne", "seit", "statt", "trotz", "über", "um", "unter", "von", "vor",
+        "während", "wegen", "zu", "zwischen",
+        "am", "ans", "aufs", "beim", "durchs", "fürs", "hinterm", "hinters", "im", "ins", "übers", "ums", "unterm", "unters",
+        "vom", "vorm", "vors", "zum", "zur",
+        "ich", "du", "er", "sie", "es", "wir", "ihr", "mich", "dich", "ihn", "uns", "euch", "mir", "dir", "ihm", "ihnen",
+        "sich", "man",
+        "meine", "meinen", "meinem", "meiner", "meines", "mein", "deine", "deinen", "deinem", "deiner", "deines", "dein",
+        "seine", "seinen", "seinem", "seiner", "seines", "ihre", "ihren", "ihrem", "ihrer", "ihres",
+        "unser", "unsere", "unseren", "unserem", "unserer", "unseres", "euer", "eure", "euren", "eurem", "eurer", "eures",
+        "dieser", "diese", "diesen", "diesem", "dieses",
+        "und", "oder", "aber", "dass", "ob", "wenn", "weil", "als", "wie", "denn", "sondern",
+    ]
+    // function words: end
+    /// The most an answer may hold, in bytes: far more than any reference with spaces around it.
+    public static let maxBytes = 1000
+
+    /// Text as the feedback, VoiceOver and the saved disagreements keep it: a pasted page is cut to its start.
+    public static func clipped(_ text: String, to scalars: Int = 80) -> String {
+        var kept = String.UnicodeScalarView()
+        var count = 0
+        for scalar in text.unicodeScalars {
+            if count == scalars { return String(kept) + "…" }
+            kept.append(scalar)
+            count += 1
+        }
+        return text
+    }
     /// The same word, but for letter case and "ae", "oe", "ue", "ss" for "ä", "ö", "ü", "ß": "fuer" is "für".
     static func same(_ typed: String, _ reference: String) -> Bool { distance(typed, to: reference).edits == 0 }
 
     /// Compares the typed words with the reference word by word: a phrase may have one typo in one of its words, not
     /// a word too many or too few.
-    static func spelling(of typed: [String], as reference: String, near: [String]) -> (Spelling, capital: Bool) {
+    static func spelling(of typed: [String], as reference: String, near: [String], exact: Set<String>) -> (Spelling, capital: Bool) {
         let words = reference.split(separator: " ").map(String.init)
         guard !typed.isEmpty, typed.count == words.count else { return (.different, false) }
         var typos: [(typed: String, reference: String)] = []
@@ -199,7 +236,7 @@ public struct TypedResult: Sendable, Equatable {
                 umlaut = true
             } else if d.edits == 1 {
                 typos.append((mine, theirs))
-                if words.count > 1 && grammatical.contains(theirs.lowercased()) { grammar = true }
+                if words.count > 1 && exact.contains(theirs.lowercased()) { grammar = true }
             } else {
                 return (.different, false)
             }
@@ -216,14 +253,16 @@ public struct TypedResult: Sendable, Equatable {
     /// The fewest edits that turn the typed word into the reference (a letter added, left out or replaced, two
     /// neighbours swapped), and the fewest of them that touch an umlaut or ß. "ae", "oe", "ue" and "ss" typed for an
     /// umlaut or ß of the reference are no edit. Letter case does not count. A digit, a sign or an emoji is never a
-    /// typo: an edit may only bring in a letter. Words too far apart in length to be one or two edits away come back
-    /// as three edits at once; only up to two matter to the checker.
+    /// typo: an edit may only bring in a letter, or replace or leave out a letter of the reference, whose hyphen stays.
+    /// Words too far apart in length to be one or two edits away come back as three edits at once; only up to two
+    /// matter to the checker.
     static func distance(_ typed: String, to reference: String) -> (edits: Int, umlauts: Int) {
         let t = Array(typed.lowercased()), r = Array(reference.lowercased())
         typealias Cost = (edits: Int, umlauts: Int)
         let far: Cost = (3, 0)
         let spelled = r.filter { spelledOut[$0] != nil }.count
         guard t.count <= r.count + spelled + 2, t.count + 2 >= r.count else { return far }
+        let tLetter = t.map(isLetter), rLetter = r.map(isLetter)
         let none: Cost = (Int.max / 2, 0)
         // Three rolling rows: a swap of neighbours looks two rows back, a spelled-out umlaut one row back.
         var before = Array(repeating: none, count: t.count + 1)
@@ -239,16 +278,16 @@ public struct TypedResult: Sendable, Equatable {
                 }
                 if i > 0 && j > 0 {
                     let same = r[i - 1] == t[j - 1]
-                    if same || t[j - 1].isLetter {
+                    if same || (tLetter[j - 1] && rLetter[i - 1]) {
                         consider(previous[j - 1], same ? 0 : 1, umlaut: !same && (isUmlaut(r[i - 1]) || isUmlaut(t[j - 1])))
                     }
                 }
                 if i > 0, j > 1, let spelled = spelledOut[r[i - 1]], t[j - 2] == spelled.0, t[j - 1] == spelled.1 {
                     consider(previous[j - 2], 0, umlaut: false)
                 }
-                if i > 0 { consider(previous[j], 1, umlaut: isUmlaut(r[i - 1])) }
-                if j > 0, t[j - 1].isLetter { consider(current[j - 1], 1, umlaut: isUmlaut(t[j - 1]) || spellsUmlaut(t, at: j - 1)) }
-                if i > 1, j > 1, r[i - 1] == t[j - 2], r[i - 2] == t[j - 1], r[i - 1] != r[i - 2] {
+                if i > 0, rLetter[i - 1] { consider(previous[j], 1, umlaut: isUmlaut(r[i - 1])) }
+                if j > 0, tLetter[j - 1] { consider(current[j - 1], 1, umlaut: isUmlaut(t[j - 1]) || spellsUmlaut(t, at: j - 1)) }
+                if i > 1, j > 1, r[i - 1] == t[j - 2], r[i - 2] == t[j - 1], r[i - 1] != r[i - 2], rLetter[i - 1], rLetter[i - 2] {
                     consider(before[j - 2], 1, umlaut: isUmlaut(r[i - 1]) || isUmlaut(r[i - 2]))
                 }
                 current[j] = best
@@ -262,6 +301,17 @@ public struct TypedResult: Sendable, Equatable {
     private static let spelledOut: [Character: (Character, Character)] = ["ä": ("a", "e"), "ö": ("o", "e"), "ü": ("u", "e"), "ß": ("s", "s")]
 
     private static func isUmlaut(_ c: Character) -> Bool { "äöüß".contains(c) }
+
+    /// One letter of an alphabet, checked on its Unicode scalars: not a digit, a sign or an emoji such as "🅰️", and not
+    /// a letter with marks heaped on it. "ü" typed as "u" and a combining mark is one letter.
+    private static func isLetter(_ c: Character) -> Bool {
+        let scalars = String(c).precomposedStringWithCanonicalMapping.unicodeScalars
+        guard scalars.count == 1, let scalar = scalars.first else { return false }
+        switch scalar.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .otherLetter: return true
+        default: return false
+        }
+    }
 
     /// An "e" added after "a", "o" or "u" spells an umlaut the reference does not have: "schoen" for "schon". Not
     /// after "eu", "au", "äu" or "qu", where "e" is a letter of its own: "neue", "blaue", "Quelle".
@@ -287,7 +337,8 @@ public struct TypedDisagreement: Codable, Sendable, Equatable {
 
 extension TrainerProgress {
     public mutating func recordDisagreement(_ unit: String, typed: String, now: Date) {
-        disagreements = (disagreements ?? []) + [TypedDisagreement(unit: unit, typed: typed, date: now)]
+        // a pasted page is kept as its start: the progress is written again after every answer
+        disagreements = (disagreements ?? []) + [TypedDisagreement(unit: unit, typed: TypedResult.clipped(typed), date: now)]
     }
 
     /// A unit made new again takes its disagreements with it: they were about answers that no longer count.

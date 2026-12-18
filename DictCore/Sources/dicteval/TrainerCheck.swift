@@ -499,6 +499,10 @@ enum TrainerSelfCheck {
         wiped.resetAll()
         expect(oneLeft == [TypedDisagreement(unit: "c", typed: "x", date: third)] && resetting.disagreements == nil && wiped.disagreements == nil,
                "a unit made new again takes its disagreements with it, and none left is no list at all")
+        var pasted = TrainerProgress()
+        pasted.recordDisagreement("t", typed: String(repeating: "Einkaufszettel", count: 100_000), now: third)
+        expect((pasted.disagreements?.first?.typed.unicodeScalars.count ?? 0) <= 81 && TypedResult.clipped("der Eindruk") == "der Eindruk",
+               "a pasted page is kept in the progress as its start, a short answer whole")
 
         // The checker of a typed answer
         let eindruck = TypedReference(article: "der", word: "Eindruck")
@@ -525,6 +529,10 @@ enum TrainerSelfCheck {
         let wartenForms = TypedReference(word: "warten", prep: "auf", near: ["waren"])
         let kasse = TypedReference(article: "die", word: "Kasse"), gehen = TypedReference(word: "gehen")
         let antrag = TypedReference(word: "einen Antrag stellen"), schlange = TypedReference(word: "Schlange stehen")
+        let email = TypedReference(word: "E-Mail schreiben"), seit = TypedReference(word: "seit Jahren arbeiten")
+        let ihnen = TypedReference(word: "ihnen helfen"), meinung = TypedReference(word: "seine Meinung sagen")
+        let jenseits = TypedReference(word: "jenseits der Grenze wohnen"), jenseitsBuilt = TypedReference(word: "jenseits der Grenze wohnen", exact: ["jenseits", "der"])
+        let lage = TypedReference(word: "in der Lage sein", exact: ["in", "der"])
         let cases: [(typed: String, reference: TypedReference, wrong: [TypedResult.Part], spelling: TypedResult.Spelling, capital: Bool, what: String)] = [
             ("der Eindruck", eindruck, [], .exact, false, "the reference itself"),
             ("  Der   EINDRUCK ", eindruck, [], .exact, false, "letter case and extra spaces do not count"),
@@ -618,6 +626,23 @@ enum TrainerSelfCheck {
             ("geh-n", gehen, [.word], .different, false, "nor a sign"),
             ("der " + String(repeating: "Eindruck", count: 200_000), eindruck, [.article, .word], .different, false, "a very long answer is wrong at once"),
             (String(repeating: "x ", count: 300), eindruck, [.article, .word], .different, false, "and so are many words"),
+            ("gehen" + String(repeating: " ", count: 22), gehen, [], .exact, false, "spaces around an answer do not make it long"),
+            ("  gehen" + String(repeating: " ", count: 400), gehen, [], .exact, false, "not even many"),
+            ("gehen" + String(repeating: "\u{301}", count: 3), gehen, [.word], .different, false, "a letter with marks heaped on it is no typo"),
+            ("lesen" + String(repeating: "\u{301}", count: 500_000), gehen, [.word], .different, false, "nor are half a million marks on one letter"),
+            ("scho\u{308}n", schoen, [], .exact, false, "an umlaut typed as a letter and a combining mark is the umlaut"),
+            ("gehe🅰️", gehen, [.word], .different, false, "a symbol that looks like a letter is no typo"),
+            ("warten !auf", warten, [.preposition], .exact, false, "a sign before the preposition is part of what was typed"),
+            ("warten auf!?", warten, [], .exact, false, "signs at the very end are not"),
+            ("EXMail schreiben", email, [.word], .different, false, "the hyphen of the reference is not replaced by a letter"),
+            ("EMail schreiben", email, [.word], .different, false, "nor left out"),
+            ("E-Mial schreiben", email, [], .typo, false, "a typo beside a hyphen is a typo"),
+            ("seitt Jahren arbeiten", seit, [.word], .grammar, false, "seit is a preposition of the phrase"),
+            ("ihnnen helfen", ihnen, [.word], .grammar, false, "ihnen is a pronoun of the phrase"),
+            ("seinee Meinung sagen", meinung, [.word], .grammar, false, "seine is a pronoun of the phrase"),
+            ("jenseitz der Grenze wohnen", jenseitsBuilt, [.word], .grammar, false, "a word of grammar the build script found with the dictionary"),
+            ("jenseitz der Grenze wohnen", jenseits, [], .typo, false, "without the build script's list the checker goes by its own"),
+            ("in der Lage sien", lage, [], .typo, false, "the verb sein of a phrase takes a typo"),
         ]
         var failedCases: [String] = []
         for c in cases {
@@ -635,7 +660,11 @@ enum TrainerSelfCheck {
                                                                             .init(text: "auf", part: .preposition, right: true)],
                "a right preposition typed without the word stays the preposition")
         let clock = ContinuousClock()
-        let long = clock.measure { _ = TypedResult(checking: String(repeating: "Einkaufszettel", count: 100_000), against: eindruck) }
+        var page: TypedResult?
+        let long = clock.measure { page = TypedResult(checking: String(repeating: "Einkaufszettel", count: 100_000), against: eindruck) }
+        let marks = clock.measure { _ = TypedResult(checking: "lesen" + String(repeating: "\u{301}", count: 500_000), against: gehen) }
+        expect(marks < .milliseconds(100) && (page?.pieces.first?.text.unicodeScalars.count ?? 0) <= 81,
+               "an answer is measured in bytes before it is cut into letters, and the feedback keeps a pasted page as its start (\(marks))")
         let zettel = TypedReference(article: "der", word: "Einkaufszettel")
         var stretched: TypedResult?
         let longWord = clock.measure { stretched = TypedResult(checking: "der " + String(repeating: "Einkauf", count: 5), against: zettel) }
@@ -762,7 +791,9 @@ enum TrainerSelfCheck {
                && Spoken.text("Ich bin (mir) sicher, dass es regnet.") == "Ich bin mir sicher, dass es regnet."
                && Spoken.text("auf/nach etwas schauen") == "auf, nach etwas schauen"
                && Spoken.text("die Arbeit") == "die Arbeit"
-               && Spoken.text("jmdn anrufen, jmdm helfen") == "jemanden anrufen, jemandem helfen",
+               && Spoken.text("jmdn anrufen, jmdm helfen") == "jemanden anrufen, jemandem helfen"
+               && Spoken.text("Jmdn anrufen, jd helfen, j-m etw geben") == "jemanden anrufen, jemand helfen, jemandem etwas geben"
+               && Spoken.text("E-Mail schreiben") == "E-Mail schreiben",
                "the notation of the dictionary is taken out or spelled out before reading")
         let notation = CharacterSet(charactersIn: "/+()[]{}…–·=").union(.decimalDigits)
         let unspeakable = data.units.values.filter { unit in
@@ -911,13 +942,20 @@ enum TrainerSelfCheck {
         // The typed exercise: the reference is short and clean, the card names it, and the checker takes it
         let typeable = data.units.values.filter { $0.typed != nil }
         let awkward = CharacterSet(charactersIn: "/…()[]{}+=.,;").union(.decimalDigits)
-        let placeholder = #"\b(jd[mnrs]|jmd[mns]?|etw|jemand\w*|etwas|[je]-[mnrse])\b"#
+        let placeholder = #"(?i)\b(jd[mnrs]?|jmd[mns]?|etw|jemand\w*|etwas|[je]-[mnrse])\b"#
+        // the notations a voice reads out are those that keep a unit from being typed
+        let notations = ["jd", "Jmd", "jdm", "JDN", "jds", "jmdm", "Jmdn", "jmds", "etw", "etw.", "j-n", "j-m", "j-s", "e-e", "e-m", "e-n", "e-r", "e-s"]
+        let unread = notations.filter { Spoken.text($0 + " helfen") == $0 + " helfen" || ($0 + " helfen").range(of: placeholder, options: .regularExpression) == nil }
+        expect(unread.isEmpty, "every placeholder, in any letter case, is read out and keeps its unit from being typed" + (unread.isEmpty ? "" : ": " + unread.joined(separator: ", ")))
         let badTyped = typeable.filter { unit in
             guard let typed = unit.typed else { return true }
             let card = TypedResult(checking: unit.spoken + (typed.prep.map { " " + $0 } ?? ""), against: typed)
             return typed.word.isEmpty || typed.word.unicodeScalars.contains { awkward.contains($0) }
                 || typed.word.range(of: placeholder, options: .regularExpression) != nil
                 || (unit.kind == "noun" && typed.article == nil)
+                // the build script marks at least the words of grammar the checker knows
+                || (typed.word.split(separator: " ").count > 1
+                    && typed.word.split(separator: " ").contains { TypedResult.grammatical.contains($0.lowercased()) && !(typed.exact ?? []).contains(String($0)) })
                 || typed.text.split(separator: " ").count > 4
                 || typed.article.map { unit.kind != "noun" || !["der", "die", "das"].contains($0) } ?? false
                 || typed.prep != unit.prep
@@ -934,10 +972,13 @@ enum TrainerSelfCheck {
                               "nach dem Weg fragen": "nach dem Weg fragen", "Schlange stehen": "Schlange stehen", "lesen": "lesen"]
             let otherWords = [("warten", "waren auf"), ("tragen", "trafen"), ("lesen", "loesen"), ("vergessen", "vergiessen"),
                               ("verpassen", "verlassen"), ("der Topf, Pl. Töpfe", "der Kopf")]
-            let typos = [("Schlange stehen", "Schlange stehn"), ("warten", "warte auf"), ("sich ärgern", "sich aergen ueber")]
+            let typos = [("Schlange stehen", "Schlange stehn"), ("warten", "warte auf"), ("sich ärgern", "sich aergen ueber"),
+                         ("Überstunden machen", "Überstunde machen")]
+            let grammar = [("nach dem Weg fragen", "nachh dem Weg fragen"), ("den Tisch decken", "dem Tisch decken")]
             let missing = references.filter { demoUnit($0.key)?.typed?.text != $0.value }.map(\.key)
                 + otherWords.filter { de, typed in demoUnit(de)?.typed.map { TypedResult(checking: typed, against: $0).spelling } != .otherWord }.map { $0.1 }
                 + typos.filter { de, typed in demoUnit(de)?.typed.map { TypedResult(checking: typed, against: $0) }.map { $0.isRight && $0.spelling == .typo } != true }.map { $0.1 }
+                + grammar.filter { de, typed in demoUnit(de)?.typed.map { TypedResult(checking: typed, against: $0).spelling } != .grammar }.map { $0.1 }
             expect(missing.isEmpty, "sample demo units are typed in their dictionary form, a frequent word one letter off (also a form, or with an umlaut spelled out) is another word, and a form of the word itself is a typo"
                    + (missing.isEmpty ? "" : ": " + missing.joined(separator: " | ")))
         }

@@ -29,7 +29,7 @@ struct TypedInputBar: View {
     @FocusState private var focused: Bool
     /// When the bar came up. "I don't know" stands where "Next" stood, so the second tap of a quick double tap on
     /// "Next" would land on it and count a mistake the learner never made.
-    @State private var shownAt = Date.now
+    @State private var shownAt = ContinuousClock.now
 
     private static let letters = ["ä", "ö", "ü", "ß"]
 
@@ -43,6 +43,10 @@ struct TypedInputBar: View {
                 .submitLabel(.done)
                 .focused($focused)
                 .onSubmit(submit)
+                // A pasted page is cut to what the checker reads at all, so that it is not kept, shown or read out whole.
+                .onChange(of: text) { _, new in
+                    if new.utf8.count > TypedResult.maxBytes { text = TypedResult.clipped(new, to: TypedResult.maxBytes / 4 - 1) }
+                }
                 .accessibilityLabel(app.t("Ответ по-немецки", "Answer in German"))
                 .accessibilityIdentifier("typedAnswerField")
                 .padding(.horizontal, 14).padding(.vertical, 11)
@@ -98,7 +102,8 @@ struct TypedInputBar: View {
     /// the right one is shown, without making the learner type something to get there.
     private var checkButton: some View {
         Button {
-            if Date.now.timeIntervalSince(shownAt) >= 0.5 { check() }
+            // the monotonic clock: a clock set back while the field is open would hold the button for that long
+            if ContinuousClock.now - shownAt >= .milliseconds(500) { check() }
         } label: {
             Text(text.trimmingCharacters(in: .whitespaces).isEmpty ? app.t("Не знаю", "I don't know") : app.t("Проверить", "Check"))
                 .frame(maxWidth: .infinity)
@@ -224,7 +229,7 @@ struct TypedFeedback: View {
         let names: [TypedResult.Part: String] = [
             .article: app.t("артикль", "article"), .sich: "sich", .word: app.t("слово", "word"), .preposition: app.t("предлог", "preposition"),
         ]
-        let answer = app.t("Ваш ответ: ", "Your answer: ") + attempt.text
+        let answer = app.t("Ваш ответ: ", "Your answer: ") + TypedResult.clipped(attempt.text)
         guard !result.wrong.isEmpty else { return answer }
         return answer + ". " + app.t("Неверно: ", "Wrong: ") + result.wrong.compactMap { names[$0] }.joined(separator: ", ")
     }
