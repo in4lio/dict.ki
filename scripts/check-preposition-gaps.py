@@ -45,11 +45,13 @@ def check_siblings(folder):
         subprocess.run([sys.executable, '-I', str(SCRIPT), '--sets', str(folder), '--gap-tasks'],
                        check=True, stdout=subprocess.PIPE)
         tasks = (folder / 'build/gap-tasks.tsv').read_text(encoding='utf-8').splitlines()
-        document = json.loads((folder / 'build/wortschatz.json').read_text(encoding='utf-8'))
+        document = json.loads((folder / 'build/app/praepositionen.wortschatz').read_text(encoding='utf-8'))
         return [s.split('\t') for s in tasks if not s.startswith('#')], {u['prep']: u for u in document['units']}
 
     prepared = folder / 'prepared'
     (prepared / 'praepositionen').mkdir(parents=True)
+    # no namespace: the ids in the file for the app are the ids in the build, which gaps.tsv is keyed by
+    (folder / 'namespace.txt').write_text('-\n', encoding='utf-8')
     (folder / 'wortschatz_praepositionen.md').write_text(
         '## Verben\n### Mit Akkusativ\n- sich freuen · auf + Akk. — предвкушать\n- sich freuen · über + Akk. — радоваться\n',
         encoding='utf-8')

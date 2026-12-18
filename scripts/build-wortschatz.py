@@ -1,8 +1,8 @@
 #!/usr/bin/python3 -I
 # -*- coding: utf-8 -*-
-"""Builds the file the app's trainer reads from a folder of word sets.
+"""Builds the files the app's trainer reads, one per word set, from a folder of word sets.
 
-    /usr/bin/python3 -I scripts/build-wortschatz.py            # builds the sets and writes the file for the app
+    /usr/bin/python3 -I scripts/build-wortschatz.py            # builds the sets and writes their files for the app
     /usr/bin/python3 -I scripts/build-wortschatz.py --report   # the same, and prints coverage and differences
     /usr/bin/python3 -I scripts/build-wortschatz.py --tasks    # the same, and writes one task file per block
     /usr/bin/python3 -I scripts/build-wortschatz.py --gap-tasks  # the same, and lists the preposition exercises a model
@@ -11,8 +11,8 @@
     /usr/bin/python3 -I scripts/build-wortschatz.py --question-tasks  # likewise for questions (build/question-tasks.tsv)
     /usr/bin/python3 -I scripts/build-wortschatz.py --check <sets>/prepared/themen/01-01.tsv ...
                                                                # checks these prepared files only; writes nothing
-    /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets --app my-sets/build/wortschatz.json
-                                                               # another folder of sets, another file for the app
+    /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets --out my-sets/build/app
+                                                               # another folder of sets, another folder for its files
     /usr/bin/python3 -I scripts/build-wortschatz.py --self-test  # checks what the typed exercise is built from on
                                                                  # sample lines; writes nothing
 
@@ -20,10 +20,24 @@ Which sets: private/wortschatz when that folder is there (the owner's own sets; 
 repository), otherwise demo-set. --sets <folder> names another folder; it takes the sets, the prepared files and
 build/ from there.
 
-Which file for the app: DictKI/Resources/wortschatz.json for the private sets (git ignores it; the app reads it when it
-is there) and DictKI/Resources/wortschatz-demo.json for the demo set. Any other folder is written to
-<folder>/build/wortschatz.json unless --app <file> names a file. The file holds the tree of groups and blocks, and for
-every unit what the trainer shows and the answer options of the two choice exercises.
+Which files for the app: one per set, "<set id>.wortschatz". The demo sets go into DictKI/Resources, and the app ships
+with them. Any other folder, the owner's own sets among them, goes into <folder>/build/app unless --out <folder> names
+another; such files are opened on the phone from Files or by AirDrop, and the app keeps them beside the demo sets. A file
+holds one set: its tree of groups and blocks, and for every unit what the trainer shows and the options of its exercises.
+Its references stay inside the set, so that a set can be added and taken away on its own: the wrong options of a unit
+come from its own set.
+
+A folder of sets names its namespace in namespace.txt, one line besides "#" comments. A set is then "<namespace>.<name>"
+("demo.themen" for wortschatz_themen.md), and the id of a unit in the app is made from the namespace and its id in the
+build, so that sets of different folders never share an id. "-" stands for no namespace: a set is named by its file
+alone and its units keep the ids they had before namespaces, under which a phone keeps its learner's progress (the
+owner's own sets). In the build, in the prepared files and in the task files a unit is always known by its id in the
+build, made from its file and its line.
+
+The script keeps revisions.txt in the folder of sets: the revision of each set, which grows by one whenever the file of
+the set comes out different. Of two copies of a set, the one the app ships with and one opened on the phone, the app
+keeps the one of the higher revision. Commit revisions.txt with the sets. A set that is no longer built loses its file
+but keeps its line, so that its revisions go on growing if it comes back.
 
 The preposition exercise of a word of the prepositions set leaves the first preposition out of its sentence. Its wrong
 options come from prepared/gaps.tsv: one line per unit, "<unit id> <TAB> <word> <TAB> <right> <TAB> <wrong, wrong, wrong>",
@@ -80,12 +94,13 @@ dictionary entry and its examples carry the meaning the set gives: that needs a 
 Sentences in the meaning of the set, their translations and the English meanings are prepared by a large language
 model, block by block: a task file from <sets>/build/tasks/ and the instructions for prepared lines go in, a file
 <sets>/prepared/<set>/<group>-<block>.tsv comes back. The script checks every such line and copies the lines that
-pass into sets.json.
+pass into build/sets.json, a record of what was read, which nothing else reads.
 
 Standard library only.
 """
 import collections
 import contextlib
+import copy
 import datetime
 import difflib
 import functools
@@ -118,18 +133,22 @@ EXAMPLES_PER_WORD = 3
 RESOURCES = os.path.join(REPO, 'DictKI', 'Resources')
 
 
-def app_file_for(sets):
-    """-> the file inside the app that a folder of sets is built into. The app reads wortschatz.json when it is there
-    (private sets; the file is ignored by git) and wortschatz-demo.json otherwise. Any other folder gets a file of its
-    own, so that it cannot replace either by accident."""
-    if os.path.abspath(sets) == PRIVATE_SETS:
-        return os.path.join(RESOURCES, 'wortschatz.json')
+def app_folder_for(sets):
+    """-> the folder the files of a folder of sets are written to: the app's resources for the demo sets, which the app
+    ships with, and <sets>/build/app for any other folder, the owner's own sets among them. Those never go into the
+    app: they follow a textbook, and the app takes them from a file opened on the phone."""
     if os.path.abspath(sets) == DEMO_SETS:
-        return os.path.join(RESOURCES, 'wortschatz-demo.json')
-    return os.path.join(sets, 'build', 'wortschatz.json')
+        return RESOURCES
+    return os.path.join(sets, 'build', 'app')
 
 
-APP = app_file_for(SETS)
+APP = app_folder_for(SETS)
+# The format of a file for the app; the app opens the formats it knows and asks for a newer version for the others.
+FORMAT = 2
+EXTENSION = '.wortschatz'
+NAMESPACE = re.compile(r'[a-z][a-z0-9_]*')
+# what the app accepts as the id of a set: it names the set's file on the phone
+SET_ID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*')
 # a set whose file holds several groups needs a name of its own, here or in a "# " line of the file; the other sets
 # are named by their one group
 SET_TITLES = {'themen': {'de': 'Themen', 'ru': 'Тематическая лексика', 'en': 'Topics'}}
@@ -748,7 +767,32 @@ def load_prepared(groups, dictionary):
 # ---- the file for the app ----
 
 def unit_id(file, key):
+    """-> the id of a unit in the build: the prepared files and the task files know a unit by it."""
     return hashlib.sha1((file + '\n' + key).encode('utf-8')).hexdigest()[:12]
+
+
+def app_unit_id(namespace, unit):
+    """-> the id of a unit in the file for the app: its id in the build, or one made from it and the namespace."""
+    return hashlib.sha1((namespace + '\n' + unit).encode('utf-8')).hexdigest()[:12] if namespace else unit
+
+
+def read_namespace(folder):
+    """-> the namespace of a folder of sets, from its namespace.txt; '' for "-", no namespace."""
+    path = os.path.join(folder, 'namespace.txt')
+    where = os.path.relpath(path, REPO)
+    try:
+        with open(path, encoding='utf-8') as source:
+            lines = [line.strip() for line in source if line.strip() and not line.lstrip().startswith('#')]
+    except OSError:
+        sys.exit('%s is missing: it names the namespace of these sets, or "-" for none' % where)
+    if len(lines) != 1 or not (lines[0] == '-' or NAMESPACE.fullmatch(lines[0])):
+        sys.exit('%s: one line, a namespace of small Latin letters, digits and "_" that starts with a letter, '
+                 'or "-" for none' % where)
+    return '' if lines[0] == '-' else lines[0]
+
+
+def set_id(namespace, name):
+    return namespace + '.' + name if namespace else name
 
 
 def joined(form):
@@ -1524,14 +1568,16 @@ def one_unit_per_line(everywhere):
     return infos, first
 
 
-def write_app_file(groups, dictionary):
-    """-> (counts for the report, the units of the previous file that are gone)"""
+def write_app_file(groups, dictionary, namespace):
+    """-> (counts for the report, the file of each set for the app, without its revision)"""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is named neither in order.txt nor in SET_ORDER: its units would be in no block'
     everywhere = app_units(groups)
     infos, first = one_unit_per_line(everywhere)
-    # wrong options come from units of the same kind; the few adverbs, prepositions and unclassified words share one pool
+    # wrong options come from units of the same kind; the few adverbs, prepositions and unclassified words share one
+    # pool. Each set has pools of its own: its file stands on its own in the app.
     def pool(info):
-        return info['unit']['kind'] if info['unit']['kind'] in ('verb', 'noun', 'adj', 'phrase') else 'other'
+        kind = info['unit']['kind']
+        return info['file'], kind if kind in ('verb', 'noun', 'adj', 'phrase') else 'other'
     by_kind, governing = collections.defaultdict(list), collections.defaultdict(list)
     for info in infos:
         by_kind[pool(info)].append(info)
@@ -1620,40 +1666,120 @@ def write_app_file(groups, dictionary):
         count['units'] += 1
         count['units with fewer than 3 wrong options'] += len(wrong) < 3
 
-    ids = {(i['file'], i['group'], i['block']): [] for i in everywhere}
-    for info in everywhere:
-        ids[(info['file'], info['group'], info['block'])].append(info['unit']['id'])
-    nodes = []
-    for name in SET_ORDER:
-        mine = [g for g in groups if g['file'] == name]
-        # a set with a "# " title, and the topics, hold their groups; any other set is its one group
-        titled = next((g['set_title'] for g in mine if g['set_title']), None) or SET_TITLES.get(name)
-        if titled:
-            nodes.append(dict(titled, id=name, units=[], children=[
-                node('%s/%02d' % (name, g['n']), g, units=[], children=block_nodes(name, g, ids)) for g in mine]))
-        else:
-            assert len(mine) <= 1, 'wortschatz_%s.md has several "## " groups and no "# " title' % name
-            for g in mine:
-                nodes.append(node(name, g, units=[], children=block_nodes(name, g, ids)))
     count['gap problems'] = gap_problems
     count['gap tasks'] = gap_tasks
     count['phrases'] = phrase_counts
     add_verb_gaps(infos, dictionary, count)
     add_questions(infos, dictionary, count)
-    document = {'version': 1, 'nodes': nodes, 'units': [i['unit'] for i in infos]}
-    assert len({u['id'] for u in document['units']}) == len(document['units']), 'two units have the same id'
-    # a unit's id comes from its German line: a line edited in a set is a new unit for the app, and the progress
-    # the learner saved for the old one no longer applies
-    try:
-        with open(APP, encoding='utf-8') as old:
-            before = {u['id']: u['de'] for u in json.load(old)['units']}
-    except (OSError, ValueError, KeyError):
-        before = {}
-    os.makedirs(os.path.dirname(APP), exist_ok=True)
-    with open(APP, 'w', encoding='utf-8') as out:
-        json.dump(document, out, ensure_ascii=False, separators=(',', ':'))
-        out.write('\n')
-    return count, sorted(de for i, de in before.items() if i not in first)
+    ids = {(i['file'], i['group'], i['block']): [] for i in everywhere}
+    for info in everywhere:
+        ids[(info['file'], info['group'], info['block'])].append(info['unit']['id'])
+    sets = []
+    for position, name in enumerate(SET_ORDER, 1):
+        mine = [g for g in groups if g['file'] == name]
+        if not mine:
+            continue
+        # a set with a "# " title, and the topics, hold their groups; any other set is its one group
+        titled = next((g['set_title'] for g in mine if g['set_title']), None) or SET_TITLES.get(name)
+        if titled:
+            top = dict(titled, id=name, units=[], children=[
+                node('%s/%02d' % (name, g['n']), g, units=[], children=block_nodes(name, g, ids)) for g in mine])
+        else:
+            assert len(mine) == 1, 'wortschatz_%s.md has several "## " groups and no "# " title' % name
+            top = node(name, mine[0], units=[], children=block_nodes(name, mine[0], ids))
+        sets.append(set_document(namespace, name, position, top, [i['unit'] for i in infos if i['file'] == name]))
+    return count, sets
+
+
+def set_document(namespace, name, position, top, units):
+    """-> the file of one set for the app, without its revision. The ids of its units carry the namespace, the ids of its
+    groups and blocks stand under the id of the set, and a reference to a unit outside the set stops the build. The
+    units and nodes given stay as they are."""
+    top, units = copy.deepcopy(top), copy.deepcopy(units)
+    ident = set_id(namespace, name)
+    assert SET_ID.fullmatch(ident), 'the set id %r is not one the app accepts' % ident
+    own = {u['id'] for u in units}
+    assert len(own) == len(units), 'two units of %s have the same id' % ident
+
+    def renamed(unit):
+        assert unit in own, 'a unit of %s refers to a unit of another set: %s' % (ident, unit)
+        return app_unit_id(namespace, unit)
+
+    for unit in units:
+        unit['id'] = renamed(unit['id'])
+        unit['near'] = [renamed(u) for u in unit['near']]
+        for wrong in unit['wrong']:
+            wrong['unit'] = renamed(wrong['unit'])
+
+    def walk(n):
+        assert n['id'] == name or n['id'].startswith(name + '/'), n['id']
+        n['id'] = ident + n['id'][len(name):]
+        n['units'] = [renamed(u) for u in n['units']]
+        for child in n['children']:
+            walk(child)
+
+    walk(top)
+    return {'format': FORMAT, 'id': ident, 'order': position, 'node': top, 'units': units}
+
+
+def compact(document):
+    return json.dumps(document, ensure_ascii=False, separators=(',', ':'))
+
+
+def write_set_files(sets, folder, out):
+    """Writes the file of each set into `out`, with its revision from <folder>/revisions.txt, which it keeps up to date,
+    and takes away the files of sets of this folder that are no longer built.
+    -> (the units of the previous files that are gone or have a new id, the sets whose revision grew, the files taken
+    away)"""
+    path = os.path.join(folder, 'revisions.txt')
+    known = {}
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as source:
+            for number, line in enumerate(source, 1):
+                if line.strip() and not line.startswith('#'):
+                    fields = line.split()
+                    if len(fields) != 3 or not fields[1].isdigit():
+                        source_error(path, number, 'not "<set id> <revision> <sha256>"')
+                    known[fields[0]] = (int(fields[1]), fields[2])
+    os.makedirs(out, exist_ok=True)
+    gone, grown = [], []
+    for document in sets:
+        ident = document['id']
+        digest = hashlib.sha256(compact(document).encode('utf-8')).hexdigest()
+        revision, before = known.get(ident, (0, None))
+        if digest != before:
+            revision += 1
+            known[ident] = (revision, digest)
+            grown.append('%s %d' % (ident, revision))
+        target = os.path.join(out, ident + EXTENSION)
+        # a unit's id comes from its German line: a line edited in a set is a new unit for the app, and the progress
+        # the learner saved for the old one no longer applies
+        try:
+            with open(target, encoding='utf-8') as old:
+                previous = {u['id']: u['de'] for u in json.load(old)['units']}
+        except (OSError, ValueError, KeyError, TypeError):
+            previous = {}
+        built = {u['id'] for u in document['units']}
+        gone += sorted(de for i, de in previous.items() if i not in built)
+        final = dict(format=document['format'], id=ident, revision=revision,
+                     **{k: v for k, v in document.items() if k not in ('format', 'id')})
+        with open(target, 'w', encoding='utf-8') as file:
+            file.write(compact(final) + '\n')
+    removed = []
+    for ident in sorted(set(known) - {d['id'] for d in sets}):
+        stale = os.path.join(out, ident + EXTENSION)
+        if os.path.exists(stale):
+            os.remove(stale)
+            removed.append(os.path.relpath(stale, REPO))
+    if grown or not os.path.exists(path):
+        with open(path, 'w', encoding='utf-8') as file:
+            file.write('# The revision of each set of this folder and the sha256 of its file without the revision.\n'
+                       '# scripts/build-wortschatz.py raises a revision by one whenever the file of its set comes out\n'
+                       '# different; of two copies of a set the app keeps the one of the higher revision. Keep this\n'
+                       '# file with the sets.\n')
+            for ident in sorted(known):
+                file.write('%s %d %s\n' % (ident, known[ident][0], known[ident][1]))
+    return gone, grown, removed
 
 
 def forms_set(text):
@@ -1962,6 +2088,42 @@ def self_test(dictionary):
              '### C — В {unregelmaessige_verben}\n- lesen · liest, las, hat gelesen — читать\n', 'wortschatz_x.md: "lesen"')):
         refused = refusal(text)
         expect(said in refused, 'a set with %s: %r' % (what, refused))
+    # the file of a set: ids with the namespace and every reference inside the set; without a namespace nothing changes
+    units = [{'id': 'a1', 'de': 'der Tisch', 'near': ['b2'], 'wrong': [{'unit': 'b2', 'text': 'der Hund'}]},
+             {'id': 'b2', 'de': 'der Hund', 'near': ['a1'], 'wrong': []}]
+    top = {'id': 'themen', 'de': 'Themen', 'ru': 'Темы', 'units': [],
+           'children': [{'id': 'themen/01-01', 'de': 'A', 'ru': 'А', 'units': ['a1', 'b2'], 'children': []}]}
+    demo, plain_ids = set_document('demo', 'themen', 2, top, units), set_document('', 'themen', 2, top, units)
+    table, tisch, hund = demo['units'], app_unit_id('demo', 'a1'), app_unit_id('demo', 'b2')
+    expect(demo['id'] == 'demo.themen' and demo['order'] == 2 and demo['node']['id'] == 'demo.themen'
+           and demo['node']['children'][0]['id'] == 'demo.themen/01-01' and demo['node']['children'][0]['units'] == [tisch, hund]
+           and [u['id'] for u in table] == [tisch, hund] and table[0]['near'] == [hund] and table[0]['wrong'][0]['unit'] == hund
+           and len({tisch, hund, 'a1', 'b2'}) == 4 and units[0]['id'] == 'a1' and top['id'] == 'themen',
+           'a set with a namespace: %s' % compact(demo))
+    expect(plain_ids['id'] == 'themen' and plain_ids['node'] == top and plain_ids['units'] == units,
+           'a set without a namespace keeps its ids: %s' % compact(plain_ids))
+    try:
+        set_document('demo', 'themen', 1, top, units[:1])
+        expect(False, 'a reference to a unit of another set is refused')
+    except AssertionError:
+        pass
+    # revisions: the same file keeps its revision, a changed one gets the next, a set no longer built loses its file
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, 'app')
+        other = set_document('demo', 'verben', 1, dict(top, id='verben', children=[]), [])
+        runs = [write_set_files([demo, other], folder, out), write_set_files([demo, other], folder, out)]
+        changed = copy.deepcopy(demo)
+        changed['units'][1]['de'] = 'der Hund, -e'
+        runs.append(write_set_files([changed], folder, out))
+        with open(os.path.join(out, 'demo.themen' + EXTENSION), encoding='utf-8') as file:
+            written = json.load(file)
+        with open(os.path.join(folder, 'revisions.txt'), encoding='utf-8') as file:
+            recorded = [line.split()[:2] for line in file if not line.startswith('#')]
+        expect(runs[0][1] == ['demo.themen 1', 'demo.verben 1'] and runs[1] == ([], [], []) and runs[2][1] == ['demo.themen 2']
+               and runs[2][2] == [os.path.relpath(os.path.join(out, 'demo.verben' + EXTENSION), REPO)]
+               and list(written)[:4] == ['format', 'id', 'revision', 'order'] and written['revision'] == 2
+               and recorded == [['demo.themen', '2'], ['demo.verben', '1']] and os.listdir(out) == ['demo.themen' + EXTENSION],
+               'revisions of the files of sets: %s, %s, %s' % (runs, recorded, os.listdir(out)))
     print('the typed exercise: %d of %d samples as expected' % (total - failed, total))
     return failed
 
@@ -1980,13 +2142,15 @@ def option(name):
 
 def main():
     global SETS, OUT, PREPARED, TASKS, APP, SET_ORDER
-    sets, app_file = option('--sets'), option('--app')
+    if '--app' in sys.argv[1:]:
+        sys.exit('--app is gone: each set has a file of its own, and --out <folder> names the folder for them')
+    sets, out = option('--sets'), option('--out')
     if sets:
         SETS = sets
         OUT, PREPARED, TASKS = os.path.join(SETS, 'build', 'sets.json'), os.path.join(SETS, 'prepared'), os.path.join(SETS, 'build', 'tasks')
-        APP = app_file_for(SETS)
-    if app_file:
-        APP = app_file
+        APP = app_folder_for(SETS)
+    if out:
+        APP = out
     # a folder of sets can give its own order of the sets
     if os.path.exists(os.path.join(SETS, 'order.txt')):
         with open(os.path.join(SETS, 'order.txt'), encoding='utf-8') as order:
@@ -1994,6 +2158,7 @@ def main():
     dictionary = Dictionary(DICT)
     if '--self-test' in sys.argv[1:]:
         sys.exit(1 if self_test(dictionary) else 0)
+    namespace = read_namespace(SETS)
     groups = read_sets(dictionary)
     prepared, problems = load_prepared(groups, dictionary)
     if '--check' in sys.argv[1:]:
@@ -2009,7 +2174,8 @@ def main():
             print(line)
         print('%d files checked: %s' % (len(files), 'no problems' if not mine and not absent else '%d problems' % (len(mine) + len(absent))))
         sys.exit(1 if mine or absent else 0)
-    app, gone = write_app_file(groups, dictionary)
+    app, documents = write_app_file(groups, dictionary, namespace)
+    gone, grown, removed = write_set_files(documents, SETS, APP)
     for group in groups:
         for block in group['blocks']:
             for item in block['items']:
@@ -2078,10 +2244,14 @@ def main():
                 out.write('\t'.join(row) + '\n')
         print('wrote %d questions to check to %s' % (len(app['question tasks']), os.path.relpath(tasks, REPO)))
     if gone:
-        print('\n%d units of the previous file for the app are gone or have a new id; progress saved for them on the phone no longer applies:' % len(gone))
+        print('\n%d units of the previous files for the app are gone or have a new id; progress saved for them on a phone no longer applies:' % len(gone))
         for de in gone:
             print('   ', de)
-    print('\nwrote %s and %s' % (os.path.relpath(OUT, REPO), os.path.relpath(APP, REPO)))
+    if grown:
+        print('\nnew revisions: ' + ', '.join(grown))
+    for path in removed:
+        print('taken away, its set is no longer built: ' + path)
+    print('\nwrote %s and %d files of sets to %s' % (os.path.relpath(OUT, REPO), len(documents), os.path.relpath(APP, REPO)))
 
 
 if __name__ == '__main__':
