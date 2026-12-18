@@ -51,7 +51,7 @@ public enum ModelChoice: String, CaseIterable, Sendable, Codable, Identifiable {
     /// Short note shown under the model name in settings (Russian, English).
     public var note: (ru: String, en: String)? {
         switch self {
-        case .gemma4_e2b: return ("рекомендуется: быстрая, хорошо знает немецкую грамматику", "recommended: fast, good German grammar")
+        case .gemma4_e2b: return ("быстрая, хорошо знает немецкую грамматику", "fast, good German grammar")
         case .gemma4_e4b: return ("самая точная, но большая: может не поместиться в память", "most accurate but large: may not fit in memory")
         case .qwen3_4b: return ("точно находит слова, но медленнее и слабее в пояснениях", "finds words accurately, but slower and weaker at explanations")
         case .qwen35_2b: return ("самая лёгкая, чаще ошибается", "lightest, makes more mistakes")
