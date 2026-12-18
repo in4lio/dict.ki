@@ -163,12 +163,9 @@ struct NodeScreen: View {
                     if let title = node.title(app.lang) { Text(title).font(.subheadline).foregroundStyle(theme.secondaryInk) }
                     ProgressSquares(node: node)
                     ProgressLine(counts: counts)
-                    if plan.newWordsPaused {
-                        Text(app.t("В сумме по всем наборам осталось не меньше \(TrainerPlan.pauseNewAt) повторений. Чтобы учить новые слова, выберите блок без повторений на сегодня.",
-                                   "At least \(TrainerPlan.pauseNewAt) reviews are due across all sets. To study new words, choose a block with no reviews due."))
-                            .font(.subheadline).foregroundStyle(theme.secondaryInk)
-                    }
-                    // The button is the status: it names what the session will hold, or why there is none now.
+                    // The button is the status: it names what the session will hold, or why there is none now. While
+                    // new words are paused it says "Repeat"; a line explaining the pause was more puzzling than helpful
+                    // (the owner, 18 December 2026).
                     Button { studying = plan } label: {
                         Text(studyTitle(trainer.studyState(node, plan: plan))).font(.headline).frame(maxWidth: .infinity)
                     }
