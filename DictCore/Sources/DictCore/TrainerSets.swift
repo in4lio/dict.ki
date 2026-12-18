@@ -23,10 +23,13 @@ public struct TrainerSetFile: Sendable, Equatable {
     /// A larger file is not read at all. The largest set of the owner is under a megabyte.
     public static let maxBytes = 32 << 20
     /// No real set comes near these. A file past them could hold the app for minutes or fill its memory in an exercise
-    /// (Astra's review of 18 December 2026). On that day the longest text of the owner's sets had 113 characters, the
-    /// longest list 745 entries, the deepest nesting 7 levels, and a set had at most 3 levels of groups and blocks.
+    /// (Astra's reviews of 18 December 2026). On that day the longest text of the owner's sets had 113 characters, the
+    /// longest list 745 entries, the longest list inside a unit 18, the deepest nesting 7 levels, and a set had at most
+    /// 3 levels of groups and blocks. scripts/build-wortschatz.py checks the same limits (`app_refusal`).
     static let maxText = 2_000
     static let maxList = 50_000
+    /// The options of a unit are compared with each other in an exercise, so its lists are kept short.
+    static let maxUnitList = 256
     static let maxNesting = 32
     static let maxLevels = 8
 
@@ -75,7 +78,7 @@ public struct TrainerSetFile: Sendable, Equatable {
               let format = top["format"] as? Int else { throw TrainerSetError.unreadable }
         guard format <= Self.format else { throw TrainerSetError.newerFormat(format) }
         guard format == Self.format else { throw TrainerSetError.damaged("format \(format) is older than this app reads") }
-        guard Self.withinLimits(top) else {
+        guard Self.withinLimits(top), (top["units"] as? [Any] ?? []).allSatisfy({ Self.withinLimits($0, list: Self.maxUnitList) }) else {
             throw TrainerSetError.damaged("a text, a list or the nesting is far larger than in any word set")
         }
         let file: File
@@ -92,17 +95,17 @@ public struct TrainerSetFile: Sendable, Equatable {
         if let problem = problem { throw TrainerSetError.damaged(problem) }
     }
 
-    /// Whether the JSON keeps within `maxText`, `maxList` and `maxNesting`.
-    private static func withinLimits(_ value: Any, nesting: Int = 0) -> Bool {
+    /// Whether the JSON keeps within `maxText`, the given length of a list and `maxNesting`.
+    private static func withinLimits(_ value: Any, list limit: Int = maxList, nesting: Int = 0) -> Bool {
         guard nesting <= maxNesting else { return false }
         switch value {
         case let text as String:
             return text.utf16.count <= maxText
         case let list as [Any]:
-            return list.count <= maxList && list.allSatisfy { withinLimits($0, nesting: nesting + 1) }
+            return list.count <= limit && list.allSatisfy { withinLimits($0, list: limit, nesting: nesting + 1) }
         case let object as [String: Any]:
-            return object.count <= maxList
-                && object.allSatisfy { $0.key.utf16.count <= maxText && withinLimits($0.value, nesting: nesting + 1) }
+            return object.count <= limit
+                && object.allSatisfy { $0.key.utf16.count <= maxText && withinLimits($0.value, list: limit, nesting: nesting + 1) }
         default:
             return true
         }

@@ -8,8 +8,9 @@ report() { if [[ -n "$2" ]]; then echo "check-public: $1"; echo "$2" | cut -c1-1
 report "paths that belong to the private repository are tracked" "$(git ls-files | grep -E \
   '^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)')"
 
-report "a file of a word set in the app's resources that is not a demo set" "$(git ls-files 'DictKI/Resources/*.wortschatz' | \
-  grep -v -E '^DictKI/Resources/demo\.[^/]+\.wortschatz$')"
+# A file of a set ships in the app, so only a demo set may stand there: "demo.<name>", built from demo-set/wortschatz_<name>.md.
+report "a file of a word set in the app's resources that is not a demo set from demo-set/" "$(git ls-files 'DictKI/Resources/*.wortschatz' | \
+  while read -r f; do [[ $f =~ '^DictKI/Resources/demo\.[^/]+\.wortschatz$' && -n "$(git ls-files "demo-set/wortschatz_${${f:t:r}#demo.}.md")" ]] || echo "$f"; done)"
 
 report "account data, a home path or a secret" "$(git grep -n -I -E \
   'DEVELOPMENT_TEAM = [A-Z0-9]{6,}|<key>teamID</key>|/Users/[A-Za-z0-9_]+/|api[_-]?key *[:=]|BEGIN [A-Z ]*PRIVATE KEY|password *[:=]' \

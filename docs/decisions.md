@@ -159,7 +159,8 @@ The sets and runs are in `experiments/word-senses/`.
   changes (18 December 2026). The app ships with the demo sets and adds any other set from a file opened in Files or
   sent by AirDrop. Of two copies of a set the app shows the higher revision. A set taken away with a swipe keeps the
   progress of its words. A set the app ships with is only hidden and comes back from the "…" menu. The first part of
-  a set's id, `demo` for the demo sets, keeps the ids of sets from different folders apart.
+  a set's id, `demo` for the demo sets, keeps the ids of sets from different folders apart. Progress belongs to the id
+  of a unit, whichever set brings it, so a set made by hand must not reuse the unit ids of another set.
 - Each set holds one type of lines so far: topics, irregular verbs, verbs with prepositions or set phrases. A set may
   still mix them. The app picks a word's exercises by what was prepared for it, not by its set, and the build script
   reads a heading that names the type of the lines under it, "{praepositionen}" (18 December 2026).

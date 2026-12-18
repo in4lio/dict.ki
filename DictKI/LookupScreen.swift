@@ -5,8 +5,11 @@ struct LookupScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(TrainerModel.self) private var trainer
     @State private var showSettings = false
-    /// What became of the files of word sets opened from Files or by AirDrop; an alert shows it.
+    /// What became of the files of word sets opened from Files or by AirDrop, until an alert shows it.
     @State private var importNotes: [String] = []
+    /// The notes of the alert on screen. An alert keeps its text once it is up, so notes that come meanwhile wait for
+    /// the next one.
+    @State private var shownNotes: [String] = []
     /// A set was added: the trainer's first page opens once the alert is closed.
     @State private var trainerAfterNotes = false
     /// Files of word sets opened while a study session was on screen. They are added when it ends, so that the words of
@@ -122,15 +125,29 @@ struct LookupScreen: View {
             waitingSets = []
             waiting.forEach(openSet)
         }
-        .alert(model.t("Наборы слов", "Word sets"), isPresented: Binding(get: { !importNotes.isEmpty && !showSettings && !trainer.studyOnScreen },
-                                                                       set: { if !$0 { importNotes = [] } })) {
+        .alert(model.t("Наборы слов", "Word sets"), isPresented: Binding(get: { !shownNotes.isEmpty }, set: { if !$0 { shownNotes = [] } })) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(importNotes.joined(separator: "\n\n"))
+            Text(shownNotes.joined(separator: "\n\n"))
         }
-        // The trainer's first page opens once the alert is closed: pushed while the alert comes up, it does not open.
-        // Any page above is left, a page of a set among them, which would still show the set's old groups.
-        .onChange(of: importNotes.isEmpty) { _, closed in
+        .onChange(of: shownNotes.isEmpty && !importNotes.isEmpty && !showSettings && !trainer.studyOnScreen, initial: true) { _, ready in
+            guard ready else { return }
+            Task {
+                // Once the alert before is gone: put up in the same moment, an alert stays the one before, with its text.
+                try? await Task.sleep(for: .milliseconds(400))
+                guard shownNotes.isEmpty, !importNotes.isEmpty, !showSettings, !trainer.studyOnScreen else { return }
+                shownNotes = importNotes
+                importNotes = []
+                // `-autoimportok` closes the alert after a moment, as a tap on OK would, where nothing can tap.
+                if ProcessInfo.processInfo.arguments.contains("-autoimportok") {
+                    try? await Task.sleep(for: .seconds(2))
+                    shownNotes = []
+                }
+            }
+        }
+        // The trainer's first page opens once the last alert is closed: pushed while an alert comes up, it does not
+        // open. Any page above is left, a page of a set among them, which would still show the set's old groups.
+        .onChange(of: shownNotes.isEmpty && importNotes.isEmpty) { _, closed in
             guard closed, trainerAfterNotes else { return }
             trainerAfterNotes = false
             focus = nil
@@ -152,10 +169,6 @@ struct LookupScreen: View {
         let outcome = trainer.importSet(from: url)
         importNotes.append(note(outcome))
         if outcome.opensTrainer { trainerAfterNotes = true }
-        // `-autoimportok` closes the alert after a moment, as a tap on OK would, where nothing can tap.
-        if ProcessInfo.processInfo.arguments.contains("-autoimportok") {
-            Task { try? await Task.sleep(for: .seconds(2)); importNotes = [] }
-        }
     }
 
     private func note(_ outcome: TrainerModel.ImportOutcome) -> String {

@@ -505,9 +505,11 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     /// "I already know this": the unit is learned for good and the trainer leaves it alone. Until 15 December 2026 it
     /// came back for a check after a week; the owner chose the plain rule, because the mark can be taken back
     /// (`reset`), which makes the unit new again.
-    /// `also`: the unit's other checks; "I already know this" covers them too.
+    /// `also`: the unit's other checks; "I already know this" covers them too, and every check the unit already has,
+    /// a paused one among them: another copy of the set must not bring it back unfinished.
     public mutating func markKnown(_ id: String, also kinds: [CheckKind] = []) {
-        for check in [id] + kinds.map({ Check.id(id, $0) }) {
+        let saved = CheckKind.allCases.filter { units[Check.id(id, $0)] != nil }
+        for check in [id] + Set(kinds + saved).map({ Check.id(id, $0) }) {
             var p = self[check]
             p.seen = true
             p.step = Ladder.learned

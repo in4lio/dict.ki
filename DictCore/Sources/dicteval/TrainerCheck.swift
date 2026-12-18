@@ -298,6 +298,12 @@ enum TrainerSelfCheck {
         expect(p10.pauseChecks(except: ["e": [.preposition]], shown: { _ in true }) && p10.checks(of: "e") == ["e", Check.preposition("e")]
                && p10.isDue(Check.preposition("e"), now: tomorrow) && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review == [Check.preposition("e")],
                "the preposition check goes on where it stood when its exercise comes back")
+        var p11 = p10
+        p11.pauseChecks(except: [:], shown: { _ in true })
+        p11.markKnown("e")
+        p11.pauseChecks(except: ["e": [.preposition]], shown: { _ in true })
+        expect(p11.unitState("e") == .learned && p11[Check.preposition("e")].state == .learned && !p11.isDue(Check.preposition("e"), now: tomorrow),
+               "\"I already know this\" covers a paused check too: it does not come back unfinished with its exercise")
 
         // A question can be due alongside the preposition it gives away.
         let questionID = Check.id(w, .question)
@@ -321,7 +327,8 @@ enum TrainerSelfCheck {
         asking.answer(correct: true, progress: &questions, now: tomorrow)
         expect(asking.isFinished && questions[questionID].step == 2 && questions[questionID].due == questions[wp].due
                && questions[w].step == 3, "the question climbs independently at the same intervals as the preposition")
-        questions.markKnown(w, also: [.preposition])
+        // The meaning and the preposition learned by answers: "I already know this" would cover the question too.
+        for check in [w, wp] { for _ in 0..<Ladder.learned { questions.record(check, correct: true, now: tomorrow) } }
         expect(questions.unitState(w) == .learning && questions.pauseChecks(except: [w: [.preposition]], shown: { _ in true })
                && questions.unitState(w) == .learned, "a word needs its question until the exercise is removed")
         questions.markKnown(w, also: [.question])
@@ -439,7 +446,7 @@ enum TrainerSelfCheck {
         phraseSession.answer(correct: true, progress: &phrases, now: tomorrow)
         expect(phraseSession.isFinished && phrases[phraseID].step == 2 && phrases[phraseID].due == phrases[wp].due
                && phrases[w].step == 3, "the phrase and preposition climb separate ladders with the same intervals")
-        phrases.markKnown(w, also: [.preposition])
+        for check in [w, wp] { for _ in 0..<Ladder.learned { phrases.record(check, correct: true, now: tomorrow) } }
         expect(phrases.unitState(w) == .learning && phrases.pauseChecks(except: [w: [.preposition]], shown: { _ in true })
                && phrases.unitState(w) == .learned && phrases[wp].state == .learned, "only the missing phrase is paused")
         phrases.markKnown(w, also: [.phrase])
@@ -1215,13 +1222,19 @@ enum TrainerSelfCheck {
                    "only the two contractions and the bare noun keep just the preposition gap in the demo")
         }
 
+        // The build finds the siblings in all sets of a folder. A sibling of a set not given here is only checked to be
+        // one of the wrong options; with its set given, the place of every sibling is checked.
         let readings = Dictionary(grouping: data.units.values.filter { $0.prep != nil }, by: \.spoken)
         expect(data.units.values.allSatisfy { unit in
             guard let gap = unit.gap else { return true }
             let siblings = (readings[unit.spoken] ?? []).filter { $0.kind == unit.kind && $0.id != unit.id }
             let others = Set(siblings.compactMap { $0.prep?.components(separatedBy: " ").first })
             let approved = gap.wrong.filter { others.contains($0) }
-            return (gap.siblings ?? []) == Array(approved.prefix(3))
+            let placed = gap.siblings ?? []
+            guard placed.allSatisfy(others.contains) else {
+                return placed.count <= 3 && placed == gap.wrong.filter { placed.contains($0) }
+            }
+            return placed == Array(approved.prefix(3))
         }, "only sibling prepositions reviewed as wrong here get a place, in preparation order")
         let fixture = #"""
         {"id":"test","de":"sich freuen","kind":"verb","ru":"радоваться","en":"be glad about",

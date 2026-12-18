@@ -967,7 +967,9 @@ def node(identifier, titled, **rest):
 
 
 def block_nodes(name, group, ids):
-    return [node('%s/%s' % (name, b['id']), b, children=[], units=ids.get((name, group['n'], b['id']), [])) for b in group['blocks']]
+    # a line twice in one block is one word, listed once: the app refuses a block that lists a unit twice
+    return [node('%s/%s' % (name, b['id']), b, children=[], units=list(dict.fromkeys(ids.get((name, group['n'], b['id']), []))))
+            for b in group['blocks']]
 
 
 def preposition_shown(unit):
@@ -1568,8 +1570,9 @@ def one_unit_per_line(everywhere):
     return infos, first
 
 
-def write_app_file(groups, dictionary, namespace):
-    """-> (counts for the report, the file of each set for the app, without its revision)"""
+def write_app_file(groups, dictionary, namespace, sources):
+    """`sources`: the names of the files of sets in the folder, "themen" for wortschatz_themen.md.
+    -> (counts for the report, the file of each set for the app, without its revision)"""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is named neither in order.txt nor in SET_ORDER: its units would be in no block'
     everywhere = app_units(groups)
     infos, first = one_unit_per_line(everywhere)
@@ -1664,10 +1667,10 @@ def write_app_file(groups, dictionary, namespace):
             unit['typed'] = typed
         count['typed' if typed else 'chosen'] += 1
         count['units'] += 1
-        count['units with fewer than 3 wrong options'] += len(wrong) < 3
 
     count['gap problems'] = gap_problems
     count['few options'] = []
+    count['not ready'] = []
     count['gap tasks'] = gap_tasks
     count['phrases'] = phrase_counts
     add_verb_gaps(infos, dictionary, count)
@@ -1678,7 +1681,12 @@ def write_app_file(groups, dictionary, namespace):
     sets = []
     for position, name in enumerate(SET_ORDER, 1):
         mine = [g for g in groups if g['file'] == name]
-        if not mine:
+        units = [i['unit'] for i in infos if i['file'] == name]
+        if not units:
+            # a file of a set with no line ready for the app: a new set not prepared yet, or one emptied by mistake. It
+            # gets no file now, and the file built before stays, with its revision.
+            if name in sources:
+                count['not ready'].append(name)
             continue
         # a set with a "# " title, and the topics, hold their groups; any other set is its one group
         titled = next((g['set_title'] for g in mine if g['set_title']), None) or SET_TITLES.get(name)
@@ -1688,10 +1696,6 @@ def write_app_file(groups, dictionary, namespace):
         else:
             assert len(mine) == 1, 'wortschatz_%s.md has several "## " groups and no "# " title' % name
             top = node(name, mine[0], units=[], children=block_nodes(name, mine[0], ids))
-        units = [i['unit'] for i in infos if i['file'] == name]
-        if not units:
-            sys.exit('wortschatz_%s.md: no line of this set is ready for the app (none is prepared, or each failed the '
-                     'check), and the app refuses a set without words' % name)
         document = set_document(namespace, name, position, top, units)
         # a warning, not a stop: a small set of one's own may have to live with fewer buttons
         count['few options'] += ['wortschatz_%s.md: %s' % (name, word) for word in few_options(document['units'])]
@@ -1750,6 +1754,58 @@ def compact(document):
     return json.dumps(document, ensure_ascii=False, separators=(',', ':'))
 
 
+def app_refusal(document, text):
+    """-> why the app would refuse this file of a set, or '': the limits of TrainerSetFile in DictCore. Odd sources can
+    break them: a title of thousands of letters, or one word in many blocks of a small set."""
+    if len(text.encode('utf-8')) > 32 << 20:
+        return 'the file has more than 32 MB'
+
+    def within(value, longest, depth=0):
+        if depth > 32:
+            return False
+        if isinstance(value, str):
+            return len(value.encode('utf-16-le')) // 2 <= 2000
+        if isinstance(value, list):
+            return len(value) <= longest and all(within(v, longest, depth + 1) for v in value)
+        if isinstance(value, dict):
+            return len(value) <= longest and all(within(k, longest) and within(v, longest, depth + 1) for k, v in value.items())
+        return True
+
+    if not within(document, 50000) or not all(within(u, 256) for u in document['units']):
+        return 'a text has more than 2,000 letters, a list more than 50,000 entries (256 inside a unit), or the nesting more than 32 levels'
+    listed, deepest = [], 0
+
+    def walk(n, level):
+        nonlocal deepest
+        deepest = max(deepest, level)
+        listed.append(n['units'])
+        for child in n['children']:
+            walk(child, level + 1)
+
+    walk(document['node'], 1)
+    if deepest > 8:
+        return 'groups and blocks stand %d levels deep, more than 8' % deepest
+    if any(len(set(units)) != len(units) for units in listed):
+        return 'a block lists a word twice'
+    if sum(map(len, listed)) > 4 * len(document['units']):
+        return 'the blocks list %d words for %d units: more than four places a word on average' % (sum(map(len, listed)), len(document['units']))
+    return ''
+
+
+def write_whole(path, text):
+    """Writes a file whole or not at all. A link that stands under the name is replaced, not the file it points to."""
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path) or '.', prefix='.' + os.path.basename(path) + '.')
+    try:
+        with os.fdopen(handle, 'w', encoding='utf-8') as file:
+            file.write(text)
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(temporary)
+        raise
+
+
 def written_digest(path):
     """-> the sha256 of a file of a set without its revision, as revisions.txt records it, or None."""
     try:
@@ -1763,9 +1819,10 @@ def written_digest(path):
     return hashlib.sha256(compact(document).encode('utf-8')).hexdigest()
 
 
-def write_set_files(sets, folder, out):
+def write_set_files(sets, folder, out, keep=()):
     """Writes the file of each set into `out`, with its revision from <folder>/revisions.txt, which it keeps up to date,
-    and takes away the files of sets of this folder that are no longer built.
+    and takes away the files of sets of this folder that are no longer built, except the sets in `keep`. Nothing is
+    written when the app would refuse one of the files.
     -> (the units of the previous files that are gone or have a new id, the sets whose revision grew, the files taken
     away)"""
     path = os.path.join(folder, 'revisions.txt')
@@ -1779,8 +1836,7 @@ def write_set_files(sets, folder, out):
                         source_error(path, number, 'not "<set id> <revision> <sha256>"')
                     known[fields[0]] = (int(fields[1]), fields[2])
     assert len({d['id'] for d in sets}) == len(sets), 'two sets have the same id'
-    os.makedirs(out, exist_ok=True)
-    gone, grown = [], []
+    gone, grown, files = [], [], []
     for document in sets:
         ident = document['id']
         digest = hashlib.sha256(compact(document).encode('utf-8')).hexdigest()
@@ -1789,7 +1845,15 @@ def write_set_files(sets, folder, out):
             revision += 1
             known[ident] = (revision, digest)
             grown.append('%s %d' % (ident, revision))
-        target = os.path.join(out, ident + EXTENSION)
+        final = dict(format=document['format'], id=ident, revision=revision,
+                     **{k: v for k, v in document.items() if k not in ('format', 'id')})
+        text = compact(final) + '\n'
+        refusal = app_refusal(final, text)
+        if refusal:
+            sys.exit('%s: the app would refuse this file of a set, so no file was written: %s' % (ident, refusal))
+        files.append((os.path.join(out, ident + EXTENSION), text, {u['id'] for u in document['units']}))
+    os.makedirs(out, exist_ok=True)
+    for target, text, built in files:
         # a unit's id comes from its German line: a line edited in a set is a new unit for the app, and the progress
         # the learner saved for the old one no longer applies
         try:
@@ -1797,14 +1861,10 @@ def write_set_files(sets, folder, out):
                 previous = {u['id']: u['de'] for u in json.load(old)['units']}
         except (OSError, ValueError, KeyError, TypeError):
             previous = {}
-        built = {u['id'] for u in document['units']}
         gone += sorted(de for i, de in previous.items() if i not in built)
-        final = dict(format=document['format'], id=ident, revision=revision,
-                     **{k: v for k, v in document.items() if k not in ('format', 'id')})
-        with open(target, 'w', encoding='utf-8') as file:
-            file.write(compact(final) + '\n')
+        write_whole(target, text)
     removed = []
-    for ident in sorted(set(known) - {d['id'] for d in sets}):
+    for ident in sorted(set(known) - {d['id'] for d in sets} - set(keep)):
         stale = os.path.join(out, ident + EXTENSION)
         if not os.path.lexists(stale):
             continue
@@ -1816,13 +1876,11 @@ def write_set_files(sets, folder, out):
             print('left in place: %s, a set no longer built, but not the file this script wrote for it'
                   % os.path.relpath(stale, REPO))
     if grown or not os.path.exists(path):
-        with open(path, 'w', encoding='utf-8') as file:
-            file.write('# The revision of each set of this folder and the sha256 of its file without the revision.\n'
-                       '# scripts/build-wortschatz.py raises a revision by one whenever the file of its set comes out\n'
-                       '# different; of two copies of a set the app keeps the one of the higher revision. Keep this\n'
-                       '# file with the sets.\n')
-            for ident in sorted(known):
-                file.write('%s %d %s\n' % (ident, known[ident][0], known[ident][1]))
+        write_whole(path, '# The revision of each set of this folder and the sha256 of its file without the revision.\n'
+                          '# scripts/build-wortschatz.py raises a revision by one whenever the file of its set comes out\n'
+                          '# different; of two copies of a set the app keeps the one of the higher revision. Keep this\n'
+                          '# file with the sets.\n'
+                          + ''.join('%s %d %s\n' % (ident, known[ident][0], known[ident][1]) for ident in sorted(known)))
     return gone, grown, removed
 
 
@@ -2174,6 +2232,35 @@ def self_test(dictionary):
             file.write('{"format":2,"id":"demo.verben","note":"written by hand"}\n')
         kept = write_set_files([changed], folder, out)
         expect(kept[2] == [] and os.path.exists(foreign), 'a file the script did not write stays: %s' % (kept,))
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, 'app')
+        other = set_document('demo', 'verben', 1, dict(top, id='verben', children=[]), [])
+        write_set_files([demo, other], folder, out)
+        # a set whose file has no line ready keeps the file built before
+        waiting = write_set_files([demo], folder, out, keep={'demo.verben'})
+        waits = waiting[2] == [] and os.path.exists(os.path.join(out, 'demo.verben' + EXTENSION))
+        victim = os.path.join(folder, 'victim')
+        with open(victim, 'w', encoding='utf-8') as file:
+            file.write('not a set\n')
+        os.remove(os.path.join(out, 'demo.themen' + EXTENSION))
+        os.symlink(victim, os.path.join(out, 'demo.themen' + EXTENSION))
+        write_set_files([changed], folder, out)
+        with open(victim, encoding='utf-8') as file:
+            untouched = file.read() == 'not a set\n'
+        expect(waits and untouched
+               and not os.path.islink(os.path.join(out, 'demo.themen' + EXTENSION)),
+               'a set with nothing ready keeps its file, and a link under the name of a file is replaced, not followed')
+    # the limits of the app: the build stops before it writes a file the app would refuse
+    one = [{'id': 'a1', 'de': 'der Tisch', 'near': [], 'wrong': []}]
+    many = dict(top, children=[dict(top['children'][0], id='themen/01-%02d' % n, units=['a1']) for n in range(1, 6)])
+    long_title = dict(top, de='T' * 2001, children=[dict(top['children'][0], units=['a1'])])
+    fine = set_document('demo', 'themen', 1, dict(top, children=[dict(top['children'][0], units=['a1'])]), one)
+    refusals = [app_refusal(d, compact(d)) for d in (set_document('demo', 'themen', 1, many, one),
+                                                     set_document('demo', 'themen', 1, long_title, one), fine)]
+    expect(refusals[0].startswith('the blocks list 5 words') and refusals[1].startswith('a text') and refusals[2] == ''
+           and block_nodes('themen', {'n': 1, 'blocks': [{'id': '01-01', 'de': 'B', 'ru': 'Б'}]},
+                           {('themen', 1, '01-01'): ['a1', 'a1']})[0]['units'] == ['a1'],
+           'the app\'s limits are checked before writing, and a line twice in a block is listed once: %s' % refusals)
     pair = [{'id': 'a', 'de': 'A', 'ru': 'а', 'en': 'a', 'answer': 'A', 'near': ['b'], 'wrong': [{'unit': 'b', 'text': 'B'}]},
             {'id': 'b', 'de': 'B', 'ru': 'б', 'en': 'b', 'answer': 'B', 'near': ['a'], 'wrong': [{'unit': 'a', 'text': 'A'}]}]
     expect(few_options(pair) == ['"A" (meanings, ru)', '"A" (meanings, en)', '"A" (German words)',
@@ -2206,6 +2293,9 @@ def main():
         APP = app_folder_for(SETS)
     if out:
         APP = out
+    if os.path.realpath(APP) == os.path.realpath(RESOURCES) and os.path.realpath(SETS) != os.path.realpath(DEMO_SETS):
+        sys.exit('only the demo sets are built into %s: the app ships whatever stands there, and the public repository '
+                 'holds it' % os.path.relpath(RESOURCES, REPO))
     # a folder of sets can give its own order of the sets
     if os.path.exists(os.path.join(SETS, 'order.txt')):
         with open(os.path.join(SETS, 'order.txt'), encoding='utf-8') as order:
@@ -2232,8 +2322,9 @@ def main():
             print(line)
         print('%d files checked: %s' % (len(files), 'no problems' if not mine and not absent else '%d problems' % (len(mine) + len(absent))))
         sys.exit(1 if mine or absent else 0)
-    app, documents = write_app_file(groups, dictionary, namespace)
-    gone, grown, removed = write_set_files(documents, SETS, APP)
+    sources = {os.path.basename(p)[len('wortschatz_'):-len('.md')] for p in glob.glob(os.path.join(SETS, 'wortschatz_*.md'))}
+    app, documents = write_app_file(groups, dictionary, namespace, sources)
+    gone, grown, removed = write_set_files(documents, SETS, APP, keep={set_id(namespace, n) for n in app['not ready']})
     for group in groups:
         for block in group['blocks']:
             for item in block['items']:
@@ -2259,13 +2350,15 @@ def main():
              prepared['units marked unsure'], prepared['units that failed the check']))
     for problem in problems:
         print('   ', problem)
+    if app['not ready']:
+        print('\nno line of these sets is ready for the app yet, so they got no file now; a file built before stays: %s'
+              % ', '.join('wortschatz_%s.md' % name for name in app['not ready']))
     if app['few options']:
         print('\nthe exercise of these words shows fewer than three wrong options, so fewer than four buttons:')
         for word in app['few options']:
             print('   ', word)
-    print('\nfor the app: %d units; the options of the second exercise show the form for %d and the base form alone for %d; '
-          '%d units have fewer than 3 wrong options'
-          % (app['units'], app['options show the form'], app['options show the base form only'], app['units with fewer than 3 wrong options']))
+    print('\nfor the app: %d units; the options of the second exercise show the form for %d and the base form alone for %d'
+          % (app['units'], app['options show the form'], app['options show the base form only']))
     print('the preposition exercise: %d ready, %d model reviews pending (including new siblings), %d words left without it'
           % (app['preposition exercises'], len(app['gap tasks']), app['words left without a preposition exercise']))
     print('the case exercise: %d ready, %d preposition exercises skipped (no clear case or separate form)'

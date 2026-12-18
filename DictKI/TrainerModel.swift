@@ -4,9 +4,10 @@ import Observation
 
 /// The trainer's state in the app: the word sets and the learner's progress, saved after every change.
 /// The sets are the files the app ships with (DictKI/Resources/*.wortschatz) and files opened on the phone, kept in
-/// Application Support/Sets; `TrainerLibrary` decides which copy of a set is shown. Taking a set away deletes the
-/// phone's copy and hides the app's own. The progress stays, so a set that comes back has it. Reading the sets never
-/// deletes progress: an exercise the shown copy of a set lacks only waits (`TrainerProgress.pauseChecks`).
+/// Application Support/Sets; `TrainerLibrary` decides which copy of a set is shown. Taking a set away hides a set the
+/// app ships with and deletes the phone's copy of any other. The progress stays, so a set that comes back has it.
+/// Reading the sets never deletes progress: an exercise the shown copy of a set lacks only waits
+/// (`TrainerProgress.pauseChecks`).
 /// The rules live in DictCore (`Trainer.swift`, `TrainerSets.swift`); nothing here uses the dictionary or a model.
 @MainActor
 @Observable
@@ -171,25 +172,26 @@ final class TrainerModel {
         } catch {
             return .refused(error as? TrainerSetError ?? .unreadable)
         }
-        if data == nil { read() }
+        // The folder as it is now: a copy that did not open when the sets were read last may open now.
+        read()
         let shipped = builtInSets().files
         let own = importedFiles().compactMap { url in (try? TrainerSetFile(contentsOf: url)).map { (url: url, file: $0) } }
         let others = shipped + own.map(\.file)
-        let newest = others.filter { $0.id == file.id }.max { $0.revision < $1.revision }
-        let isShown = { self.shelf.contains { $0.id == file.id } }
-        // A set taken away comes back as the newest copy the phone has, whichever of the older files was opened.
-        if hiddenSets.contains(file.id), let newest, file.revision <= newest.revision {
-            if let other = TrainerLibrary.conflict(of: newest, with: shelf.map(\.file)) { return .clash(newest, with: other) }
-            hiddenSets.remove(file.id)
-            read()
-            return .restored(newest)
-        }
-        if let newest, file.revision < newest.revision { return .older(file) }
-        if let newest, file.revision == newest.revision {
-            // A copy that did not open when the sets were read may open now.
-            if !isShown() { read() }
-            if !isShown(), let other = TrainerLibrary.conflict(of: newest, with: shelf.map(\.file)) { return .clash(newest, with: other) }
-            return .present(file)
+        let newest = others.filter { $0.id == file.id }.map(\.revision).max()
+        if let newest, file.revision <= newest {
+            // Nothing to keep: the phone has this revision or a newer one. A set taken away comes back as the copy the
+            // trainer picks when it reads the sets, whichever file was opened.
+            let back = TrainerLibrary.shown(builtIn: shipped, imported: own.map(\.file), hidden: hiddenSets.subtracting([file.id]))
+            if let entry = back.shown.first(where: { $0.id == file.id }) {
+                guard hiddenSets.contains(file.id) else { return file.revision < newest ? .older(file) : .present(file) }
+                hiddenSets.remove(file.id)
+                read()
+                return .restored(entry.file)
+            }
+            // Its words are those of a set shown before it.
+            let left = back.clashing.first { $0.id == file.id } ?? file
+            if let other = TrainerLibrary.conflict(of: left, with: back.shown.map(\.file)) { return .clash(left, with: other) }
+            return file.revision < newest ? .older(file) : .present(file)
         }
         // Checked against the sets taken away too: they can come back.
         if let other = TrainerLibrary.conflict(of: file, with: others) { return .clash(file, with: other) }
@@ -208,14 +210,20 @@ final class TrainerModel {
         return newest == nil ? .added(file) : .updated(file)
     }
 
-    /// "<set id>.wortschatz" in the folder of sets. A file of another set that stands under that name, one copied in by
-    /// hand, stays: this set then takes "<set id>-2.wortschatz", and so on. A file that does not open is replaced.
+    /// "<set id>.wortschatz" in the folder of sets. Only a copy of the same set or a damaged file is replaced there. A
+    /// file of another set, one copied in by hand, stays, and so does one a newer version of the app wrote or one that
+    /// is no file of a set at all: this set then takes "<set id>-2.wortschatz", and so on.
     private func target(for id: String) -> URL {
         var name = id
         var number = 1
         while true {
             let url = setsFolder.appending(path: name + "." + TrainerSetFile.fileExtension)
-            guard let other = try? TrainerSetFile(contentsOf: url), other.id != id else { return url }
+            guard FileManager.default.fileExists(atPath: url.path) else { return url }
+            do {
+                if try TrainerSetFile(contentsOf: url).id == id { return url }
+            } catch TrainerSetError.damaged(_) {
+                return url
+            } catch {}
             number += 1
             name = "\(id)-\(number)"
         }
@@ -232,10 +240,14 @@ final class TrainerModel {
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// Takes a set off the trainer: the phone's copy is deleted, the app's own is hidden. The progress stays.
+    /// Takes a set off the trainer. A set the app ships with is only hidden, with a newer copy of it the phone holds, so
+    /// that it comes back as it was; the phone's copy of any other set is deleted. The progress stays.
     func remove(_ entry: TrainerLibrary.Entry) {
-        for url in importedURLs[entry.id] ?? [] { try? FileManager.default.removeItem(at: url) }
-        if entry.hasBuiltIn { hiddenSets.insert(entry.id) }
+        if entry.hasBuiltIn {
+            hiddenSets.insert(entry.id)
+        } else {
+            for url in importedURLs[entry.id] ?? [] { try? FileManager.default.removeItem(at: url) }
+        }
         read()
     }
 

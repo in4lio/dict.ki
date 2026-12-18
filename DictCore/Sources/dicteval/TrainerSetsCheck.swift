@@ -70,11 +70,13 @@ enum TrainerSetsCheck {
             ("a block listing a unit twice", file("demo.a", units: two, listed: ["u1", "u2", "u1"])),
             ("a text of 3,000 letters", file("demo.a", units: [unit("u1").merging(["de": String(repeating: "a", count: 3_000)]) { $1 }, unit("u2")])),
             ("groups nine levels deep", deep(levels: 9)),
+            ("a unit with 257 wrong options", file("demo.a", units: [unit("u1", wrong: Array(repeating: "u2", count: 257)), unit("u2")])),
         ]
         let accepted = broken.filter { !damaged($0.1) }.map(\.0)
         expect(accepted.isEmpty, "a file that breaks the rules is refused as damaged: " + (accepted.isEmpty ? "all \(broken.count) samples" : accepted.joined(separator: ", ")))
-        expect(refusal(deep(levels: 8)) == nil && refusal(file("demo.a", units: two, listed: ["u1", "u2"])) == nil,
-               "groups eight levels deep still open, and so does a set whose block lists each word once")
+        expect(refusal(deep(levels: 8)) == nil && refusal(file("demo.a", units: two, listed: ["u1", "u2"])) == nil
+               && refusal(file("demo.a", units: [unit("u1", wrong: Array(repeating: "u2", count: 256)), unit("u2")])) == nil,
+               "groups eight levels deep still open, and so do a set whose block lists each word once and a unit with 256 options")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dicteval-sets-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
