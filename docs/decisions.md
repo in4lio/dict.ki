@@ -170,6 +170,8 @@ The sets and runs are in `experiments/word-senses/`.
 - A fixed preposition can give two questions, “Worauf?” for a thing and “Auf wen?” for a person. A prepared
   question and answer practise that choice on a separate ladder from the next day. Feedback shows how to refer
   back to the answer. Where a literal translation would mislead, a bilingual note explains the Russian construction.
+  It shows after a wrong preposition, case or question word, where it explains the mistake; on every card it was one
+  more line on most words of the set.
 - The same ladder also checks the case so the learner practises both parts of the pair. For now odd rungs ask
   for the preposition and even ones for the form after it. A retry keeps the question. The set gives the case
   even for two-way prepositions. Without a separate form the build can decline, every rung asks for the preposition.
@@ -202,14 +204,28 @@ The sets and runs are in `experiments/word-senses/`.
   its frequency list, without the forms of the word itself. A learner who disagrees taps "My answer is right too".
   The answer then counts as right and is kept in the progress, so the checker can be corrected; resetting the unit
   forgets it.
+- A right noun typed without its article is not wrong at once: the learner chooses the article among der, die and
+  das, and the answer is checked with it. Choosing is easier than recalling, but a forgotten article is the commonest
+  slip, and a word typed right should not be lost to it.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
+- Two checks of one word stand at least five checks of other words apart where the session has them, and otherwise
+  as far apart as it can. Side by side, the preposition exercise gave away the typed word, and its card the meaning.
+  A check answered wrongly comes back after three others, and no nearer to another check of its word.
 - To practise recognition without the sentence as a clue, the 7-day and 30-day reviews ask for the meaning
-  by ear. These rungs are provisional. The choices and the meaning's ladder stay the same with sound off.
+  by ear. The choices and the meaning's ladder stay the same with sound off.
+- Sound is chosen for one session. Every session starts without it; the speaker button, or the answer to "Switch the
+  sound on?" at the first listening review of a session, turns it on until the session ends. A choice kept between
+  sessions would read words aloud on the bus the day after a session at home, past the ring switch. Whoever always
+  studies silently turns on "Study without sound" in the settings: nothing is read aloud by itself, listening
+  reviews are written, and nothing asks.
 - The summary counts each check once. Both first-day exercises must pass on the first try. Across sessions,
   recall is the share of scheduled reviews answered right on the due day. Late answers count in the total.
   Immediate retries would inflate recall, so only the first attempt counts. Older progress starts without a rate.
+  The summary also names what the session's first answers got wrong, by kind: article, preposition, case, umlaut,
+  "sich", verb form. A meaning not recalled is no such kind.
 - To keep a backlog manageable, a session takes the oldest 40 due checks. At 30 or more due across all sets,
-  new words wait unless the learner opens a block with nothing due. Both limits are provisional.
+  new words wait unless the learner opens a block with nothing due. The extra daily reviews from the newer checks
+  are accepted.
 - A session introduces one verb per family to keep similar words apart. The build strips common prefixes only
   when the remaining verb has at least five letters and is in the dictionary. Choosing another word or its meaning
   saves the pair and shows both meanings together.
