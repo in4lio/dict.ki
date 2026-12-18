@@ -304,6 +304,30 @@ enum TrainerSelfCheck {
         expect(questions[questionID].state == .learned, "marking a word known includes its question")
         questions.reset([w])
         expect(questions.units[questionID] == nil, "resetting the word clears its question")
+        // Two exercises on the same preposition ladder.
+        var paired = TrainerProgress()
+        paired.record(w, correct: true, now: start)
+        paired.record(w, correct: true, now: start)
+        paired.openChecks([w: [.preposition]], now: start)
+        let beforeCase = paired[w]
+        var turns: [ExerciseKind] = []
+        var retries: [ExerciseKind] = []
+        var withoutCase: [ExerciseKind] = []
+        for _ in 1..<Ladder.learned {
+            var turn = TrainerSession(plan: TrainerPlan(review: [wp], fresh: []))
+            let now = paired[wp].due ?? tomorrow
+            turns.append(turn.exercise(for: wp, progress: paired, hasCaseGap: true))
+            withoutCase.append(turn.exercise(for: wp, progress: paired))
+            var missed = paired, again = turn
+            again.answer(correct: false, progress: &missed, now: now)
+            if again.current == wp { retries.append(again.exercise(for: wp, progress: missed, hasCaseGap: true)) }
+            turn.answer(correct: true, progress: &paired, now: now)
+        }
+        expect(turns == [.preposition, .prepositionCase, .preposition, .prepositionCase, .preposition, .prepositionCase]
+               && paired[wp].state == .learned && paired[w] == beforeCase && paired.checks(of: w) == [w, wp],
+               "odd rungs ask for the preposition and even rungs for the case on one #prep ladder")
+        expect(retries == turns, "a retry keeps the missed preposition or case even when the rung changes")
+        expect(withoutCase.allSatisfy { $0 == .preposition }, "without a case gap every rung asks for the preposition")
 
         // The verb of a set phrase
         let phrase = "phrase", verb = Check.id(phrase, .verb)
@@ -713,6 +737,7 @@ enum TrainerSelfCheck {
         }
         expect(badGaps.isEmpty, "every preposition exercise (\(gapped.count)) leaves out its word's first preposition and has at least 3 other ones"
                + (badGaps.isEmpty ? "" : ": " + badGaps.prefix(5).map { "\($0.de): \($0.gapped)" }.joined(separator: " | ")))
+        checkPrepositionGaps(data, demo: dataURL.lastPathComponent == "wortschatz-demo.json", expect: expect)
         let extraChecks = data.extraChecks
         let phraseUnits = data.units.values.filter { $0.phraseExtras != nil }
         let scheduled = extraChecks.filter { $0.value.contains(.phrase) }.keys
@@ -910,6 +935,66 @@ enum TrainerSelfCheck {
                 || e.options[e.correct] != q.right || e.options.indices.contains(where: { e.confusedUnit(at: $0) != nil }) { return false }
         }
         return true
+    }
+
+    private static func checkPrepositionGaps(_ data: TrainerData, demo: Bool, expect: (Bool, String) -> Void) {
+        var generator = SystemRandomNumberGenerator()
+        let cases = data.units.values.filter { $0.caseGap != nil }
+        let bad = cases.filter { unit in
+            guard let gap = unit.caseGap, let prep = unit.gap, let gov = unit.gov,
+                  let open = unit.sDe.firstIndex(of: "{"),
+                  let match = unit.sDe[open...].prefixMatch(of: #/\{(\w+)\}?\s+(\w+)/#),
+                  match.1.lowercased() == prep.right, match.2 == gap.right else { return true }
+            let governed = gov.matches(of: #/(\w+)\s*\+\s*(Akk|Dat|Gen)\./#).filter { $0.1 == prep.right }
+            let sentence = unit.sDe.replacingCharacters(in: match.2.startIndex..<match.2.endIndex, with: TrainerUnit.blank)
+            let options = [gap.right] + gap.wrong
+            guard Set(governed.map { $0.2 }).count == 1, gap.sentence == sentence,
+                  sentence.components(separatedBy: TrainerUnit.blank).count == 2,
+                  options.count == 4, Set(options.map { $0.lowercased() }).count == 4,
+                  options.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isLetter) }) else { return true }
+            return ExplainLang.allCases.contains { lang in
+                let e = Exercise(unit: unit, kind: .prepositionCase, lang: lang, data: data, using: &generator)
+                return e.prompt != MarkedText(sentence) || e.options.count != 4 || Set(e.options) != Set(options)
+                    || e.options[e.correct] != gap.right || e.options.indices.contains { e.confusedUnit(at: $0) != nil }
+            }
+        }
+        expect(bad.isEmpty, "each case gap (\(cases.count)) keeps the first preposition and replaces only the following form, with four distinct choices in both languages"
+               + (bad.isEmpty ? "" : ": " + bad.prefix(5).map(\.de).joined(separator: ", ")))
+        if demo {
+            let samples: [String: (String, Set<String>)] = [
+                "träumen": ("einem", ["einen", "einer", "eines"]), "warten": ("eine", ["einem", "einer", "eines"]),
+                "denken": ("meine", ["meiner", "meinem", "meines"]), "sich freuen": ("die", ["der", "dem", "des"]),
+                "sich kümmern": ("den", ["der", "dem", "des"]), "aufhören": ("dem", ["des", "das", "die"]),
+                "sich bedanken": ("Ihnen", ["Sie", "Ihrer", "er"])
+            ]
+            expect(samples.allSatisfy { word, sample in
+                cases.contains { $0.de == word && $0.caseGap?.right == sample.0 && Set($0.caseGap?.wrong ?? []) == sample.1 }
+            }, "the demo declines definite, indefinite and possessive articles and the formal pronoun, counting shared forms once")
+            let skipped = data.units.values.filter { $0.gap != nil && $0.caseGap == nil }
+            expect(Set(skipped.map(\.de)) == ["einladen", "gratulieren", "sich interessieren"],
+                   "only the two contractions and the bare noun keep just the preposition gap in the demo")
+        }
+
+        let readings = Dictionary(grouping: data.units.values.filter { $0.prep != nil }, by: \.spoken)
+        expect(data.units.values.allSatisfy { unit in
+            guard let gap = unit.gap else { return true }
+            let siblings = (readings[unit.spoken] ?? []).filter { $0.kind == unit.kind && $0.id != unit.id }
+            let others = Set(siblings.compactMap { $0.prep?.components(separatedBy: " ").first })
+            let approved = gap.wrong.filter { others.contains($0) }
+            return (gap.siblings ?? []) == Array(approved.prefix(3))
+        }, "only sibling prepositions reviewed as wrong here get a place, in preparation order")
+        let fixture = #"""
+        {"id":"test","de":"sich freuen","kind":"verb","ru":"радоваться","en":"be glad about",
+         "sDe":"Ich [freue mich] {über deinen} Anruf von gestern.","sRu":"Я [рад] твоему вчерашнему звонку.","sEn":"I [am glad] you called yesterday.",
+         "answer":"sich freuen über","wrong":[],"near":[],"prep":"über","gov":"über + Akk.",
+         "gap":{"right":"über","wrong":["in","vor","an","auf"],"siblings":["auf"]}}
+        """#
+        let sample = try? JSONDecoder().decode(TrainerUnit.self, from: Data(fixture.utf8))
+        expect((0..<20).allSatisfy { _ in
+            guard let sample else { return false }
+            let e = Exercise(unit: sample, kind: .preposition, lang: .en, data: data, using: &generator)
+            return e.options.count == 4 && e.options[e.correct] == "über" && e.options.contains("auf")
+        }, "a reviewed sibling stays among the three wrong choices even when the pool is larger")
     }
 
     private static func validForms(_ unit: TrainerUnit, data: TrainerData) -> Bool {

@@ -50,6 +50,7 @@ struct DictKIApp: App {
 ///   -autotrainerword      in a session: show the second exercise (choose the German word) first
 ///   -autotrainerprep      in a session: show the preposition exercise of the first unit, when it has one
 ///   -autotrainerlisten    in a session: play the first word by ear without changing the saved sound setting
+///   -autotrainercase      with -autotrainerstudy: preview the first case gap in the block without saving progress
 ///   -autotrainerverb      with -autotrainerstudy: preview the first verb gap in the block without saving progress
 ///   -autotrainerform      in a session: show the first verb with a form exercise, even before it is due
 ///   -autotrainerphrase    in a session: start with the first available short phrase

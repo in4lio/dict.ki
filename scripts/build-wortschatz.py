@@ -27,6 +27,9 @@ The preposition exercise of a word of the prepositions set leaves the first prep
 options come from prepared/gaps.tsv: one line per unit, "<unit id> <TAB> <word> <TAB> <right> <TAB> <wrong, wrong, wrong>",
 or "-" in place of the wrong ones for a word that gets no such exercise. A large model chooses them from the candidates
 that --gap-tasks lists, as clearly wrong in that sentence; the script takes only candidates, at least three.
+The siblings column lists other prepositions of the same word. Include each that is clearly wrong here. List any
+others in an optional fifth column of prepared/gaps.tsv (comma-separated) so the next run knows they were checked.
+The case exercise uses the first marked preposition too, with the case from the set and options from declension tables.
 
 For --question-tasks a model writes prepared/questions.tsv with eight tab-separated fields per line.
 Give the unit id, word, question starting with ___, short answer starting with the preposition (or its contraction,
@@ -725,18 +728,28 @@ def with_preposition(text, info):
     return '%s %s (%s)' % (text[:-len(base) - 3], preposition, base)
 
 
-def gap_candidates(unit, info, dictionary):
-    """-> (the preposition the exercise leaves out, the prepositions that may stand as wrong options) for a word of the
-    prepositions set; None when its sentence marks no preposition. A wrong option is none of the word's own
-    prepositions, in the set's line or in the dictionary's patterns, and none that stands elsewhere in the sentence."""
+def sibling_prepositions(infos):
+    """Keep distinct words such as 'stellen' and 'sich stellen' apart."""
+    by_word = collections.defaultdict(set)
+    for info in infos:
+        unit = info['unit']
+        if unit['gov'] and marked(unit['sDe'], '{', '}'):
+            by_word[unit['kind'], info['base']].add(preposition_shown(unit).split()[0])
+    return by_word
+
+
+def gap_candidates(unit, info, dictionary, by_word):
+    """Another meaning of this word can override a dictionary exclusion, subject to review for this sentence."""
     spans = [s.split()[0].lower() for s in marked(unit['sDe'], '{', '}') if s.split()]
     if not spans:
         return None
     right = CONTRACTED.get(spans[0], spans[0])
-    taken = {g.split(' + ')[0].strip() for g in unit['gov'].split(' / ')} | {CONTRACTED.get(s, s) for s in spans}
+    shown = {CONTRACTED.get(s, s) for s in spans}
+    siblings = sorted(by_word[unit['kind'], info['base']] - shown)
+    taken = {g.split(' + ')[0].strip() for g in unit['gov'].split(' / ')} | shown | set(siblings)
     if info['entry']:
         taken |= {g['pattern'].split()[0].lower() for g in dictionary.government(info['entry']) if g['pattern'].split()}
-    return right, [p for p in GAP_POOL if p not in taken and p != right]
+    return right, siblings + [p for p in GAP_POOL if p not in taken], siblings
 
 
 def plain_gapped(sentence):
@@ -749,16 +762,85 @@ def plain_gapped(sentence):
 
 
 def read_gaps():
-    """-> {unit id: [wrong prepositions], or None for a word that gets no preposition exercise}"""
+    """-> wrong prepositions (None to skip the exercise), and siblings reviewed but left out."""
     path = os.path.join(PREPARED, 'gaps.tsv')
-    gaps = {}
+    gaps, excluded = {}, {}
     if os.path.exists(path):
         with open(path, encoding='utf-8') as lines:
             for line in lines:
                 if line.strip() and not line.startswith('#'):
                     fields = line.rstrip('\n').split('\t')
                     gaps[fields[0]] = None if fields[3].strip() == '-' else [w.strip() for w in fields[3].split(',') if w.strip()]
-    return gaps
+                    if len(fields) > 4:
+                        excluded[fields[0]] = {w.strip() for w in fields[4].split(',') if w.strip()}
+    return gaps, excluded
+
+
+# Nominative, accusative, dative, genitive. Each row belongs to one gender or person.
+DEFINITE = [('der', 'den', 'dem', 'des'), ('die', 'die', 'der', 'der'),
+            ('das', 'das', 'dem', 'des'), ('die', 'die', 'den', 'der')]
+PERSONAL = [('er', 'ihn', 'ihm', 'seiner'), ('sie', 'sie', 'ihr', 'ihrer'), ('es', 'es', 'ihm', 'seiner'),
+            ('ich', 'mich', 'mir', 'meiner'), ('du', 'dich', 'dir', 'deiner'), ('wir', 'uns', 'uns', 'unser'),
+            ('ihr', 'euch', 'euch', 'euer'), ('sie', 'sie', 'ihnen', 'ihrer'), ('Sie', 'Sie', 'Ihnen', 'Ihrer')]
+
+
+def determiner_forms(base):
+    strong = base in ('dies', 'jed', 'welch')
+    stem = 'eur' if base == 'euer' else base
+    feminine = (stem + 'e', stem + 'e', stem + 'er', stem + 'er')
+    neuter = stem + 'es' if strong else base
+    rows = [(stem + 'er' if strong else base, stem + 'en', stem + 'em', stem + 'es'), feminine,
+            (neuter, neuter, stem + 'em', stem + 'es')]
+    if base not in ('ein', 'jed'):
+        rows.append((stem + 'e', stem + 'e', stem + 'en', stem + 'er'))
+    return rows
+
+
+DETERMINERS = ('ein', 'kein', 'mein', 'dein', 'sein', 'ihr', 'Ihr', 'unser', 'euer', 'dies', 'jed', 'welch')
+DECLENSIONS = [DEFINITE] + [determiner_forms(base) for base in DETERMINERS] + [PERSONAL]
+
+
+def case_options(right, case, standalone=False):
+    column = {'Akk': 1, 'Dat': 2, 'Gen': 3}[case]
+    # A genitive pronoun can look like a possessive determiner: 'wegen meiner', 'wegen meiner Arbeit'.
+    tables = [PERSONAL] if case == 'Gen' and standalone else DECLENSIONS
+    for table in tables:
+        matches = [row for row in table if row[column] == right]
+        if not matches:
+            continue
+        # A spelling can stand for several cases. Prefer forms outside the whole column, including the plural
+        # ('mit dem Wagen', 'mit den Wagen'). Strong determiners sometimes need a third form from another gender.
+        same_case = {row[column].lower() for row in table}
+        others = {}
+        for row in matches + table:
+            for index, form in enumerate(row):
+                if index != column and form.lower() != right.lower():
+                    others.setdefault(form.lower(), form)
+        plural = table[3][column].lower() if len(table) == 4 else None
+        ranked = sorted(others, key=lambda form: (form in same_case, form == plural))
+        if table[0][0] == 'ein':
+            # No plural to confuse with the singular. Test the ending with forms of the same length.
+            ranked.sort(key=lambda form: len(form) != len(right))
+        if len(ranked) >= 3:
+            return [others[form] for form in ranked[:3]]
+
+
+def case_gap(unit):
+    sentence = unit['sDe']
+    # Some sentences mark just the preposition. Never search ahead for a more convenient second one.
+    match = re.match(r'[^{]*\{(\w+)\}?\s+(\w+)(?=[\s}.,!?;:]|$)', sentence)
+    if not match:
+        return None
+    prep, right = match.groups()
+    cases = {case for p, case in GOVERNMENT.findall(unit['gov']) if p == prep.lower()}
+    if len(cases) != 1:
+        return None
+    start, end = match.span(2)
+    rest = sentence[end:].lstrip('} ')
+    wrong = case_options(right, cases.pop(), standalone=not rest or rest[0] in '.,!?;:[')
+    if not wrong:
+        return None
+    return {'right': right, 'wrong': wrong, 'sentence': sentence[:start] + '___' + sentence[end:]}
 
 
 WO_FORMS = {('Wor' if p[0] in 'aeiouü' else 'Wo') + p: p for p in PREPOSITIONS
@@ -1161,7 +1243,9 @@ def write_app_file(groups, dictionary):
                 + 4 * (common_suffix(la, lb) >= 4) + 2 * (common_prefix(la, lb) >= 4))
 
     count = collections.Counter()
-    gaps, gap_tasks, gap_problems = read_gaps(), [], []
+    gaps, excluded = read_gaps()
+    by_word = sibling_prepositions(infos)
+    gap_tasks, gap_problems = [], []
     tense_pool = dictionary.tense_pool()
     phrases, phrase_counts = read_phrases(), collections.Counter()
     frequent = dictionary.frequent_lemmas()
@@ -1214,19 +1298,30 @@ def write_app_file(groups, dictionary):
                 count['form exercises'] += 1
             else:
                 count['unparsed verbs'] += 1
-        found = gap_candidates(unit, info, dictionary) if unit['gov'] else None
+        found = gap_candidates(unit, info, dictionary, by_word) if unit['gov'] else None
         if found:
-            right, allowed = found
+            right, allowed, siblings = found
             chosen = gaps.get(unit['id'], [])
-            if unit['id'] not in gaps:
-                gap_tasks.append([unit['id'], unit['de'], plain_gapped(unit['sDe']), plain(unit['sRu']), right, ', '.join(allowed)])
-                count['preposition exercises still to check'] += 1
-            elif chosen is None:
+            skipped = excluded.get(unit['id'], set())
+            # Keep a prepared exercise available while the new candidates wait for review.
+            if chosen is not None and (unit['id'] not in gaps or set(siblings) - skipped - set(chosen)):
+                gap_tasks.append([unit['id'], unit['de'], plain_gapped(unit['sDe']), plain(unit['sRu']), right,
+                                  ', '.join(allowed), ', '.join(siblings) or '-'])
+            if chosen is None:
                 count['words left without a preposition exercise'] += 1
-            elif len(chosen) >= 3 and len(set(chosen)) == len(chosen) and all(w in allowed for w in chosen):
+            elif len(chosen) >= 3 and len(set(chosen)) == len(chosen) and all(w in allowed and w not in skipped for w in chosen):
                 unit['gap'] = {'right': right, 'wrong': chosen}
+                approved = [p for p in chosen if p in siblings]
+                if approved:
+                    unit['gap']['siblings'] = approved[:3]
                 count['preposition exercises'] += 1
-            else:
+                case = case_gap(unit)
+                if case:
+                    unit['caseGap'] = case
+                    count['case exercises'] += 1
+                else:
+                    count['case exercises skipped'] += 1
+            elif unit['id'] in gaps:
                 gap_problems.append('%s (%s): %s is not three or more of %s' % (unit['id'], unit['de'], ', '.join(chosen), ', '.join(allowed)))
         typed = typed_reference(unit, info)
         if typed:
@@ -1398,8 +1493,10 @@ def main():
     print('\nfor the app: %d units; the options of the second exercise show the form for %d and the base form alone for %d; '
           '%d units have fewer than 3 wrong options'
           % (app['units'], app['options show the form'], app['options show the base form only'], app['units with fewer than 3 wrong options']))
-    print('the preposition exercise: %d ready, %d still to be checked by a model, %d words left without it'
-          % (app['preposition exercises'], app['preposition exercises still to check'], app['words left without a preposition exercise']))
+    print('the preposition exercise: %d ready, %d model reviews pending (including new siblings), %d words left without it'
+          % (app['preposition exercises'], len(app['gap tasks']), app['words left without a preposition exercise']))
+    print('the case exercise: %d ready, %d preposition exercises skipped (no clear case or separate form)'
+          % (app['case exercises'], app['case exercises skipped']))
     print('the form exercise: %d ready, %d verbs skipped (could not parse forms or find three wrong options)'
           % (app['form exercises'], app['unparsed verbs']))
     for problem in app['gap problems']:
@@ -1409,7 +1506,7 @@ def main():
     if '--gap-tasks' in sys.argv[1:]:
         tasks = os.path.join(SETS, 'build', 'gap-tasks.tsv')
         with open(tasks, 'w', encoding='utf-8') as out:
-            out.write('# unit\tword\tsentence\tRussian\tright\tcandidates\n')
+            out.write('# unit\tword\tsentence\tRussian\tright\tcandidates\tsiblings (include only if clearly wrong here)\n')
             for row in app['gap tasks']:
                 out.write('\t'.join(row) + '\n')
         print('wrote %d preposition exercises to check to %s' % (len(app['gap tasks']), os.path.relpath(tasks, REPO)))

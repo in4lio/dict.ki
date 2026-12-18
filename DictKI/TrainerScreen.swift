@@ -214,6 +214,9 @@ struct NodeScreen: View {
                 } else if ProcessInfo.processInfo.arguments.contains("-autotrainerquestion"),
                           let unit = trainer.units(under: node).first(where: { $0.question != nil }) {
                     studying = TrainerPlan(review: [Check.id(unit.id, .question)], fresh: [])
+                } else if ProcessInfo.processInfo.arguments.contains("-autotrainercase"),
+                          let unit = trainer.units(under: node).first(where: { $0.caseGap != nil }) {
+                    studying = TrainerPlan(review: [Check.preposition(unit.id)], fresh: [])
                 } else if !plan.isEmpty { studying = plan }
             }
             // `-autotrainerreset` asks to reset this block's progress, for screenshots; `-autotrainerreset now` resets
