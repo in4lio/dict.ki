@@ -292,8 +292,12 @@ enum TrainerSelfCheck {
         p10.openChecks(["k": [.preposition], "e": [.preposition]], now: start)
         expect(p10.unitState("k") == .learned && p10.unitState("e") == .learning && p10.isDue(Check.preposition("e"), now: tomorrow),
                "a word learned before checks existed opens its preposition, one only switched to known does not")
-        expect(p10.forgetChecks(except: [:], shown: { _ in true }) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
-               "a word whose preposition exercise is gone from the data loses its preposition check")
+        expect(p10.pauseChecks(except: [:], shown: { _ in true }) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty
+               && p10.dueCount(now: tomorrow) == 0 && p10[Check.preposition("e")].step == 1,
+               "a word whose preposition exercise is gone from the data pauses its preposition check and keeps its ladder")
+        expect(p10.pauseChecks(except: ["e": [.preposition]], shown: { _ in true }) && p10.checks(of: "e") == ["e", Check.preposition("e")]
+               && p10.isDue(Check.preposition("e"), now: tomorrow) && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review == [Check.preposition("e")],
+               "the preposition check goes on where it stood when its exercise comes back")
 
         // A question can be due alongside the preposition it gives away.
         let questionID = Check.id(w, .question)
@@ -318,7 +322,7 @@ enum TrainerSelfCheck {
         expect(asking.isFinished && questions[questionID].step == 2 && questions[questionID].due == questions[wp].due
                && questions[w].step == 3, "the question climbs independently at the same intervals as the preposition")
         questions.markKnown(w, also: [.preposition])
-        expect(questions.unitState(w) == .learning && questions.forgetChecks(except: [w: [.preposition]], shown: { _ in true })
+        expect(questions.unitState(w) == .learning && questions.pauseChecks(except: [w: [.preposition]], shown: { _ in true })
                && questions.unitState(w) == .learned, "a word needs its question until the exercise is removed")
         questions.markKnown(w, also: [.question])
         expect(questions[questionID].state == .learned, "marking a word known includes its question")
@@ -371,7 +375,7 @@ enum TrainerSelfCheck {
                && TrainerPlan(ids: [phrase], progress: verbProgress, now: tomorrow + day).review == [verb],
                "the verb climbs its own ladder and can be due on its own")
         for _ in 0..<Ladder.learned { verbProgress.record(phrase, correct: true, now: tomorrow) }
-        expect(verbProgress.unitState(phrase) == .learning && verbProgress.forgetChecks(except: [:], shown: { _ in true })
+        expect(verbProgress.unitState(phrase) == .learning && verbProgress.pauseChecks(except: [:], shown: { _ in true })
                && verbProgress.unitState(phrase) == .learned, "a phrase needs its verb until the data removes the exercise")
         verbProgress.markKnown(phrase, also: [.verb])
         expect(verbProgress[verb].state == .learned && verbProgress.unitState(phrase) == .learned,
@@ -436,8 +440,8 @@ enum TrainerSelfCheck {
         expect(phraseSession.isFinished && phrases[phraseID].step == 2 && phrases[phraseID].due == phrases[wp].due
                && phrases[w].step == 3, "the phrase and preposition climb separate ladders with the same intervals")
         phrases.markKnown(w, also: [.preposition])
-        expect(phrases.unitState(w) == .learning && phrases.forgetChecks(except: [w: [.preposition]], shown: { _ in true })
-               && phrases.unitState(w) == .learned && phrases[wp].state == .learned, "only the missing phrase is forgotten")
+        expect(phrases.unitState(w) == .learning && phrases.pauseChecks(except: [w: [.preposition]], shown: { _ in true })
+               && phrases.unitState(w) == .learned && phrases[wp].state == .learned, "only the missing phrase is paused")
         phrases.markKnown(w, also: [.phrase])
         expect(phrases[phraseID].state == .learned, "marking a word known covers its phrase")
         phrases.reset([w])
@@ -765,7 +769,9 @@ enum TrainerSelfCheck {
                "the files of sets (\(files.count)) have ids of their own and share no unit")
         let data = TrainerData(sets: library.shown.map(\.file))
         // The demo sets, which the app ships with, are checked by samples as well.
-        let demo = !files.isEmpty && files.allSatisfy { $0.namespace == "demo" }
+        // The checks of the demo content need the three demo sets, and nothing else beside them.
+        let demo = files.allSatisfy { $0.namespace == "demo" }
+            && Set(files.map(\.id)).isSuperset(of: ["demo.themen", "demo.unregelmaessige_verben", "demo.praepositionen"])
         let all = data.nodes.flatMap { data.unitIDs(under: $0) }
         expect(!data.nodes.isEmpty && !all.isEmpty, "the data file has \(data.nodes.count) sets and \(Set(all).count) units")
         if let id = all.first {

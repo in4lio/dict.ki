@@ -22,6 +22,13 @@ public struct TrainerSetFile: Sendable, Equatable {
     public static let fileExtension = "wortschatz"
     /// A larger file is not read at all. The largest set of the owner is under a megabyte.
     public static let maxBytes = 32 << 20
+    /// No real set comes near these. A file past them could hold the app for minutes or fill its memory in an exercise
+    /// (Astra's review of 18 December 2026). On that day the longest text of the owner's sets had 113 characters, the
+    /// longest list 745 entries, the deepest nesting 7 levels, and a set had at most 3 levels of groups and blocks.
+    static let maxText = 2_000
+    static let maxList = 50_000
+    static let maxNesting = 32
+    static let maxLevels = 8
 
     /// "demo.themen"; a set older than namespaces is named by its file alone, "themen". It names the set's file on
     /// the phone too.
@@ -39,8 +46,6 @@ public struct TrainerSetFile: Sendable, Equatable {
         return String(id[..<dot])
     }
 
-    private struct Format: Decodable { let format: Int? }
-
     private struct File: Decodable {
         let id: String
         let revision: Int
@@ -50,18 +55,29 @@ public struct TrainerSetFile: Sendable, Equatable {
     }
 
     public init(contentsOf url: URL) throws {
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= Self.maxBytes else { throw TrainerSetError.tooLarge }
-        guard let data = try? Data(contentsOf: url) else { throw TrainerSetError.unreadable }
-        try self.init(data: data)
+        try self.init(data: Self.bytes(at: url))
+    }
+
+    /// The bytes of a file, never more than `maxBytes` and one: a size the file system reports could be wrong or
+    /// change while the file is read.
+    public static func bytes(at url: URL) throws -> Data {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { throw TrainerSetError.unreadable }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: maxBytes + 1) else { throw TrainerSetError.unreadable }
+        guard data.count <= maxBytes else { throw TrainerSetError.tooLarge }
+        return data
     }
 
     public init(data: Data) throws {
         guard data.count <= Self.maxBytes else { throw TrainerSetError.tooLarge }
         // The format first: a newer file may not decode as this version expects, and should say so.
-        guard let format = (try? JSONDecoder().decode(Format.self, from: data))?.format else { throw TrainerSetError.unreadable }
+        guard let json = try? JSONSerialization.jsonObject(with: data), let top = json as? [String: Any],
+              let format = top["format"] as? Int else { throw TrainerSetError.unreadable }
         guard format <= Self.format else { throw TrainerSetError.newerFormat(format) }
         guard format == Self.format else { throw TrainerSetError.damaged("format \(format) is older than this app reads") }
+        guard Self.withinLimits(top) else {
+            throw TrainerSetError.damaged("a text, a list or the nesting is far larger than in any word set")
+        }
         let file: File
         do {
             file = try JSONDecoder().decode(File.self, from: data)
@@ -76,30 +92,65 @@ public struct TrainerSetFile: Sendable, Equatable {
         if let problem = problem { throw TrainerSetError.damaged(problem) }
     }
 
+    /// Whether the JSON keeps within `maxText`, `maxList` and `maxNesting`.
+    private static func withinLimits(_ value: Any, nesting: Int = 0) -> Bool {
+        guard nesting <= maxNesting else { return false }
+        switch value {
+        case let text as String:
+            return text.utf16.count <= maxText
+        case let list as [Any]:
+            return list.count <= maxList && list.allSatisfy { withinLimits($0, nesting: nesting + 1) }
+        case let object as [String: Any]:
+            return object.count <= maxList
+                && object.allSatisfy { $0.key.utf16.count <= maxText && withinLimits($0.value, nesting: nesting + 1) }
+        default:
+            return true
+        }
+    }
+
+    /// The letters of the id of a set or a unit: ASCII letters and digits, "_", "." and "-".
+    private static func isNameScalar(_ scalar: Unicode.Scalar) -> Bool {
+        (scalar.isASCII && CharacterSet.alphanumerics.contains(scalar)) || "_.-".unicodeScalars.contains(scalar)
+    }
+
     /// What breaks the rules of a file of a set, or nil.
     private var problem: String? {
         guard id.count <= 100, let first = id.unicodeScalars.first, first != ".", first != "-",
-              id.unicodeScalars.allSatisfy({ ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || "_.-".unicodeScalars.contains($0) })
+              id.unicodeScalars.allSatisfy(Self.isNameScalar)
         else { return "the id \"\(id)\" is not letters, digits, \"_\", \".\" and \"-\"" }
         guard node.id == id else { return "the set is \"\(node.id)\", the file says \"\(id)\"" }
         guard revision >= 1 else { return "revision \(revision)" }
         guard !units.isEmpty else { return "the set has no units" }
         var own = Set<String>()
         for unit in units {
-            guard !unit.id.isEmpty, own.insert(unit.id).inserted else { return "the unit id \"\(unit.id)\" is empty or twice" }
+            // The progress of a unit's other checks is saved as "<unit>#<check>", so "#" may not stand in a unit's id.
+            guard (1...64).contains(unit.id.count), unit.id.unicodeScalars.allSatisfy(Self.isNameScalar),
+                  own.insert(unit.id).inserted
+            else { return "the unit id \"\(unit.id)\" is not 1 to 64 letters, digits, \"_\", \".\" and \"-\", or it stands twice" }
         }
         var nodes = Set<String>()
         var listed = Set<String>()
+        var references = 0
         var stray: String?
-        func walk(_ node: TrainerNode, top: Bool) {
-            let inside = top || node.id.hasPrefix(id + "/")
-            if !inside || !nodes.insert(node.id).inserted { stray = stray ?? node.id }
+        func walk(_ node: TrainerNode, level: Int) {
+            let inside = level == 1 || node.id.hasPrefix(id + "/")
+            if !inside || level > Self.maxLevels || !nodes.insert(node.id).inserted { stray = stray ?? node.id }
+            // A word can stand in two blocks of a set ("aussterben"), not twice in one.
+            if Set(node.units).count != node.units.count { stray = stray ?? node.id }
             for unit in node.units where !own.contains(unit) { stray = stray ?? unit }
             listed.formUnion(node.units)
-            node.children.forEach { walk($0, top: false) }
+            references += node.units.count
+            // The levels are checked before they are walked: a deeper tree is not walked at all.
+            if level <= Self.maxLevels { node.children.forEach { walk($0, level: level + 1) } }
         }
-        walk(node, top: true)
-        if let stray { return "\"\(stray)\" is a group or block outside the set, one twice, or a unit that is not there" }
+        walk(node, level: 1)
+        if let stray {
+            return "\"\(stray)\" is a group or block outside the set, one twice or deeper than \(Self.maxLevels) levels, "
+                + "a block listing a unit twice, or a unit that is not there"
+        }
+        // The trainer gathers the words of every group and block; a set that lists its words many times over would
+        // make that slow.
+        guard references <= 4 * units.count else { return "the blocks list \(references) words for \(units.count) units" }
         if let unit = units.first(where: { !listed.contains($0.id) }) { return "the unit \"\(unit.de)\" stands in no block" }
         for unit in units {
             for other in unit.near + unit.wrong.map(\.unit) where other == unit.id || !own.contains(other) {

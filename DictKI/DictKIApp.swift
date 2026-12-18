@@ -47,7 +47,7 @@ struct DictKIApp: App {
 ///   -autotrainerremove <set> with -autotrainer: ask to take that set away ("demo.themen")
 ///   -autotrainerremovenow <set> with -autotrainer: take that set away without asking
 ///   -autoimport <file>    open a file of a word set, as Files or AirDrop would; an alert says what became of it
-///   -autoimportok         with -autoimport: close that alert after two seconds, as a tap on OK would
+///   -autoimportok         close the alert about an opened file of a set after two seconds, as a tap on OK would
 ///   -autotrainerstudy     with the two above: start a session in that block
 ///   -autotrainerskipview  in a session: skip the viewing pass and go to the exercises
 ///   -autotrainerchoose <n> in a session: choose option n (0 to 3) of the first exercise

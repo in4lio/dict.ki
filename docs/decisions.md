@@ -165,8 +165,8 @@ The sets and runs are in `experiments/word-senses/`.
   reads a heading that names the type of the lines under it, "{praepositionen}" (18 December 2026).
 - New words are first looked through as cards. Looking does not count as a repetition. Then come two multiple-choice
   exercises. In the first a German sentence has the word marked, and the learner chooses the meaning. In the
-  second the sentence is in the learner's language, and the learner chooses the German word. The wrong options are words of the same kind from the same block, the similar spellings
-  first.
+  second the sentence is in the learner's language, and the learner chooses the German word. The wrong options are
+  words of the same kind from the same set: from the same block and group first, and words of a similar spelling.
 - In the German sentence the preposition that goes with the word is marked too, in the colour of the word's
   preposition line, as on the card. The meaning to choose includes the preposition, so the learner sees the pair.
   The sentence in the learner's language marks only the word: its preposition often has no counterpart there

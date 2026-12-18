@@ -478,6 +478,9 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     // Changing language hides untranslated exercises without discarding their ladders.
     private enum CodingKeys: CodingKey { case units, disagreements }
     private var hiddenChecks: Set<String> = []
+    /// Checks of shown units whose exercise the shown file of their set does not have. They keep their ladders, which
+    /// go on when the exercise comes back, but nothing schedules them meanwhile (`pauseChecks`).
+    private var pausedChecks: Set<String> = []
     /// Typed answers the learner counted as right against the checker. Optional, so that progress saved before it
     /// existed still opens.
     public internal(set) var disagreements: [TypedDisagreement]?
@@ -540,22 +543,30 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         return opened
     }
 
-    /// Forgets the checks of units that no longer have them: a new file of a set can take an exercise away from a
-    /// word. A unit that is not shown keeps them all, so that a set taken away comes back with its progress.
-    /// `shown`: whether a unit is in the sets the trainer shows. -> whether anything was forgotten.
+    /// Pauses the checks of units that no longer have them: a file of a set can take an exercise away from a word. It
+    /// deletes nothing. Another file of the set can bring the exercise back, and its ladder goes on where it stood: the
+    /// trainer reads a set from whichever copy is newest, so a copy that is shown for a while must cost no progress.
+    /// A unit that is not shown keeps all its checks as they are. Before 18 December 2026 such checks were deleted.
+    /// `kept`: the checks each shown unit has; `shown`: whether a unit is in the sets the trainer shows.
+    /// -> whether this changed which checks are paused.
     @discardableResult
-    public mutating func forgetChecks(except kept: [String: [CheckKind]], shown: (String) -> Bool) -> Bool {
-        let gone = units.keys.filter { check in
+    public mutating func pauseChecks(except kept: [String: [CheckKind]], shown: (String) -> Bool) -> Bool {
+        let paused = Set(units.keys.filter { check in
             guard let kind = Check.kind(check), shown(Check.unit(check)) else { return false }
             return !(kept[Check.unit(check)] ?? []).contains(kind)
-        }
-        for check in gone { units[check] = nil }
-        return !gone.isEmpty
+        })
+        defer { pausedChecks = paused }
+        return paused != pausedChecks
+    }
+
+    /// Whether a check counts now: not hidden by the language, not paused by the file of its set.
+    private func isActive(_ check: String) -> Bool {
+        !hiddenChecks.contains(check) && !pausedChecks.contains(check)
     }
 
     /// The checks of a unit that have a schedule: its meaning, and each other check once that is open.
     public func checks(of id: String) -> [String] {
-        [id] + CheckKind.allCases.map { Check.id(id, $0) }.filter { units[$0] != nil && !hiddenChecks.contains($0) }
+        [id] + CheckKind.allCases.map { Check.id(id, $0) }.filter { units[$0] != nil && isActive($0) }
     }
 
     /// The state of a unit as a whole: new until its meaning is started, learned when every open check is learned.
@@ -659,7 +670,7 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
 
     /// Count checks across sets, leaving out progress for words no longer in the file.
     public func dueCount(in data: TrainerData? = nil, now: Date) -> Int {
-        units.keys.count { isDue($0, now: now) && (data == nil || data?.units[Check.unit($0)] != nil) }
+        units.keys.count { isDue($0, now: now) && isActive($0) && (data == nil || data?.units[Check.unit($0)] != nil) }
     }
 
     /// Counts units, not checks: a word due with its meaning and with its preposition is one word due.

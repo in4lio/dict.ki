@@ -28,6 +28,17 @@ enum TrainerSetsCheck {
                 return .unreadable
             }
         }
+        /// A set whose one block stands `levels` levels deep.
+        func deep(levels: Int) -> Data {
+            var node: [String: Any] = ["id": "demo.a/" + String(repeating: "x/", count: levels - 2) + "b", "de": "Block", "ru": "Блок",
+                                       "children": [], "units": ["u1", "u2"]]
+            for level in stride(from: levels - 1, to: 1, by: -1) {
+                node = ["id": "demo.a/" + String(repeating: "x/", count: level - 2) + "x", "de": "G", "ru": "Г", "children": [node], "units": []]
+            }
+            let top: [String: Any] = ["id": "demo.a", "de": "Set", "ru": "Набор", "children": [node], "units": []]
+            return try! JSONSerialization.data(withJSONObject: ["format": 2, "id": "demo.a", "revision": 1, "order": 1, "node": top,
+                                                                "units": [unit("u1"), unit("u2")]])
+        }
         func damaged(_ data: Data) -> Bool {
             if case .damaged = refusal(data) { return true }
             return false
@@ -55,9 +66,24 @@ enum TrainerSetsCheck {
             ("no units", file("demo.a", units: [], listed: [])),
             ("revision 0", file("demo.a", revision: 0, units: two)),
             ("a unit without its sentence", file("demo.a", units: [unit("u1").filter { $0.key != "sDe" }, unit("u2")], listed: ["u1", "u2"])),
+            ("a unit id with \"#\", the mark of a check", file("demo.a", units: [unit("u1#prep"), unit("u2")])),
+            ("a block listing a unit twice", file("demo.a", units: two, listed: ["u1", "u2", "u1"])),
+            ("a text of 3,000 letters", file("demo.a", units: [unit("u1").merging(["de": String(repeating: "a", count: 3_000)]) { $1 }, unit("u2")])),
+            ("groups nine levels deep", deep(levels: 9)),
         ]
         let accepted = broken.filter { !damaged($0.1) }.map(\.0)
         expect(accepted.isEmpty, "a file that breaks the rules is refused as damaged: " + (accepted.isEmpty ? "all \(broken.count) samples" : accepted.joined(separator: ", ")))
+        expect(refusal(deep(levels: 8)) == nil && refusal(file("demo.a", units: two, listed: ["u1", "u2"])) == nil,
+               "groups eight levels deep still open, and so does a set whose block lists each word once")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dicteval-sets-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let saved = folder.appendingPathComponent("demo.a.wortschatz")
+        try? good.write(to: saved)
+        let fromDisk = try? TrainerSetFile(contentsOf: saved)
+        var folderRefused = false
+        do { _ = try TrainerSetFile(contentsOf: folder) } catch let error as TrainerSetError { folderRefused = error == .unreadable } catch {}
+        expect(fromDisk?.id == "demo.a" && folderRefused, "a file of a set opens from the disk, and a folder in its place is refused")
 
         // Which copy the trainer shows
         func set(_ id: String, revision: Int = 1, order: Int = 1, units: [String]) -> TrainerSetFile {
@@ -101,8 +127,9 @@ enum TrainerSetsCheck {
             progress.record(id, correct: true, now: start)
         }
         progress.openChecks(["in": [.preposition], "out": [.preposition]], now: start)
-        expect(progress.forgetChecks(except: [:], shown: { $0 == "in" }) && progress.checks(of: "in") == ["in"]
+        expect(progress.pauseChecks(except: [:], shown: { $0 == "in" }) && progress.checks(of: "in") == ["in"]
+               && progress[Check.preposition("in")].step == 1
                && progress.checks(of: "out") == ["out", Check.preposition("out")] && progress["out"].step == 2,
-               "a word shown without its exercise loses that check; a word of a set taken away keeps everything")
+               "a word shown without its exercise pauses that check and keeps its ladder; a word of a set taken away keeps everything")
     }
 }

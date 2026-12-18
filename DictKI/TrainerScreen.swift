@@ -88,8 +88,6 @@ struct TrainerScreen: View {
                     }
                 }
                 .themedList(theme)
-            } else if let error = trainer.loadError {
-                Text(app.t("Не удалось открыть наборы слов: ", "Could not open the word sets: ") + error).foregroundStyle(theme.secondaryInk).padding()
             }
         }
         .navigationTitle(app.t("Тренажёр", "Trainer"))

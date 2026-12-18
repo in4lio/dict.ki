@@ -1667,6 +1667,7 @@ def write_app_file(groups, dictionary, namespace):
         count['units with fewer than 3 wrong options'] += len(wrong) < 3
 
     count['gap problems'] = gap_problems
+    count['few options'] = []
     count['gap tasks'] = gap_tasks
     count['phrases'] = phrase_counts
     add_verb_gaps(infos, dictionary, count)
@@ -1687,8 +1688,30 @@ def write_app_file(groups, dictionary, namespace):
         else:
             assert len(mine) == 1, 'wortschatz_%s.md has several "## " groups and no "# " title' % name
             top = node(name, mine[0], units=[], children=block_nodes(name, mine[0], ids))
-        sets.append(set_document(namespace, name, position, top, [i['unit'] for i in infos if i['file'] == name]))
+        units = [i['unit'] for i in infos if i['file'] == name]
+        if not units:
+            sys.exit('wortschatz_%s.md: no line of this set is ready for the app (none is prepared, or each failed the '
+                     'check), and the app refuses a set without words' % name)
+        document = set_document(namespace, name, position, top, units)
+        # a warning, not a stop: a small set of one's own may have to live with fewer buttons
+        count['few options'] += ['wortschatz_%s.md: %s' % (name, word) for word in few_options(document['units'])]
+        sets.append(document)
     return count, sets
+
+
+def few_options(units):
+    """-> the words of a set whose exercise would show fewer than three wrong options, counted as the app counts them:
+    the meanings of its near units that differ from its own meaning, in each language, and its German options that
+    differ from its answer. A small set, or one with few words of a kind, can leave a word with too few."""
+    by_id = {u['id']: u for u in units}
+    few = []
+    for unit in units:
+        for lang in ('ru', 'en'):
+            if len({by_id[i][lang] for i in unit['near']} - {unit[lang]}) < 3:
+                few.append('"%s" (meanings, %s)' % (unit['de'], lang))
+        if len({w['text'] for w in unit['wrong']} - {unit['answer']}) < 3:
+            few.append('"%s" (German words)' % unit['de'])
+    return few
 
 
 def set_document(namespace, name, position, top, units):
@@ -1697,7 +1720,8 @@ def set_document(namespace, name, position, top, units):
     units and nodes given stay as they are."""
     top, units = copy.deepcopy(top), copy.deepcopy(units)
     ident = set_id(namespace, name)
-    assert SET_ID.fullmatch(ident), 'the set id %r is not one the app accepts' % ident
+    if not SET_ID.fullmatch(ident) or len(ident) > 100:
+        sys.exit('the set id %r is not one the app accepts: up to 100 Latin letters, digits, "_", "." and "-"' % ident)
     own = {u['id'] for u in units}
     assert len(own) == len(units), 'two units of %s have the same id' % ident
 
@@ -1726,6 +1750,19 @@ def compact(document):
     return json.dumps(document, ensure_ascii=False, separators=(',', ':'))
 
 
+def written_digest(path):
+    """-> the sha256 of a file of a set without its revision, as revisions.txt records it, or None."""
+    try:
+        with open(path, encoding='utf-8') as source:
+            document = json.load(source)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(document, dict):
+        return None
+    document.pop('revision', None)
+    return hashlib.sha256(compact(document).encode('utf-8')).hexdigest()
+
+
 def write_set_files(sets, folder, out):
     """Writes the file of each set into `out`, with its revision from <folder>/revisions.txt, which it keeps up to date,
     and takes away the files of sets of this folder that are no longer built.
@@ -1738,9 +1775,10 @@ def write_set_files(sets, folder, out):
             for number, line in enumerate(source, 1):
                 if line.strip() and not line.startswith('#'):
                     fields = line.split()
-                    if len(fields) != 3 or not fields[1].isdigit():
+                    if len(fields) != 3 or not fields[1].isdigit() or not SET_ID.fullmatch(fields[0]):
                         source_error(path, number, 'not "<set id> <revision> <sha256>"')
                     known[fields[0]] = (int(fields[1]), fields[2])
+    assert len({d['id'] for d in sets}) == len(sets), 'two sets have the same id'
     os.makedirs(out, exist_ok=True)
     gone, grown = [], []
     for document in sets:
@@ -1768,9 +1806,15 @@ def write_set_files(sets, folder, out):
     removed = []
     for ident in sorted(set(known) - {d['id'] for d in sets}):
         stale = os.path.join(out, ident + EXTENSION)
-        if os.path.exists(stale):
+        if not os.path.lexists(stale):
+            continue
+        # only the very file this script wrote last for that set is taken away; anything else under the name stays
+        if os.path.isfile(stale) and not os.path.islink(stale) and written_digest(stale) == known[ident][1]:
             os.remove(stale)
             removed.append(os.path.relpath(stale, REPO))
+        else:
+            print('left in place: %s, a set no longer built, but not the file this script wrote for it'
+                  % os.path.relpath(stale, REPO))
     if grown or not os.path.exists(path):
         with open(path, 'w', encoding='utf-8') as file:
             file.write('# The revision of each set of this folder and the sha256 of its file without the revision.\n'
@@ -2124,6 +2168,17 @@ def self_test(dictionary):
                and list(written)[:4] == ['format', 'id', 'revision', 'order'] and written['revision'] == 2
                and recorded == [['demo.themen', '2'], ['demo.verben', '1']] and os.listdir(out) == ['demo.themen' + EXTENSION],
                'revisions of the files of sets: %s, %s, %s' % (runs, recorded, os.listdir(out)))
+        # a file under the name of a set no longer built stays when it is not the file the script wrote for that set
+        foreign = os.path.join(out, 'demo.verben' + EXTENSION)
+        with open(foreign, 'w', encoding='utf-8') as file:
+            file.write('{"format":2,"id":"demo.verben","note":"written by hand"}\n')
+        kept = write_set_files([changed], folder, out)
+        expect(kept[2] == [] and os.path.exists(foreign), 'a file the script did not write stays: %s' % (kept,))
+    pair = [{'id': 'a', 'de': 'A', 'ru': 'а', 'en': 'a', 'answer': 'A', 'near': ['b'], 'wrong': [{'unit': 'b', 'text': 'B'}]},
+            {'id': 'b', 'de': 'B', 'ru': 'б', 'en': 'b', 'answer': 'B', 'near': ['a'], 'wrong': [{'unit': 'a', 'text': 'A'}]}]
+    expect(few_options(pair) == ['"A" (meanings, ru)', '"A" (meanings, en)', '"A" (German words)',
+                                 '"B" (meanings, ru)', '"B" (meanings, en)', '"B" (German words)'],
+           'a word with fewer than three wrong options is named: %s' % few_options(pair))
     print('the typed exercise: %d of %d samples as expected' % (total - failed, total))
     return failed
 
@@ -2155,6 +2210,9 @@ def main():
     if os.path.exists(os.path.join(SETS, 'order.txt')):
         with open(os.path.join(SETS, 'order.txt'), encoding='utf-8') as order:
             SET_ORDER = tuple(line.strip() for line in order if line.strip())
+        twice = sorted({name for name in SET_ORDER if SET_ORDER.count(name) > 1})
+        if twice:
+            sys.exit('%s: a set stands twice: %s' % (os.path.relpath(os.path.join(SETS, 'order.txt'), REPO), ', '.join(twice)))
     dictionary = Dictionary(DICT)
     if '--self-test' in sys.argv[1:]:
         sys.exit(1 if self_test(dictionary) else 0)
@@ -2201,6 +2259,10 @@ def main():
              prepared['units marked unsure'], prepared['units that failed the check']))
     for problem in problems:
         print('   ', problem)
+    if app['few options']:
+        print('\nthe exercise of these words shows fewer than three wrong options, so fewer than four buttons:')
+        for word in app['few options']:
+            print('   ', word)
     print('\nfor the app: %d units; the options of the second exercise show the form for %d and the base form alone for %d; '
           '%d units have fewer than 3 wrong options'
           % (app['units'], app['options show the form'], app['options show the base form only'], app['units with fewer than 3 wrong options']))

@@ -7,8 +7,11 @@ struct LookupScreen: View {
     @State private var showSettings = false
     /// What became of the files of word sets opened from Files or by AirDrop; an alert shows it.
     @State private var importNotes: [String] = []
-    /// A set was added: the trainer opens once the alert is closed, if the word screen is on top.
+    /// A set was added: the trainer's first page opens once the alert is closed.
     @State private var trainerAfterNotes = false
+    /// Files of word sets opened while a study session was on screen. They are added when it ends, so that the words of
+    /// the session do not change under it.
+    @State private var waitingSets: [URL] = []
     /// What is pushed onto the word screen: the trainer with its sets, groups and blocks, or the favourites. Each is
     /// a page of this stack, so it is left with the system's back button.
     @State private var path = NavigationPath()
@@ -96,13 +99,9 @@ struct LookupScreen: View {
                 else if arguments.contains("-autofavorites") { open(.favorites) }
                 // `-autonofocus` leaves the keyboard down, to see the bottom of the screen on a screenshot.
                 else if model.blocks.isEmpty && model.input.isEmpty && !arguments.contains("-autonofocus") { focus = .word }
-                // `-autoimport <file>`: open a file of a word set as Files or AirDrop would, in the simulator;
-                // `-autoimportok` then closes the alert after a moment, as a tap on OK would.
+                // `-autoimport <file>`: open a file of a word set as Files or AirDrop would, in the simulator.
                 if arguments.contains("-autoimport"), let file = Automation.value("-autoimport") {
                     openSet(URL(fileURLWithPath: file))
-                    if arguments.contains("-autoimportok") {
-                        Task { try? await Task.sleep(for: .seconds(2)); importNotes = [] }
-                    }
                 }
             }
             // `-autocleartap`: what a tap on the clear button does, the keyboard coming up included.
@@ -117,17 +116,25 @@ struct LookupScreen: View {
         // on the stack, not on the word screen: a set added there opens the trainer above it. It waits while Settings
         // or a study session is on screen, since showing it from here would close them.
         .onOpenURL { url in if url.isFileURL { openSet(url) } }
+        .onChange(of: trainer.studyOnScreen) { _, studying in
+            guard !studying else { return }
+            let waiting = waitingSets
+            waitingSets = []
+            waiting.forEach(openSet)
+        }
         .alert(model.t("Наборы слов", "Word sets"), isPresented: Binding(get: { !importNotes.isEmpty && !showSettings && !trainer.studyOnScreen },
                                                                        set: { if !$0 { importNotes = [] } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(importNotes.joined(separator: "\n\n"))
         }
-        // The trainer opens once the alert is closed: pushed while the alert comes up, it does not open.
+        // The trainer's first page opens once the alert is closed: pushed while the alert comes up, it does not open.
+        // Any page above is left, a page of a set among them, which would still show the set's old groups.
         .onChange(of: importNotes.isEmpty) { _, closed in
             guard closed, trainerAfterNotes else { return }
             trainerAfterNotes = false
-            if path.isEmpty { open(.trainer) }
+            focus = nil
+            path = NavigationPath([Route.trainer])
         }
     }
 
@@ -136,12 +143,19 @@ struct LookupScreen: View {
         path.append(route)
     }
 
-    /// Adds a word set from its file and says what became of it; a set added from the word screen opens the trainer
-    /// after that.
+    /// Adds a word set from its file and says what became of it; the trainer opens after that.
     private func openSet(_ url: URL) {
+        guard !trainer.studyOnScreen else {
+            waitingSets.append(url)
+            return
+        }
         let outcome = trainer.importSet(from: url)
         importNotes.append(note(outcome))
         if outcome.opensTrainer { trainerAfterNotes = true }
+        // `-autoimportok` closes the alert after a moment, as a tap on OK would, where nothing can tap.
+        if ProcessInfo.processInfo.arguments.contains("-autoimportok") {
+            Task { try? await Task.sleep(for: .seconds(2)); importNotes = [] }
+        }
     }
 
     private func note(_ outcome: TrainerModel.ImportOutcome) -> String {
