@@ -48,10 +48,18 @@ public enum ModelChoice: String, CaseIterable, Sendable, Codable, Identifiable {
 
     public var isMLX: Bool { downloadGB != nil }
 
+    /// The model surely cannot run here: its files, which are loaded into memory whole, are larger than all the memory
+    /// iOS gives the app (`ModelProvider.memoryLimitBytes`). Such a model is not offered. One that may fit is, and
+    /// loading it refuses when it does not (the owner, 18 December 2026).
+    public func surelyTooBig(forLimit limit: Double?) -> Bool {
+        guard let gb = downloadGB, let limit else { return false }
+        return gb * 1_000_000_000 > limit
+    }
+
     /// Short note shown under the model name in settings (Russian, English).
     public var note: (ru: String, en: String)? {
         switch self {
-        case .gemma4_e2b: return ("быстрая, хорошо знает немецкую грамматику", "fast, good German grammar")
+        case .gemma4_e2b: return ("рекомендуется: быстрая, хорошо знает немецкую грамматику", "recommended: fast, good German grammar")
         case .gemma4_e4b: return ("самая точная, но большая: может не поместиться в память", "most accurate but large: may not fit in memory")
         case .qwen3_4b: return ("точно находит слова, но медленнее и слабее в пояснениях", "finds words accurately, but slower and weaker at explanations")
         case .qwen35_2b: return ("самая лёгкая, чаще ошибается", "lightest, makes more mistakes")
@@ -158,7 +166,29 @@ public final class ModelProvider: @unchecked Sendable {
     public func prepare(_ choice: ModelChoice) async throws {
         guard let m = mlx(choice), !Self.isSimulator else { return }
         try Self.checkMemory(for: choice)
+        try Self.checkSpace(for: choice, stored: storedBytes(of: choice))
         try await m.preload()
+    }
+
+    public struct NotEnoughSpace: LocalizedError {
+        public let neededGB: Double
+        public let freeGB: Double
+        public var errorDescription: String? {
+            String(format: "Для загрузки нужно около %.1f ГБ свободного места, на телефоне свободно %.1f ГБ.", neededGB, freeGB)
+        }
+    }
+
+    /// A download that cannot fit on the phone is refused before it starts, not after gigabytes of it.
+    static func checkSpace(for choice: ModelChoice, stored: Int64) throws {
+        #if os(iOS)
+        guard let gb = choice.downloadGB else { return }
+        let missing = gb * 1_000_000_000 - Double(stored)
+        guard missing > 0,
+              let free = try? URL(fileURLWithPath: NSHomeDirectory())
+                .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
+              free > 0 else { return }
+        if Double(free) < missing { throw NotEnoughSpace(neededGB: missing / 1_000_000_000, freeGB: Double(free) / 1_000_000_000) }
+        #endif
     }
 
     public struct NotEnoughMemory: LocalizedError {
@@ -173,6 +203,26 @@ public final class ModelProvider: @unchecked Sendable {
     public static var availableMemoryGB: Double? {
         #if os(iOS)
         return Double(os_proc_available_memory()) / 1_073_741_824
+        #else
+        return nil
+        #endif
+    }
+
+    /// All the memory iOS lets the app hold, in bytes: what it may still take plus what it holds now. It does not
+    /// change while the app runs, whatever is loaded. Nil where the system does not say (macOS, the simulator).
+    public static var memoryLimitBytes: Double? {
+        #if os(iOS)
+        let available = os_proc_available_memory()
+        guard available > 0 else { return nil }
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        return Double(available) + Double(info.phys_footprint)
         #else
         return nil
         #endif

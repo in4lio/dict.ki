@@ -117,6 +117,12 @@ Gemma 4 E4B on the phone the 42 answers came without a refusal, in a median of 1
 was not judged. The models are listed in Settings in the order of this table. The inputs, the reference answers and
 the runs are in `experiments/answer-experiment/`.
 
+Gemma 4 E2B is the recommended model: it is fast and knows German grammar well, and it fits on more phones than E4B.
+Settings leaves out a model only when it surely cannot run on the phone: its files, loaded into memory whole, are
+larger than all the memory iOS gives the app there. A model that may fit can be tried. Loading refuses it, before the
+download, when its estimate (files × 1.08 + 0.3 GB) is more than the memory left, and a download is refused when the
+phone lacks the space for it. Only the iPhone 17 Pro has been measured.
+
 A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
 0 of 4 cases.
 

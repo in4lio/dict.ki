@@ -269,7 +269,7 @@ enum Automation {
 
     /// A text rendering of the screen, so an unattended run can be checked without a screenshot.
     static func dump(_ model: AppModel) {
-        var lines = ["input: \(model.input)", "favourites: " + model.favorites.map(\.headword).joined(separator: ", "), "model: \(model.modelChoice.rawValue) status: \(String(describing: model.statuses[model.modelChoice])) lookup mode: \(model.lookupMode.rawValue) available memory: \(ModelProvider.availableMemoryGB.map { String(format: "%.1f GB", $0) } ?? "?")", "system bold text: \(UIAccessibility.isBoldTextEnabled)"]
+        var lines = ["input: \(model.input)", "favourites: " + model.favorites.map(\.headword).joined(separator: ", "), "model: \(model.modelChoice.rawValue) status: \(String(describing: model.statuses[model.modelChoice])) lookup mode: \(model.lookupMode.rawValue) available memory: \(ModelProvider.availableMemoryGB.map { String(format: "%.1f GB", $0) } ?? "?") memory limit: \(model.memoryLimit.map { String(format: "%.1f GB", $0 / 1_073_741_824) } ?? "?")", "system bold text: \(UIAccessibility.isBoldTextEnabled)"]
         for b in model.blocks {
             switch b.kind {
             case .card(let e, let note, let homonyms): lines.append("[DICT card] \(e.headword) (\(e.pos)) | \(model.engine?.db.displayGloss(e, model.lang).map { $0.text + ($0.ai ? " [AI]" : "") } ?? "-") | \(e.keyForms ?? "-") | note: \(note ?? "-") | homonyms: \(homonyms.count)")

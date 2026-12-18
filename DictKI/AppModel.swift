@@ -152,10 +152,16 @@ final class AppModel {
     /// points of 84), so it is offered only on a phone that cannot run Apple Intelligence: there it may be the only
     /// model that fits into memory. It also stays listed while it is the chosen model or its files are on the phone,
     /// so that nothing the learner has disappears.
+    /// All the memory iOS gives the app on this phone, read once: it does not change while the app runs.
+    let memoryLimit = ModelProvider.memoryLimitBytes
+
     var listedModels: [ModelChoice] {
         ModelChoice.byQuality.filter { choice in
-            guard choice == .qwen35_2b else { return true }
-            return !ModelProvider.appleIntelligenceSupported || modelChoice == choice || (storedBytes[choice] ?? 0) > 1_000_000
+            // A chosen or downloaded model stays, so that it can be switched away from or deleted.
+            if modelChoice == choice || (storedBytes[choice] ?? 0) > 1_000_000 { return true }
+            // Only a model that surely cannot fit is left out; one that may fit can be tried.
+            if choice.surelyTooBig(forLimit: memoryLimit) { return false }
+            return choice != .qwen35_2b || !ModelProvider.appleIntelligenceSupported
         }
     }
 
@@ -195,9 +201,12 @@ final class AppModel {
 
     func start() async {
         await refreshStatuses()
-        // First launch: prefer a model that is already usable over the default that still needs a download.
+        // First launch: prefer a model that is already usable over the default that still needs a download, and do not
+        // start with a default that surely cannot run on this phone.
         if statuses[modelChoice] != .ready, !UserDefaults.standard.bool(forKey: "modelPicked") {
-            if let ready = [ModelChoice.gemma4_e2b, .gemma4_e4b, .qwen3_4b, .qwen35_2b, .apple].first(where: { statuses[$0] == .ready }) {
+            let fallback: ModelChoice? = modelChoice.surelyTooBig(forLimit: memoryLimit)
+                ? (ModelProvider.appleIntelligenceSupported ? .apple : ModelChoice.none) : nil
+            if let ready = [ModelChoice.gemma4_e2b, .gemma4_e4b, .qwen3_4b, .qwen35_2b, .apple].first(where: { statuses[$0] == .ready }) ?? fallback {
                 modelChoice = ready
                 UserDefaults.standard.set(false, forKey: "modelPicked")
             }
