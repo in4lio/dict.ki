@@ -1,8 +1,8 @@
 import Foundation
 
-// The word trainer: the owner's word sets, kept apart from the dictionary. The data comes from
-// DictKI/Resources/wortschatz.json, which scripts/build-wortschatz.py writes. Nothing here touches the dictionary
-// database or a language model.
+// The word trainer: word sets, kept apart from the dictionary. The data comes from one file per set
+// (TrainerSets.swift), which scripts/build-wortschatz.py writes. Nothing here touches the dictionary database or a
+// language model.
 
 // MARK: Data
 
@@ -238,20 +238,14 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     }
 }
 
+/// The units and tree of the sets the trainer shows, read from their files (`TrainerSetFile`, `TrainerLibrary`).
 public struct TrainerData: Sendable {
     public let nodes: [TrainerNode]
     public let units: [String: TrainerUnit]
 
-    private struct File: Codable {
-        let version: Int
-        let nodes: [TrainerNode]
-        let units: [TrainerUnit]
-    }
-
-    public init(contentsOf url: URL) throws {
-        let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
-        nodes = file.nodes
-        units = Dictionary(file.units.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    init(nodes: [TrainerNode], units: [TrainerUnit]) {
+        self.nodes = nodes
+        self.units = Dictionary(units.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The checks each unit has beside its meaning. A unit missing here has only its meaning.
@@ -484,6 +478,9 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     // Changing language hides untranslated exercises without discarding their ladders.
     private enum CodingKeys: CodingKey { case units, disagreements }
     private var hiddenChecks: Set<String> = []
+    /// Checks of shown units whose exercise the shown file of their set does not have. They keep their ladders, which
+    /// go on when the exercise comes back, but nothing schedules them meanwhile (`pauseChecks`).
+    private var pausedChecks: Set<String> = []
     /// Typed answers the learner counted as right against the checker. Optional, so that progress saved before it
     /// existed still opens.
     public internal(set) var disagreements: [TypedDisagreement]?
@@ -508,9 +505,11 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
     /// "I already know this": the unit is learned for good and the trainer leaves it alone. Until 15 December 2026 it
     /// came back for a check after a week; the owner chose the plain rule, because the mark can be taken back
     /// (`reset`), which makes the unit new again.
-    /// `also`: the unit's other checks; "I already know this" covers them too.
+    /// `also`: the unit's other checks; "I already know this" covers them too, and every check the unit already has,
+    /// a paused one among them: another copy of the set must not bring it back unfinished.
     public mutating func markKnown(_ id: String, also kinds: [CheckKind] = []) {
-        for check in [id] + kinds.map({ Check.id(id, $0) }) {
+        let saved = CheckKind.allCases.filter { units[Check.id(id, $0)] != nil }
+        for check in [id] + Set(kinds + saved).map({ Check.id(id, $0) }) {
             var p = self[check]
             p.seen = true
             p.step = Ladder.learned
@@ -546,21 +545,30 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         return opened
     }
 
-    /// Forgets the checks of units that no longer have them: a new file of word sets can take an exercise away from a
-    /// word. -> whether anything was forgotten.
+    /// Pauses the checks of units that no longer have them: a file of a set can take an exercise away from a word. It
+    /// deletes nothing. Another file of the set can bring the exercise back, and its ladder goes on where it stood: the
+    /// trainer reads a set from whichever copy is newest, so a copy that is shown for a while must cost no progress.
+    /// A unit that is not shown keeps all its checks as they are. Before 18 December 2026 such checks were deleted.
+    /// `kept`: the checks each shown unit has; `shown`: whether a unit is in the sets the trainer shows.
+    /// -> whether this changed which checks are paused.
     @discardableResult
-    public mutating func forgetChecks(except kept: [String: [CheckKind]]) -> Bool {
-        let gone = units.keys.filter { check in
-            guard let kind = Check.kind(check) else { return false }
+    public mutating func pauseChecks(except kept: [String: [CheckKind]], shown: (String) -> Bool) -> Bool {
+        let paused = Set(units.keys.filter { check in
+            guard let kind = Check.kind(check), shown(Check.unit(check)) else { return false }
             return !(kept[Check.unit(check)] ?? []).contains(kind)
-        }
-        for check in gone { units[check] = nil }
-        return !gone.isEmpty
+        })
+        defer { pausedChecks = paused }
+        return paused != pausedChecks
+    }
+
+    /// Whether a check counts now: not hidden by the language, not paused by the file of its set.
+    private func isActive(_ check: String) -> Bool {
+        !hiddenChecks.contains(check) && !pausedChecks.contains(check)
     }
 
     /// The checks of a unit that have a schedule: its meaning, and each other check once that is open.
     public func checks(of id: String) -> [String] {
-        [id] + CheckKind.allCases.map { Check.id(id, $0) }.filter { units[$0] != nil && !hiddenChecks.contains($0) }
+        [id] + CheckKind.allCases.map { Check.id(id, $0) }.filter { units[$0] != nil && isActive($0) }
     }
 
     /// The state of a unit as a whole: new until its meaning is started, learned when every open check is learned.
@@ -664,7 +672,7 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
 
     /// Count checks across sets, leaving out progress for words no longer in the file.
     public func dueCount(in data: TrainerData? = nil, now: Date) -> Int {
-        units.keys.count { isDue($0, now: now) && (data == nil || data?.units[Check.unit($0)] != nil) }
+        units.keys.count { isDue($0, now: now) && isActive($0) && (data == nil || data?.units[Check.unit($0)] != nil) }
     }
 
     /// Counts units, not checks: a word due with its meaning and with its preposition is one word due.

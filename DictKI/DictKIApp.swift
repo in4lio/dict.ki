@@ -43,7 +43,11 @@ struct DictKIApp: App {
 ///   -autostyle <look>     standard | munich: the look of the app (the choice is kept, like one made in Settings)
 ///   -autonofocus          do not put the cursor into the word field at start, so the keyboard stays down
 ///   -autotrainer          open the word trainer at start
-///   -autotrainernode <id> with -autotrainer: open that set, group or block ("themen/01-01")
+///   -autotrainernode <id> with -autotrainer: open that set, group or block ("demo.themen/01-01")
+///   -autotrainerremove <set> with -autotrainer: ask to take that set away ("demo.themen")
+///   -autotrainerremovenow <set> with -autotrainer: take that set away without asking
+///   -autoimport <file>    open a file of a word set, as Files or AirDrop would; an alert says what became of it
+///   -autoimportok         close the alert about an opened file of a set after two seconds, as a tap on OK would
 ///   -autotrainerstudy     with the two above: start a session in that block
 ///   -autotrainerskipview  in a session: skip the viewing pass and go to the exercises
 ///   -autotrainerchoose <n> in a session: choose option n (0 to 3) of the first exercise

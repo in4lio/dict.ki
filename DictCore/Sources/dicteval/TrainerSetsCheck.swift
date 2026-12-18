@@ -1,0 +1,137 @@
+import DictCore
+import Foundation
+
+/// Checks of the files of word sets on samples: what opens and what does not, which copy of a set the trainer shows,
+/// and that a set taken away keeps its progress. Part of `dicteval --check-trainer`.
+enum TrainerSetsCheck {
+    static func run(expect: (Bool, String) -> Void) {
+        func unit(_ id: String, near: [String] = [], wrong: [String] = []) -> [String: Any] {
+            ["id": id, "de": "das Wort " + id, "ru": "слово", "en": "word", "kind": "noun", "sDe": "Das [Wort].",
+             "sRu": "[Слово].", "sEn": "The [word].", "near": near, "answer": "das Wort",
+             "wrong": wrong.map { ["unit": $0, "text": "das " + $0] }]
+        }
+        func file(_ id: String, revision: Int = 1, order: Int = 1, format: Any = 2, units: [[String: Any]],
+                  listed: [String]? = nil, node: String? = nil, block: String? = nil) -> Data {
+            let blockNode: [String: Any] = ["id": block ?? id + "/01-01", "de": "Block", "ru": "Блок", "children": [],
+                                            "units": listed ?? units.map { $0["id"] as! String }]
+            let top: [String: Any] = ["id": node ?? id, "de": "Set", "ru": "Набор", "children": [blockNode], "units": []]
+            return try! JSONSerialization.data(withJSONObject: ["format": format, "id": id, "revision": revision,
+                                                                "order": order, "node": top, "units": units])
+        }
+        func refusal(_ data: Data) -> TrainerSetError? {
+            do {
+                _ = try TrainerSetFile(data: data)
+                return nil
+            } catch let error as TrainerSetError {
+                return error
+            } catch {
+                return .unreadable
+            }
+        }
+        /// A set whose one block stands `levels` levels deep.
+        func deep(levels: Int) -> Data {
+            var node: [String: Any] = ["id": "demo.a/" + String(repeating: "x/", count: levels - 2) + "b", "de": "Block", "ru": "Блок",
+                                       "children": [], "units": ["u1", "u2"]]
+            for level in stride(from: levels - 1, to: 1, by: -1) {
+                node = ["id": "demo.a/" + String(repeating: "x/", count: level - 2) + "x", "de": "G", "ru": "Г", "children": [node], "units": []]
+            }
+            let top: [String: Any] = ["id": "demo.a", "de": "Set", "ru": "Набор", "children": [node], "units": []]
+            return try! JSONSerialization.data(withJSONObject: ["format": 2, "id": "demo.a", "revision": 1, "order": 1, "node": top,
+                                                                "units": [unit("u1"), unit("u2")]])
+        }
+        func damaged(_ data: Data) -> Bool {
+            if case .damaged = refusal(data) { return true }
+            return false
+        }
+
+        let two = [unit("u1", near: ["u2"], wrong: ["u2"]), unit("u2", near: ["u1"])]
+        let good = file("demo.a", units: two)
+        let opened = try? TrainerSetFile(data: good)
+        expect(refusal(good) == nil && opened?.namespace == "demo" && opened?.units.count == 2
+               && (try? TrainerSetFile(data: file("themen", units: two)))?.namespace == "",
+               "a file of a set that keeps the rules opens, and its namespace is what stands before the last dot")
+        expect(refusal(file("demo.a", format: 3, units: two)) == .newerFormat(3) && damaged(file("demo.a", format: 1, units: two))
+               && refusal(Data("{\"id\": \"demo.a\"}".utf8)) == .unreadable && refusal(Data("not a set".utf8)) == .unreadable
+               && refusal(Data(count: TrainerSetFile.maxBytes + 1)) == .tooLarge,
+               "a newer format asks for a newer app; an older one, a file without a format and a file too large are refused")
+        let broken: [(String, Data)] = [
+            ("an id that is no file name", file("../a", units: two)),
+            ("a set whose node is another", file("demo.a", units: two, node: "demo.b")),
+            ("a block outside the set", file("demo.a", units: two, block: "demo.b/01-01")),
+            ("an option from another set", file("demo.a", units: [unit("u1", near: ["x9"]), unit("u2")])),
+            ("a wrong option that is the unit itself", file("demo.a", units: [unit("u1", wrong: ["u1"]), unit("u2")])),
+            ("one unit id twice", file("demo.a", units: [unit("u1"), unit("u1")])),
+            ("a unit in no block", file("demo.a", units: two, listed: ["u1"])),
+            ("a block listing a unit that is not there", file("demo.a", units: two, listed: ["u1", "u2", "u3"])),
+            ("no units", file("demo.a", units: [], listed: [])),
+            ("revision 0", file("demo.a", revision: 0, units: two)),
+            ("a unit without its sentence", file("demo.a", units: [unit("u1").filter { $0.key != "sDe" }, unit("u2")], listed: ["u1", "u2"])),
+            ("a unit id with \"#\", the mark of a check", file("demo.a", units: [unit("u1#prep"), unit("u2")])),
+            ("a block listing a unit twice", file("demo.a", units: two, listed: ["u1", "u2", "u1"])),
+            ("a text of 3,000 letters", file("demo.a", units: [unit("u1").merging(["de": String(repeating: "a", count: 3_000)]) { $1 }, unit("u2")])),
+            ("groups nine levels deep", deep(levels: 9)),
+            ("a unit with 257 wrong options", file("demo.a", units: [unit("u1", wrong: Array(repeating: "u2", count: 257)), unit("u2")])),
+        ]
+        let accepted = broken.filter { !damaged($0.1) }.map(\.0)
+        expect(accepted.isEmpty, "a file that breaks the rules is refused as damaged: " + (accepted.isEmpty ? "all \(broken.count) samples" : accepted.joined(separator: ", ")))
+        expect(refusal(deep(levels: 8)) == nil && refusal(file("demo.a", units: two, listed: ["u1", "u2"])) == nil
+               && refusal(file("demo.a", units: [unit("u1", wrong: Array(repeating: "u2", count: 256)), unit("u2")])) == nil,
+               "groups eight levels deep still open, and so do a set whose block lists each word once and a unit with 256 options")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dicteval-sets-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let saved = folder.appendingPathComponent("demo.a.wortschatz")
+        try? good.write(to: saved)
+        let fromDisk = try? TrainerSetFile(contentsOf: saved)
+        var folderRefused = false
+        do { _ = try TrainerSetFile(contentsOf: folder) } catch let error as TrainerSetError { folderRefused = error == .unreadable } catch {}
+        expect(fromDisk?.id == "demo.a" && folderRefused, "a file of a set opens from the disk, and a folder in its place is refused")
+
+        // Which copy the trainer shows
+        func set(_ id: String, revision: Int = 1, order: Int = 1, units: [String]) -> TrainerSetFile {
+            try! TrainerSetFile(data: file(id, revision: revision, order: order, units: units.map { unit($0) }))
+        }
+        let shipped = set("demo.a", revision: 2, units: ["a1"])
+        func only(builtIn: [TrainerSetFile], imported: [TrainerSetFile], hidden: Set<String> = []) -> TrainerLibrary.Entry? {
+            let shown = TrainerLibrary.shown(builtIn: builtIn, imported: imported, hidden: hidden).shown
+            return shown.count == 1 ? shown[0] : nil
+        }
+        let newerOwn = only(builtIn: [shipped], imported: [set("demo.a", revision: 3, units: ["a1"])])
+        let olderOwn = only(builtIn: [shipped], imported: [set("demo.a", revision: 1, units: ["a1"])])
+        let sameOwn = only(builtIn: [shipped], imported: [set("demo.a", revision: 2, units: ["a1"])])
+        expect(newerOwn?.file.revision == 3 && newerOwn?.isBuiltIn == false && newerOwn?.hasBuiltIn == true && newerOwn?.hasImported == true
+               && olderOwn?.file.revision == 2 && olderOwn?.isBuiltIn == true && olderOwn?.hasImported == true
+               && sameOwn?.isBuiltIn == false,
+               "of two copies of a set the trainer shows the higher revision, and on a tie the one opened on the phone")
+        expect(TrainerLibrary.shown(builtIn: [shipped], imported: [], hidden: ["demo.a"]).shown.isEmpty
+               && only(builtIn: [shipped], imported: [set("demo.a", revision: 3, units: ["a1"])], hidden: ["demo.b"]) != nil,
+               "a set taken away is not shown, whichever copy it has")
+        let order = TrainerLibrary.shown(builtIn: [set("demo.b", order: 2, units: ["b1"]), set("demo.a", order: 3, units: ["a1"])],
+                                         imported: [set("x.c", order: 1, units: ["c1"]), set("themen", order: 5, units: ["t1"]),
+                                                    set("x.d", order: 0, units: ["d1"])],
+                                         hidden: []).shown.map(\.id)
+        expect(order == ["themen", "x.d", "x.c", "demo.b", "demo.a"],
+               "the learner's own sets come first and those the app ships with last; the sets of a folder stand together in their order: \(order)")
+        let clash = TrainerLibrary.shown(builtIn: [shipped], imported: [set("x.d", units: ["a1", "d2"])], hidden: [])
+        expect(clash.shown.map(\.id) == ["x.d"] && clash.clashing.map(\.id) == ["demo.a"]
+               && TrainerLibrary.conflict(of: shipped, with: [set("x.e", units: ["e1"]), set("x.d", units: ["a1"])])?.id == "x.d"
+               && TrainerLibrary.conflict(of: shipped, with: [set("demo.a", revision: 5, units: ["a1"])]) == nil,
+               "a set whose units are those of a set before it is left out; a copy of the same set is no clash")
+        let data = TrainerData(sets: [set("x.c", units: ["c1", "c2"]), set("demo.a", units: ["a1"])])
+        expect(data.nodes.map(\.id) == ["x.c", "demo.a"] && data.units.count == 3 && data.unitIDs(under: data.nodes[0]) == ["c1", "c2"],
+               "the trainer reads the sets together, in the order given")
+
+        // A set taken away keeps its progress
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var progress = TrainerProgress()
+        for id in ["in", "out"] {
+            progress.record(id, correct: true, now: start)
+            progress.record(id, correct: true, now: start)
+        }
+        progress.openChecks(["in": [.preposition], "out": [.preposition]], now: start)
+        expect(progress.pauseChecks(except: [:], shown: { $0 == "in" }) && progress.checks(of: "in") == ["in"]
+               && progress[Check.preposition("in")].step == 1
+               && progress.checks(of: "out") == ["out", Check.preposition("out")] && progress["out"].step == 2,
+               "a word shown without its exercise pauses that check and keeps its ladder; a word of a set taken away keeps everything")
+    }
+}

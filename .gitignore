@@ -16,9 +16,12 @@ dict-build/raw/dewiktionary-de/
 dict-build/raw/enwiktionary-de/
 dict-build/raw/ruwiktionary-de/
 
-# The private companion repository, and what is built from it or linked to it
+# The private companion repository, and what is built from it or linked to it. Of the files of word sets in the
+# app's resources only the demo sets are public; any other set placed there would ship in the app.
 private/
 DictKI/Resources/wortschatz.json
+DictKI/Resources/*.wortschatz
+!DictKI/Resources/demo.*.wortschatz
 PRODUCT.md
 .impeccable
 .claude/
