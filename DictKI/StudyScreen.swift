@@ -294,6 +294,11 @@ struct StudyScreen: View {
         chosen = result.isRight ? exercise.correct : -1
         if let id = session.current { touched.insert(id) }
         trainer.answer(&session, correct: result.isRight)
+        // The verdict appears where the keyboard was, away from the field VoiceOver is on: it is read out.
+        let verdict = !result.isRight ? app.t("Неверно. Правильно: ", "Wrong. Right answer: ") + reference.text
+            : result.spelling == .typo ? app.t("Верно, с опечаткой. Пишется: ", "Right, with a typo. It is spelled ") + reference.text
+            : app.t("Верно", "Right")
+        AccessibilityNotification.Announcement(verdict).post()
     }
 
     /// "My answer is right too": the answer counts as right after all, and the disagreement is kept.
@@ -302,6 +307,7 @@ struct StudyScreen: View {
         typing.overruled = true
         chosen = exercise.correct
         trainer.overrule(&session, before: before, unit: exercise.unit.id, typed: typing.text)
+        AccessibilityNotification.Announcement(app.t("Засчитано как верный ответ", "Counted as right")).post()
     }
 
     /// The session as squares, one per word, as progress is drawn everywhere else in the trainer (the owner's wish
