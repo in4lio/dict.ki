@@ -140,9 +140,21 @@ def app_folder_for(sets):
     """-> the folder the files of a folder of sets are written to: the app's resources for the demo sets, which the app
     ships with, and <sets>/build/app for any other folder, the owner's own sets among them. Those never go into the
     app: they follow a textbook, and the app takes them from a file opened on the phone."""
-    if same_folder(sets, DEMO_SETS):
+    if is_demo(sets):
         return RESOURCES
     return os.path.join(sets, 'build', 'app')
+
+
+def is_demo(sets):
+    """Whether a folder of sets is demo-set itself, the one folder built into the app: a real folder of the repository,
+    not a link, and never the owner's sets."""
+    return not os.path.islink(DEMO_SETS) and same_folder(sets, DEMO_SETS) and not same_folder(sets, PRIVATE_SETS)
+
+
+def set_sources(folder):
+    """-> the files of the sets of a folder, wortschatz_*.md: a README beside them is not a set. The name of the folder
+    is taken literally, "Kurs [B2]" too."""
+    return sorted(glob.glob(os.path.join(glob.escape(folder), 'wortschatz_*.md')))
 
 
 def same_folder(a, b):
@@ -584,8 +596,7 @@ def heading_type(text, above, path, number):
 
 def read_sets(dictionary, folder=None):
     groups = []
-    # only the files of the sets: a README beside them is not a set
-    for path in sorted(glob.glob(os.path.join(folder or SETS, 'wortschatz_*.md'))):
+    for path in set_sources(folder or SETS):
         kind = os.path.basename(path)[len('wortschatz_'):-len('.md')]
         lines_type = kind if kind in SET_TYPES else 'themen'
         heading = group = block = None
@@ -1594,8 +1605,12 @@ def one_unit_per_line(everywhere):
 def write_app_file(groups, dictionary, namespace):
     """-> (counts for the report, the file of each set for the app, without its revision). A set with no line ready
     for the app gets no file; main() decides what that means."""
-    assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is named neither in order.txt nor in SET_ORDER: its units would be in no block'
     everywhere = app_units(groups)
+    # a set not prepared yet may wait outside the order; a line ready for the app would be in no block
+    unordered = sorted({i['file'] for i in everywhere} - set(SET_ORDER))
+    if unordered:
+        sys.exit('%s: lines are ready for the app, but the set is named neither in order.txt nor in SET_ORDER'
+                 % ', '.join('wortschatz_%s.md' % name for name in unordered))
     infos, first = one_unit_per_line(everywhere)
     # wrong options come from units of the same kind; the few adverbs, prepositions and unclassified words share one
     # pool. Each set has pools of its own: its file stands on its own in the app.
@@ -2277,9 +2292,13 @@ def self_test(dictionary):
         with open(victim, encoding='utf-8') as file:
             untouched = file.read() == 'not a set\n'
         inner = os.path.join(folder, 'app', 'deeper', 'not-yet')
-        expect(kept_mode and untouched and not os.path.islink(target) and inside(inner, out) and not inside(folder, out),
-               'a file written again keeps its permissions, a link under its name is replaced, not followed, and a '
-               'folder inside another is told by the folders themselves')
+        course = os.path.join(folder, 'Kurs [B2]')
+        os.makedirs(course)
+        open(os.path.join(course, 'wortschatz_x.md'), 'w').close()
+        expect(kept_mode and untouched and not os.path.islink(target) and inside(inner, out) and not inside(folder, out)
+               and [os.path.basename(f) for f in set_sources(course)] == ['wortschatz_x.md'] and not is_demo(course),
+               'a file written again keeps its permissions, a link under its name is replaced, not followed, a folder '
+               'inside another is told by the folders themselves, and a folder named with brackets is read literally')
     # the limits of the app: the build stops before it writes a file the app would refuse
     one = [{'id': 'a1', 'de': 'der Tisch', 'near': [], 'wrong': []}]
     many = dict(top, children=[dict(top['children'][0], id='themen/01-%02d' % n, units=['a1']) for n in range(1, 6)])
@@ -2325,8 +2344,9 @@ def main():
         APP = app_folder_for(SETS)
     if out:
         APP = out
-    # Xcode puts every file under DictKI/ into the app
-    if inside(APP, os.path.join(REPO, 'DictKI')) and not same_folder(SETS, DEMO_SETS):
+    # Xcode puts every file under DictKI/ into the app; the build of any other folder, its file of words and its
+    # task files among it, stays out of there
+    if not is_demo(SETS) and any(inside(place, os.path.join(REPO, 'DictKI')) for place in (APP, os.path.join(SETS, 'build'))):
         sys.exit('only the demo sets are built into the app\'s folder, DictKI/: the app ships whatever stands there, and '
                  'the public repository holds it')
     # a folder of sets can give its own order of the sets
@@ -2357,8 +2377,7 @@ def main():
         sys.exit(1 if mine or absent else 0)
     app, documents = write_app_file(groups, dictionary, namespace)
     built = {d['id'] for d in documents}
-    waiting = sorted(name for name in (os.path.basename(p)[len('wortschatz_'):-len('.md')]
-                                       for p in glob.glob(os.path.join(SETS, 'wortschatz_*.md')))
+    waiting = sorted(name for name in (os.path.basename(p)[len('wortschatz_'):-len('.md')] for p in set_sources(SETS))
                      if set_id(namespace, name) not in built)
     # A set with no line ready whose file is still there was emptied by mistake, or lost its prepared lines. Built
     # without it, the sets beside it would change (their sibling prepositions) while its old file stayed; and taking

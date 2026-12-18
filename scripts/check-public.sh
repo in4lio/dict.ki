@@ -8,8 +8,9 @@ report() { if [[ -n "$2" ]]; then echo "check-public: $1"; echo "$2" | cut -c1-1
 report "paths that belong to the private repository are tracked" "$(git ls-files | grep -E \
   '^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)')"
 
-# A file of a set ships in the app, so only a demo set may stand there: "demo.<name>", built from demo-set/wortschatz_<name>.md.
-report "a file of a word set in the app's resources that is not a demo set from demo-set/" "$(git ls-files 'DictKI/Resources/*.wortschatz' | \
+# Xcode ships every file under DictKI/, so the only files of sets there are the demo sets in Resources:
+# "demo.<name>", built from demo-set/wortschatz_<name>.md.
+report "a file of a word set in the app's folder that is not a demo set from demo-set/" "$(git ls-files 'DictKI/*.wortschatz' | \
   while read -r f; do [[ $f =~ '^DictKI/Resources/demo\.[A-Za-z0-9_-]+\.wortschatz$' && -n "$(git --literal-pathspecs ls-files -- "demo-set/wortschatz_${${f:t:r}#demo.}.md")" ]] || echo "$f"; done)"
 
 report "account data, a home path or a secret" "$(git grep -n -I -E \
