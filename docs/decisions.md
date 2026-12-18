@@ -155,6 +155,11 @@ The sets and runs are in `experiments/word-senses/`.
 - The trainer's word sets are the learner's own lists and are kept apart from the dictionary. For every unit a
   large model prepares the meaning in both languages and one example sentence with the word marked. The build script
   checks each prepared line.
+- Every set is a file of its own, `<set id>.wortschatz`, with a revision that the build raises when the content
+  changes (18 December 2026). The app ships with the demo sets and adds any other set from a file opened in Files or
+  sent by AirDrop. Of two copies of a set the app shows the higher revision. A set taken away with a swipe keeps the
+  progress of its words. A set the app ships with is only hidden and comes back from the "…" menu. The first part of
+  a set's id, `demo` for the demo sets, keeps the ids of sets from different folders apart.
 - Each set holds one type of lines so far: topics, irregular verbs, verbs with prepositions or set phrases. A set may
   still mix them. The app picks a word's exercises by what was prepared for it, not by its set, and the build script
   reads a heading that names the type of the lines under it, "{praepositionen}" (18 December 2026).
@@ -283,7 +288,6 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
 - Whether the licence of the dictionary data (CC BY-SA 4.0) and the App Store's terms go together has not been
   settled.
 - Typed answers and answers checked by the model in the trainer.
-- Word sets served from a server instead of being built into the app: public sets for everyone, personal ones
-  through a link that carries a key. Planned, not built. Today the app reads `wortschatz.json` from its bundle when it
-  was built with private sets, and the demo set otherwise.
+- Word sets downloaded from a server: public sets for everyone, personal ones behind a key. Planned, not built.
+  Today a set that does not ship with the app reaches the phone as a file.
 - A review of the model-prepared content by a person.

@@ -14,9 +14,9 @@ Whatever is committed here is visible to anyone at once and stays in the history
   personal data (e-mail addresses, device or account identifiers, home paths, names of people other than the author's
   in `LICENSE`); secrets; notes about the state of the owner's phone or accounts; screenshots of anything but the
   app itself.
-- `DictKI/Resources/wortschatz.json` (the trainer file built from private sets) and `DictKI/Resources/dict.sqlite`
-  are ignored and must stay untracked. The trainer file that ships is `DictKI/Resources/wortschatz-demo.json`, built
-  from `demo-set/`.
+- `DictKI/Resources/dict.sqlite` is ignored and must stay untracked. The word sets that ship in the app are the demo
+  sets, `DictKI/Resources/demo.*.wortschatz`, built from `demo-set/`. Everything in `DictKI/Resources/` ships, so no
+  other set goes there: the owner's sets are built into `private/wortschatz/build/app/` and reach the phone as files.
 - The Apple developer team is not in the project file. `scripts/install-on-iphone.sh` reads it from
   `private/signing.env` or from the environment.
 - Documentation here is written in English. Working notes in another language go to `private/docs/`.
