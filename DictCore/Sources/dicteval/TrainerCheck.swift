@@ -496,15 +496,29 @@ enum TrainerSelfCheck {
         var overruled = typedBefore
         while overruled.session.current != "t" { overruled.session.answer(correct: true, progress: &overruled.progress, now: third) }
         let atAnswer = overruled
+        let submission = TypedSubmission(session: overruled.session, progress: overruled.progress, typed: "der Eindruk", date: third)
         overruled.session.answer(correct: false, progress: &overruled.progress, now: third)
-        overruled = atAnswer
-        overruled.progress.recordDisagreement("t", typed: "der Eindruk", now: third)
-        overruled.session.answer(correct: true, progress: &overruled.progress, now: third)
+        submission.overrule(&overruled.session, progress: &overruled.progress)
         var straight = atAnswer
         straight.session.answer(correct: true, progress: &straight.progress, now: third)
         expect(overruled.progress["t"] == straight.progress["t"] && overruled.session == straight.session
                && overruled.progress.disagreements == [TypedDisagreement(unit: "t", typed: "der Eindruk", date: third)],
                "an answer counted as right by the learner moves the unit as a right answer does, and the disagreement is kept")
+        var nightProgress = TrainerProgress()
+        nightProgress.record("t", correct: true, now: start)
+        nightProgress.record("t", correct: true, now: start)
+        nightProgress.record("t", correct: true, now: nightProgress["t"].due!)
+        let dueDay = nightProgress["t"].due!
+        let midnight = calendar.date(byAdding: .day, value: 1, to: dueDay)!
+        var night = TrainerSession(plan: TrainerPlan(review: ["t"], fresh: []))
+        night.typeable = ["t"]
+        let atNight = TypedSubmission(session: night, progress: nightProgress, typed: "waren auf", date: midnight - 60)
+        night.answer(correct: false, progress: &nightProgress, now: atNight.date)
+        atNight.overrule(&night, progress: &nightProgress)
+        expect(nightProgress["t"].due == calendar.date(byAdding: .day, value: 7, to: dueDay)
+               && nightProgress["t"].reviews == 2 && nightProgress["t"].recalledOnTime == 2 && night.isFinished
+               && nightProgress.disagreements?.first?.date == midnight - 60,
+               "overruling after midnight keeps the submission day for recall, the next repetition and the disagreement")
         let rereadTyped = (try? JSONEncoder().encode(overruled.progress)).flatMap { try? JSONDecoder().decode(TrainerProgress.self, from: $0) }
         expect(rereadTyped == overruled.progress && older != nil && older?.disagreements == nil && TrainerProgress().disagreements == nil,
                "the disagreements are saved with the progress, and progress saved before them still opens")
@@ -521,6 +535,18 @@ enum TrainerSelfCheck {
         pasted.recordDisagreement("t", typed: String(repeating: "Einkaufszettel", count: 100_000), now: third)
         expect((pasted.disagreements?.first?.typed.unicodeScalars.count ?? 0) <= 81 && TypedResult.clipped("der Eindruk") == "der Eindruk",
                "a pasted page is kept in the progress as its start, a short answer whole")
+        let padded = String(repeating: " ", count: 85) + "waren\u{a0}\t auf  "
+        pasted.recordDisagreement("t", typed: padded, now: third)
+        expect(TypedResult.clipped(padded) == "waren auf" && pasted.disagreements?.last?.typed == "waren auf",
+               "VoiceOver and disagreements collapse whitespace before clipping the answer")
+        let legacyText = String(repeating: "Einkaufszettel", count: 100_000)
+        let legacy = #"{"units":{},"disagreements":[{"unit":"t","typed":"\#(legacyText)","date":0}]}"#
+        var migrated = try? JSONDecoder().decode(TrainerProgress.self, from: Data(legacy.utf8))
+        migrated?.recordDisagreement("c", typed: padded, now: third)
+        let savedSize = (try? JSONEncoder().encode(migrated))?.count ?? Int.max
+        expect(migrated?.disagreements?.first?.typed == TypedResult.clipped(legacyText)
+               && migrated?.disagreements?.last?.typed == "waren auf" && savedSize < 1000,
+               "a previously saved pasted page is clipped on reading and stays small on the next save")
 
         // The checker of a typed answer
         let eindruck = TypedReference(article: "der", word: "Eindruck")
@@ -585,6 +611,13 @@ enum TrainerSelfCheck {
             ("freun", freuen, [.sich, .preposition], .typo, false, "every missing part is named"),
             ("entfernen", entfernen, [], .exact, false, "an optional sich may be left out"),
             ("sich entfernen", entfernen, [], .exact, false, "an optional sich may be typed"),
+            ("(sich) entfernen", entfernen, [], .exact, false, "the displayed optional sich can be copied too"),
+            ("Guten Tag!", TypedReference(word: "Guten Tag!"), [], .exact, false, "a punctuated reference accepts itself"),
+            ("Guten Tag", TypedReference(word: "Guten Tag !"), [], .exact, false, "separate punctuation has no position of its own"),
+            ("Wie geht es dir", TypedReference(word: "Wie geht es dir?"), [], .exact, false, "a final question mark is optional"),
+            ("einen Antrag\u{202f}stellen", TypedReference(word: "einen\u{a0}Antrag stellen"), [], .exact, false,
+             "Unicode spaces separate words on both sides"),
+            ("mir helfen!", TypedReference(word: "mir\u{2003}helfen!"), [], .exact, false, "the first word of the phrase stays in the phrase"),
             ("warten auf", warten, [], .exact, false, "a verb with its preposition"),
             ("sich warten auf", warten, [.sich], .exact, false, "sich where the verb has none is a wrong answer"),
             ("warten für", warten, [.preposition], .exact, false, "the wrong preposition"),
@@ -667,6 +700,24 @@ enum TrainerSelfCheck {
             ("jenseitz der Grenze wohnen", jenseitsBuilt, [.word], .grammar, false, "a word of grammar the build script found with the dictionary"),
             ("jenseitz der Grenze wohnen", jenseits, [], .typo, false, "without the build script's list the checker goes by its own"),
             ("in der Lage sien", lage, [], .typo, false, "the verb sein of a phrase takes a typo"),
+            ("lautt Vertrag zahlen", TypedReference(word: "laut Vertrag zahlen", exact: ["laut"]), [.word], .grammar, false, "laut as a preposition"),
+            ("seinn Wort halten", TypedReference(word: "sein Wort halten", exact: ["sein"]), [.word], .grammar, false, "possessive sein"),
+            ("Jenseitz der Grenze wohnen", TypedReference(word: "Jenseits der Grenze wohnen", exact: ["Jenseits", "der"]),
+             [.word], .grammar, false, "a capitalised preposition"),
+            ("es ernst meinnen", TypedReference(word: "es ernst meinen", exact: ["es"]), [], .typo, false, "meinen as the verb"),
+            ("gut meinnen", TypedReference(word: "gut meinen", exact: []), [], .typo, false, "an empty grammar list overrides the fallback"),
+            ("meinen Hund meinnen", TypedReference(word: "meinen Hund meinen", exact: ["meinen"]), [], .typo, false,
+             "a possessive and a verb can have the same spelling"),
+            ("war sein", TypedReference(word: "wahr sein", nearByWord: [["war"], []]), [.word], .otherWord, false,
+             "war belongs to sein but replaces wahr"),
+            ("ihn sehen sehen", TypedReference(word: "ihn gehen sehen", nearByWord: [[], ["sehen"], ["gehen"]]),
+             [.word], .otherWord, false, "the other verb in the phrase is a different word"),
+            ("zwei Fliege schlagen", TypedReference(word: "zwei Fliegen schlagen", nearByWord: [[], ["Flieger"], []]),
+             [], .typo, false, "the singular of Fliegen is a form of that word"),
+            ("die Worten werten", TypedReference(word: "die Worte werten", nearByWord: [[], [], ["Worten"]]), [], .typo, false,
+             "Worten is a form of Worte even though it is a neighbour of werten"),
+            ("die Worte Worten", TypedReference(word: "die Worte werten", nearByWord: [[], [], ["Worten"]]), [.word], .otherWord, false,
+             "Worten in place of werten is another word"),
         ]
         var failedCases: [String] = []
         for c in cases {
@@ -977,21 +1028,46 @@ enum TrainerSelfCheck {
         // The typed exercise: the reference is short and clean, the card names it, and the checker takes it
         let typeable = data.units.values.filter { $0.typed != nil }
         let awkward = CharacterSet(charactersIn: "/…()[]{}+=.,;").union(.decimalDigits)
-        let placeholder = #"(?i)\b(jd[mnrs]?|jmd[mns]?|etw|jemand\w*|etwas|[je]-[mnrse])\b"#
+        let placeholder = #"(?i)\b(jd[mnrs]?|jmd[mns]?|etw|jemand\w*|etwas|j-[dmnrse]|e-[mnrse])\b"#
         // the notations a voice reads out are those that keep a unit from being typed
-        let notations = ["jd", "Jmd", "jdm", "JDN", "jds", "jmdm", "Jmdn", "jmds", "etw", "etw.", "j-n", "j-m", "j-s", "e-e", "e-m", "e-n", "e-r", "e-s"]
-        let unread = notations.filter { Spoken.text($0 + " helfen") == $0 + " helfen" || ($0 + " helfen").range(of: placeholder, options: .regularExpression) == nil }
+        let notations = ["jemand": ["jd", "jmd", "j-d"], "jemandem": ["jdm", "jmdm", "j-m"],
+                         "jemanden": ["jdn", "jmdn", "j-n"], "jemandes": ["jds", "jmds", "j-s"],
+                         "jeder": ["jdr", "j-r"], "jede": ["j-e"], "etwas": ["etw"],
+                         "eine": ["e-e"], "einem": ["e-m"], "einen": ["e-n"], "einer": ["e-r"], "eines": ["e-s"]]
+        var unread: [String] = []
+        for (spoken, forms) in notations {
+            for form in forms {
+                for token in [form, form.uppercased(), form.capitalized + "."] {
+                    if Spoken.text(token + " helfen") != spoken + " helfen" || token.range(of: placeholder, options: .regularExpression) == nil {
+                        unread.append(token)
+                    }
+                }
+            }
+        }
         expect(unread.isEmpty, "every placeholder, in any letter case, is read out and keeps its unit from being typed" + (unread.isEmpty ? "" : ": " + unread.joined(separator: ", ")))
+        expect(typeable.allSatisfy { unit in
+            guard let reference = unit.typed else { return false }
+            let copied = TypedResult(checking: reference.text, against: reference)
+            return copied.isRight && copied.spelling == .exact
+        }, "every displayed typed reference is an exact answer when copied")
         let badTyped = typeable.filter { unit in
             guard let typed = unit.typed else { return true }
             let card = TypedResult(checking: unit.spoken + (typed.prep.map { " " + $0 } ?? ""), against: typed)
+            let words = typed.words
+            if let near = typed.nearByWord {
+                if near.count != words.count || typed.near != nil { return true }
+                for i in words.indices where near[i].contains(where: { $0.lowercased() == words[i].lowercased() }) { return true }
+            }
             return typed.word.isEmpty || typed.word.unicodeScalars.contains { awkward.contains($0) }
                 || typed.word.range(of: placeholder, options: .regularExpression) != nil
                 || (unit.kind == "noun" && typed.article == nil)
-                // the build script marks at least the words of grammar the checker knows
-                || (typed.word.split(separator: " ").count > 1
-                    && typed.word.split(separator: " ").contains { TypedResult.grammatical.contains($0.lowercased()) && !(typed.exact ?? []).contains(String($0)) })
-                || typed.text.split(separator: " ").count > 4
+                // The final verb "meinen" can also be a pronoun.
+                || (words.count > 1 && words.indices.contains { i in
+                    let word = words[i]
+                    return TypedResult.grammatical.contains(word.lowercased()) && !(typed.exact ?? []).contains(word)
+                        && !(i == words.count - 1 && word == "meinen" && typed.exact != nil)
+                })
+                || typed.text.split(whereSeparator: \.isWhitespace).count > 4
                 || typed.article.map { unit.kind != "noun" || !["der", "die", "das"].contains($0) } ?? false
                 || typed.prep != unit.prep
                 || (typed.near ?? []).contains { $0.lowercased() == typed.word.lowercased() }
@@ -1006,7 +1082,8 @@ enum TrainerSelfCheck {
                               "der Fahrplan, Pl. Fahrpläne": "der Fahrplan", "das Gehalt, Pl. Gehälter": "das Gehalt",
                               "nach dem Weg fragen": "nach dem Weg fragen", "Schlange stehen": "Schlange stehen", "lesen": "lesen"]
             let otherWords = [("warten", "waren auf"), ("tragen", "trafen"), ("lesen", "loesen"), ("vergessen", "vergiessen"),
-                              ("verpassen", "verlassen"), ("der Topf, Pl. Töpfe", "der Kopf")]
+                              ("verpassen", "verlassen"), ("der Topf, Pl. Töpfe", "der Kopf"),
+                              ("Schlange stehen", "Schlange sehen"), ("den Tisch decken", "den Fisch decken")]
             let typos = [("Schlange stehen", "Schlange stehn"), ("warten", "warte auf"), ("sich ärgern", "sich aergen ueber"),
                          ("Überstunden machen", "Überstunde machen")]
             let grammar = [("nach dem Weg fragen", "nachh dem Weg fragen"), ("den Tisch decken", "dem Tisch decken")]

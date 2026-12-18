@@ -204,6 +204,9 @@ The sets and runs are in `experiments/word-senses/`.
   its frequency list, without the forms of the word itself. A learner who disagrees taps "My answer is right too".
   The answer then counts as right and is kept in the progress, so the checker can be corrected; resetting the unit
   forgets it.
+- A phrase checks spelling at each position. In "wahr sein", "war" belongs to "sein" but cannot replace "wahr".
+  The build compares German text in NFC and warns about other spellings. Progress ids still use the original
+  spelling so existing progress stays with the word.
 - A right noun typed without its article is not wrong at once: the learner chooses the article among der, die and
   das, and the answer is checked with it. Choosing is easier than recalling, but a forgotten article is the commonest
   slip, and a word typed right should not be lost to it.

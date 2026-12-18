@@ -299,6 +299,7 @@ struct StudyScreen: View {
     /// A typed answer counts from the moment it is checked, as a choice does.
     private func checkTyped(_ exercise: Exercise) {
         guard chosen == nil, let reference = exercise.unit.typed else { return }
+        let submission = TypedSubmission(session: session, progress: trainer.progress, typed: typing.text, date: Date())
         let result = TypedResult(checking: typing.text, against: reference)
         if result.lacksOnlyArticle && !typing.choosingArticle {
             typing.choosingArticle = true
@@ -307,13 +308,13 @@ struct StudyScreen: View {
         }
         typing.choosingArticle = false
         typing.result = result
-        typing.before = (session, trainer.progress)
+        typing.before = submission
         chosen = result.isRight ? exercise.correct : -1
         if let id = session.current {
             touched.insert(id)
             typing.counted = countMistakes(exercise.mistakes(typed: result), of: id)
         }
-        trainer.answer(&session, correct: result.isRight)
+        trainer.answer(&session, correct: result.isRight, now: submission.date)
         // The verdict appears where the keyboard was, away from the field VoiceOver is on: it is read out.
         let verdict = !result.isRight ? app.t("Неверно. Правильно: ", "Wrong. Right answer: ") + reference.text
             : result.spelling == .typo ? app.t("Верно, с опечаткой. Пишется: ", "Right, with a typo. It is spelled ") + reference.text
@@ -341,7 +342,7 @@ struct StudyScreen: View {
         guard let before = typing.before, !typing.overruled else { return }
         typing.overruled = true
         chosen = exercise.correct
-        trainer.overrule(&session, before: before, unit: exercise.unit.id, typed: typing.text)
+        trainer.overrule(&session, before: before)
         for kind in typing.counted { mistakeCounts[kind] = (mistakeCounts[kind] ?? 1) - 1 }
         typing.counted = []
         AccessibilityNotification.Announcement(app.t("Засчитано как верный ответ", "Counted as right")).post()
