@@ -694,6 +694,10 @@ public struct TrainerPlan: Sendable, Equatable, Identifiable {
     public static let newUnitsPerSession = 7
     public static let reviewsPerSession = 40
     public static let pauseNewAt = 30
+    /// Two checks of one word stand at least this many checks of other words apart, where the session has them. Side
+    /// by side, the preposition exercise gave away the typed word, and its card the meaning (the owner, 18 December
+    /// 2026).
+    public static let wordGap = 5
 
     public init(review: [String], fresh: [String], dueAcrossSets: Int? = nil) {
         dueWords = Set(review.map(Check.unit)).count
@@ -708,10 +712,32 @@ public struct TrainerPlan: Sendable, Equatable, Identifiable {
             }
             order.append(check)
         }
-        self.review = order
+        self.review = Self.spread(order, gap: Self.wordGap)
         // A block with nothing due still lets the learner start new words on purpose.
         newWordsPaused = !review.isEmpty && !fresh.isEmpty && (dueAcrossSets ?? review.count) >= Self.pauseNewAt
         self.fresh = newWordsPaused ? [] : fresh
+    }
+
+    /// Keeps the order, except that a check whose word came up within the last `gap` checks waits for a check of
+    /// another word. When every word left came up that recently, the one seen longest ago goes next. The checks of one
+    /// word keep their own order, so the meaning still comes after the word's other checks.
+    public static func spread(_ order: [String], gap: Int) -> [String] {
+        var pending = order
+        var result: [String] = []
+        var seenAt: [String: Int] = [:]
+        while !pending.isEmpty {
+            let position = result.count
+            // The first pending check of each word, in order.
+            var words = Set<String>()
+            let firsts = pending.indices.filter { words.insert(Check.unit(pending[$0])).inserted }
+            let distance = { (index: Int) in seenAt[Check.unit(pending[index])].map { position - $0 } ?? Int.max }
+            let index = firsts.first { distance($0) > gap }
+                ?? firsts.max { distance($0) < distance($1) || (distance($0) == distance($1) && $0 > $1) }!
+            let check = pending.remove(at: index)
+            seenAt[Check.unit(check)] = position
+            result.append(check)
+        }
+        return result
     }
 
     public init(ids: [String], progress: TrainerProgress, now: Date, newLimit: Int = TrainerPlan.newUnitsPerSession,
@@ -786,7 +812,7 @@ public struct Exercise: Sendable, Identifiable, Equatable {
     }
 
     public func feedbackNote(correct: Bool) -> RussianNote? {
-        guard !correct, kind == .preposition || kind == .question else { return nil }
+        guard !correct, kind == .preposition || kind == .prepositionCase || kind == .question else { return nil }
         return unit.ruNote
     }
 

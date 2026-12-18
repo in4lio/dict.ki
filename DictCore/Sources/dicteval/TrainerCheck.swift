@@ -197,8 +197,9 @@ enum TrainerSelfCheck {
         expect(!TrainerPlan(ids: ["r0"], progress: busy, now: later).newWordsPaused, "no warning when there were no new words to offer")
         for id in overdue[29..<40] { busy.record(id, correct: true, now: later) }
         let edge = TrainerPlan(ids: Array(overdue.prefix(40)), progress: busy, now: later)
-        expect(edge.review.count == 40 && edge.dueWords == 40 && edge.review.prefix(3) == ["r0", Check.preposition("r1"), "r1"]
-               && edge.review.last == "r38", "a preposition takes its own review slot before the meaning")
+        expect(edge.review.count == 40 && edge.dueWords == 40 && edge.review.prefix(3) == ["r0", Check.preposition("r1"), "r2"]
+               && edge.review.firstIndex(of: "r1") == 2 + TrainerPlan.wordGap && edge.review.last == "r38",
+               "a preposition takes its own review slot before the meaning, \(TrainerPlan.wordGap) other checks between them")
         var tie = TrainerProgress()
         for id in overdue.prefix(39) { tie.record(id, correct: true, now: start) }
         tie.record("last", correct: true, now: start)
@@ -225,6 +226,13 @@ enum TrainerSelfCheck {
         let nextDay = start + day + 1
         let both = TrainerPlan(ids: [w], progress: p8, now: nextDay)
         expect(both.review == [wp, w], "a word due with its meaning and its preposition gets the preposition first: \(both.review)")
+        let spread = TrainerPlan.spread([wp, w, "b", "c", "d", "e", "f", "g"], gap: 5)
+        expect(spread == [wp, "b", "c", "d", "e", "f", w, "g"], "checks of one word stand five checks apart: \(spread)")
+        let short = TrainerPlan.spread(["x1", "x2", wp, w, "y"], gap: 5)
+        expect(short == ["x1", "x2", wp, "y", w], "in a short session the checks of one word stand as far apart as it allows: \(short)")
+        let crowded = TrainerPlan.spread([Check.id("a", .preposition), Check.id("a", .question), "a", Check.preposition("b"), "b"], gap: 5)
+        expect(crowded == [Check.id("a", .preposition), Check.preposition("b"), Check.id("a", .question), "b", "a"],
+               "with two words only, they take turns and each keeps its meaning last: \(crowded)")
 
         // The session summary and the recall rate over several sessions
         var history = p8
@@ -915,13 +923,14 @@ enum TrainerSelfCheck {
         }, "every Russian usage note (\(notes.count)) has both languages and a government line")
         expect(data.units.values.allSatisfy { unit in
             let kinds = [ExerciseKind.meaning, .word] + (checks[unit.id] ?? []).map(\.exercise)
+                + (unit.caseGap == nil ? [] : [.prepositionCase])
             for kind in kinds {
                 let e = Exercise(unit: unit, kind: kind, lang: .en, data: data, using: &generator)
-                let expected = kind == .preposition || kind == .question ? unit.ruNote : nil
+                let expected = [.preposition, .prepositionCase, .question].contains(kind) ? unit.ruNote : nil
                 if e.feedbackNote(correct: true) != nil || e.feedbackNote(correct: false) != expected { return false }
             }
             return true
-        }, "feedback shows an available note only after a wrong preposition or question word")
+        }, "feedback shows an available note only after a wrong preposition, case or question word")
         if dataURL.lastPathComponent == "wortschatz-demo.json" {
             let right = questionUnits.compactMap { $0.question?.right }
             expect(right.contains("Worauf") && right.contains("Womit") && right.contains("An wen") && right.contains("Bei wem")

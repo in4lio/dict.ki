@@ -457,7 +457,6 @@ struct UnitCard: View {
                         if unit.de != unit.spoken { Text(unit.de).font(.subheadline.weight(.medium)) }
                         if let forms = unit.forms { Text(forms).font(.subheadline).foregroundStyle(theme.secondaryInk) }
                         if let government = unit.gov { Text(government).font(.subheadline.weight(.medium)).foregroundStyle(TrainerStyle.government) }
-                        if let note = unit.ruNote { RussianNoteLine(note: note) }
                         Text(unit.meaning(app.lang)).font(.title3)
                     }
                     .padding(12)
@@ -479,7 +478,7 @@ struct UnitCard: View {
                     if unit.de != unit.spoken { Text(unit.de).font(.subheadline.weight(.medium)) }
                     if let forms = unit.forms { Text(forms).font(.subheadline).foregroundStyle(theme.secondaryInk) }
                     if let government = unit.gov { Text(government).font(.subheadline.weight(.medium)).foregroundStyle(TrainerStyle.government) }
-                    if let note = unit.ruNote { RussianNoteLine(note: note) }
+                    // The note "Russian says it otherwise" comes only after a mistake (the owner, 18 December 2026).
                     Text(unit.meaning(app.lang)).font(.body)
                 }
                 .padding(12)
