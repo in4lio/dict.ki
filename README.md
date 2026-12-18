@@ -49,8 +49,8 @@ Every chapter brings dozens of new words. I keep the chapter’s list one tap aw
 later with spaced repetition.
 
 Every word is practised in a sentence — first I pick its meaning, then the German word itself. The wrong
-options are look-alikes from the same chapter, so guessing doesn’t help, and anything I miss comes back before
-the session ends.
+options are look-alikes from the same set, the same chapter first, so guessing doesn’t help, and anything I miss
+comes back before the session ends.
 
 For now the app ships with a small demo set. Loading word sets online is already planned.
 
