@@ -337,7 +337,7 @@ struct StudyScreen: View {
                                 QuestionLine(text: sentence(exercise)).font(.title3.weight(.medium))
                             } else {
                                 MarkedLine(text: sentence(exercise)).font(.title3.weight(.medium))
-                                    .accessibilityLabel(exercise.prompt.plain.replacingOccurrences(of: TrainerUnit.blank, with: app.t("пропуск", "blank")))
+                                    .accessibilityLabel(promptLabel(exercise))
                             }
                             // The translation narrows the choice to the intended meaning.
                             if exercise.kind == .preposition || exercise.kind == .prepositionCase || exercise.kind == .verbGap {
@@ -427,6 +427,17 @@ struct StudyScreen: View {
         case .question: return app.t("С чего начинается вопрос?", "How does the question start?")
         case .typed: return app.t("Напишите выделенное по-немецки, в начальной форме", "Type the highlighted part in German, in its dictionary form")
         }
+    }
+
+    /// What VoiceOver reads for the sentence. The typed exercise asks for the highlighted words, which a voice does
+    /// not show, so it names them after the sentence.
+    private func promptLabel(_ exercise: Exercise) -> String {
+        let plain = exercise.prompt.plain.replacingOccurrences(of: TrainerUnit.blank, with: app.t("пропуск", "blank"))
+        guard exercise.kind == .typed else { return plain }
+        let marked = MarkedText(sentence(exercise)).pieces.filter { $0.mark == .word }.map { $0.text.trimmingCharacters(in: .whitespaces) }
+        guard !marked.isEmpty else { return plain }
+        let stop = plain.last.map { ".!?…".contains($0) } == true ? " " : ". "
+        return plain + stop + app.t("Выделено: ", "Highlighted: ") + marked.joined(separator: ", ")
     }
 
     private func sentence(_ exercise: Exercise) -> String {

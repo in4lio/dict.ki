@@ -490,6 +490,15 @@ enum TrainerSelfCheck {
         let rereadTyped = (try? JSONEncoder().encode(overruled.progress)).flatMap { try? JSONDecoder().decode(TrainerProgress.self, from: $0) }
         expect(rereadTyped == overruled.progress && older != nil && older?.disagreements == nil && TrainerProgress().disagreements == nil,
                "the disagreements are saved with the progress, and progress saved before them still opens")
+        var resetting = overruled.progress
+        resetting.recordDisagreement("c", typed: "x", now: third)
+        resetting.reset(["t"])
+        let oneLeft = resetting.disagreements
+        resetting.reset(["c"])
+        var wiped = overruled.progress
+        wiped.resetAll()
+        expect(oneLeft == [TypedDisagreement(unit: "c", typed: "x", date: third)] && resetting.disagreements == nil && wiped.disagreements == nil,
+               "a unit made new again takes its disagreements with it, and none left is no list at all")
 
         // The checker of a typed answer
         let eindruck = TypedReference(article: "der", word: "Eindruck")
@@ -509,6 +518,13 @@ enum TrainerSelfCheck {
         let tisch = TypedReference(word: "den Tisch decken")
         let angst = TypedReference(article: "die", word: "Angst", prep: "vor")
         let schmal = TypedReference(word: "schmal")
+        let interessieren = TypedReference(sich: .required, word: "interessieren", prep: "für")
+        let aergern = TypedReference(sich: .required, word: "ärgern", prep: "über")
+        let lesen = TypedReference(word: "lesen", near: ["lösen"]), reisen = TypedReference(word: "reisen", near: ["reißen"])
+        let vergessen = TypedReference(word: "vergessen", near: ["vergießen"])
+        let wartenForms = TypedReference(word: "warten", prep: "auf", near: ["waren"])
+        let kasse = TypedReference(article: "die", word: "Kasse"), gehen = TypedReference(word: "gehen")
+        let antrag = TypedReference(word: "einen Antrag stellen"), schlange = TypedReference(word: "Schlange stehen")
         let cases: [(typed: String, reference: TypedReference, wrong: [TypedResult.Part], spelling: TypedResult.Spelling, capital: Bool, what: String)] = [
             ("der Eindruck", eindruck, [], .exact, false, "the reference itself"),
             ("  Der   EINDRUCK ", eindruck, [], .exact, false, "letter case and extra spaces do not count"),
@@ -573,7 +589,11 @@ enum TrainerSelfCheck {
             ("blaue", blau, [], .typo, false, "e after au is a letter, not an umlaut"),
             ("nach dem Weg fragen", weg, [], .exact, false, "a phrase"),
             ("nach dem weg fargen", weg, [], .typo, true, "a phrase takes one typo in a long word"),
-            ("nach den Weg fragen", weg, [.word], .short, false, "but not in a short word such as an article"),
+            ("nach den Weg fragen", weg, [.word], .grammar, false, "but not in an article of a phrase"),
+            ("nachh dem Weg fragen", weg, [.word], .grammar, false, "nor in its preposition"),
+            ("einem Antrag stellen", antrag, [.word], .grammar, false, "an article of a phrase in another case is a mistake"),
+            ("einen Antrag stelen", antrag, [], .typo, false, "a typo in the word of a phrase is still a typo"),
+            ("Schlange stehn", schlange, [], .typo, false, "a form of the phrase's own verb is a typo, not another word"),
             ("nach dem Weg tragen", weg, [.word], .otherWord, false, "nor one that makes another word"),
             ("nach dem Weg frgen fargen", weg, [.word], .different, false, "a word too many"),
             ("nachdem Weg fragen", weg, [.word], .different, false, "a word too few"),
@@ -585,12 +605,25 @@ enum TrainerSelfCheck {
             ("Angst vor", angst, [.article], .exact, false, "a noun without its article"),
             ("das Angst von", angst, [.article, .preposition], .exact, false, "the wrong article and the wrong preposition"),
             ("die schmal", schmal, [.article], .exact, false, "an article where the reference has none"),
+            ("sich interessieren fuer", interessieren, [], .exact, false, "ue stands for ü in a preposition too"),
+            ("sich aergern ueber", aergern, [], .exact, false, "and in the word and the preposition at once"),
+            ("sich ärgern uber", aergern, [.preposition], .exact, false, "a preposition without its umlaut is a wrong preposition"),
+            ("sich auf", freuen, [.word], .different, false, "the right preposition without the word: the word is missing"),
+            ("loesen", lesen, [.word], .otherWord, false, "an umlaut spelled out that makes another frequent word is no typo"),
+            ("reissen", reisen, [.word], .otherWord, false, "nor is ss that spells ß"),
+            ("vergiessen", vergessen, [.word], .otherWord, false, "vergiessen for vergessen"),
+            ("waren auf", wartenForms, [.word], .otherWord, false, "a frequent form of another word is another word"),
+            ("die Ka💡se", kasse, [.word], .different, false, "an emoji is never a typo"),
+            ("Geh4n", gehen, [.word], .different, false, "nor is a digit"),
+            ("geh-n", gehen, [.word], .different, false, "nor a sign"),
+            ("der " + String(repeating: "Eindruck", count: 200_000), eindruck, [.article, .word], .different, false, "a very long answer is wrong at once"),
+            (String(repeating: "x ", count: 300), eindruck, [.article, .word], .different, false, "and so are many words"),
         ]
         var failedCases: [String] = []
         for c in cases {
             let result = TypedResult(checking: c.typed, against: c.reference)
             if result.wrong != c.wrong || result.spelling != c.spelling || result.capital != c.capital || result.isRight != c.wrong.isEmpty {
-                failedCases.append("\"\(c.typed)\" for \"\(c.reference.text)\" (\(c.what)): wrong \(result.wrong.map(\.rawValue)), \(result.spelling), capital \(result.capital)")
+                failedCases.append("\"\(c.typed.prefix(60))\" for \"\(c.reference.text)\" (\(c.what)): wrong \(result.wrong.map(\.rawValue)), \(result.spelling), capital \(result.capital)")
             }
         }
         expect(failedCases.isEmpty, "the checker of typed answers passes \(cases.count) cases" + (failedCases.isEmpty ? "" : ": " + failedCases.joined(separator: " | ")))
@@ -598,6 +631,16 @@ enum TrainerSelfCheck {
         expect(parts.pieces == [.init(text: "Das", part: .article, right: false), .init(text: "Angst", part: .word, right: true),
                                 .init(text: "von", part: .preposition, right: false)],
                "the answer is cut into its parts as typed, the wrong ones marked")
+        expect(TypedResult(checking: "sich auf", against: freuen).pieces == [.init(text: "sich", part: .sich, right: true),
+                                                                            .init(text: "auf", part: .preposition, right: true)],
+               "a right preposition typed without the word stays the preposition")
+        let clock = ContinuousClock()
+        let long = clock.measure { _ = TypedResult(checking: String(repeating: "Einkaufszettel", count: 100_000), against: eindruck) }
+        let zettel = TypedReference(article: "der", word: "Einkaufszettel")
+        var stretched: TypedResult?
+        let longWord = clock.measure { stretched = TypedResult(checking: "der " + String(repeating: "Einkauf", count: 5), against: zettel) }
+        expect(long < .milliseconds(300) && longWord < .milliseconds(50) && stretched?.spelling == .different,
+               "a pasted page is turned down at once, and a word far longer than the reference is wrong without comparing it letter by letter (\(long), \(longWord))")
         expect(eindruck.text == "der Eindruck" && freuen.text == "sich freuen auf" && entfernen.text == "(sich) entfernen" && weg.text == "nach dem Weg fragen",
                "the reference is shown as the dictionary form")
 
@@ -718,7 +761,8 @@ enum TrainerSelfCheck {
                && Spoken.text("jdm die Daumen drücken") == "jemandem die Daumen drücken"
                && Spoken.text("Ich bin (mir) sicher, dass es regnet.") == "Ich bin mir sicher, dass es regnet."
                && Spoken.text("auf/nach etwas schauen") == "auf, nach etwas schauen"
-               && Spoken.text("die Arbeit") == "die Arbeit",
+               && Spoken.text("die Arbeit") == "die Arbeit"
+               && Spoken.text("jmdn anrufen, jmdm helfen") == "jemanden anrufen, jemandem helfen",
                "the notation of the dictionary is taken out or spelled out before reading")
         let notation = CharacterSet(charactersIn: "/+()[]{}…–·=").union(.decimalDigits)
         let unspeakable = data.units.values.filter { unit in
@@ -867,18 +911,36 @@ enum TrainerSelfCheck {
         // The typed exercise: the reference is short and clean, the card names it, and the checker takes it
         let typeable = data.units.values.filter { $0.typed != nil }
         let awkward = CharacterSet(charactersIn: "/…()[]{}+=.,;").union(.decimalDigits)
+        let placeholder = #"\b(jd[mnrs]|jmd[mns]?|etw|jemand\w*|etwas|[je]-[mnrse])\b"#
         let badTyped = typeable.filter { unit in
             guard let typed = unit.typed else { return true }
             let card = TypedResult(checking: unit.spoken + (typed.prep.map { " " + $0 } ?? ""), against: typed)
             return typed.word.isEmpty || typed.word.unicodeScalars.contains { awkward.contains($0) }
+                || typed.word.range(of: placeholder, options: .regularExpression) != nil
+                || (unit.kind == "noun" && typed.article == nil)
                 || typed.text.split(separator: " ").count > 4
                 || typed.article.map { unit.kind != "noun" || !["der", "die", "das"].contains($0) } ?? false
                 || typed.prep != unit.prep
                 || (typed.near ?? []).contains { $0.lowercased() == typed.word.lowercased() }
                 || !card.isRight || card.spelling != .exact
         }
-        expect(badTyped.isEmpty, "every unit that is typed (\(typeable.count); \(data.units.count - typeable.count) keep the choice) has a short, clean reference of its dictionary form: the article for a noun, the preposition of its sentence, the word as its card reads it"
+        expect(badTyped.isEmpty, "every unit that is typed (\(typeable.count); \(data.units.count - typeable.count) keep the choice) has a short, clean reference of its dictionary form without placeholders: the article for a noun, the preposition of its sentence, the word as its card reads it"
                + (badTyped.isEmpty ? "" : ": " + badTyped.prefix(5).map { "\($0.de) → \($0.typed?.text ?? "none")" }.joined(separator: " | ")))
+        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+            // Samples, so that a build that stops writing references, or near words, does not pass unnoticed
+            let demoUnit = { (de: String) in data.units.values.first { $0.de == de } }
+            let references = ["warten": "warten auf", "sich freuen": "sich freuen auf", "sich ärgern": "sich ärgern über",
+                              "der Fahrplan, Pl. Fahrpläne": "der Fahrplan", "das Gehalt, Pl. Gehälter": "das Gehalt",
+                              "nach dem Weg fragen": "nach dem Weg fragen", "Schlange stehen": "Schlange stehen", "lesen": "lesen"]
+            let otherWords = [("warten", "waren auf"), ("tragen", "trafen"), ("lesen", "loesen"), ("vergessen", "vergiessen"),
+                              ("verpassen", "verlassen"), ("der Topf, Pl. Töpfe", "der Kopf")]
+            let typos = [("Schlange stehen", "Schlange stehn"), ("warten", "warte auf"), ("sich ärgern", "sich aergen ueber")]
+            let missing = references.filter { demoUnit($0.key)?.typed?.text != $0.value }.map(\.key)
+                + otherWords.filter { de, typed in demoUnit(de)?.typed.map { TypedResult(checking: typed, against: $0).spelling } != .otherWord }.map { $0.1 }
+                + typos.filter { de, typed in demoUnit(de)?.typed.map { TypedResult(checking: typed, against: $0) }.map { $0.isRight && $0.spelling == .typo } != true }.map { $0.1 }
+            expect(missing.isEmpty, "sample demo units are typed in their dictionary form, a frequent word one letter off (also a form, or with an umlaut spelled out) is another word, and a form of the word itself is a typo"
+                   + (missing.isEmpty ? "" : ": " + missing.joined(separator: " | ")))
+        }
         expect(typeable.allSatisfy { unit in
                    let e = Exercise(unit: unit, kind: .typed, lang: .ru, data: data, using: &generator)
                    return e.options == [unit.typed?.text ?? ""] && e.correct == 0 && e.prompt == MarkedText(unit.sRu)

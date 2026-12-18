@@ -13,7 +13,8 @@ public enum Spoken {
         (#"\s*/\s*"#, ", "),                        // "geben / sagen"
         (#"…|\.\.\."#, ""),
         (#"\bjdm\b\.?"#, "jemandem"), (#"\bjdn\b\.?"#, "jemanden"), (#"\bjds\b\.?"#, "jemandes"),
-        (#"\bjmd\b\.?"#, "jemand"), (#"\betw\."#, "etwas"),
+        (#"\bjmd\b\.?"#, "jemand"), (#"\bjmdm\b\.?"#, "jemandem"), (#"\bjmdn\b\.?"#, "jemanden"), (#"\bjmds\b\.?"#, "jemandes"),
+        (#"\betw\."#, "etwas"),
         (#"\s+,"#, ","), (#",(\s*,)+"#, ","), (#"\s+"#, " "),
     ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
 

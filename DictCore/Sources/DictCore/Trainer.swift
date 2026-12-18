@@ -620,9 +620,13 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
             units[id] = nil
             for kind in CheckKind.allCases { units[Check.id(id, kind)] = nil }
         }
+        forgetDisagreements(ids)
     }
 
-    public mutating func resetAll() { units.removeAll() }
+    public mutating func resetAll() {
+        units.removeAll()
+        disagreements = nil
+    }
 
     /// How many of these units have anything saved: viewed, started or learned.
     public func saved(among ids: [String]) -> Int {

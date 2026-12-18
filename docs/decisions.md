@@ -189,14 +189,18 @@ The sets and runs are in `experiments/word-senses/`.
   recalling it, and active command of the words is the goal. What is typed is short, the dictionary form: a noun
   with its article, a verb with "sich", a word of the prepositions set with its preposition. The first day keeps
   the choice, and so does a unit that is awkward to type on a phone: more than four words, a pair of words, "…" or
-  "jdm". The rung where typing starts is provisional.
+  "jdm", or a noun whose article neither the set nor the dictionary gives. The rung where typing starts is
+  provisional.
 - A typed answer is checked part by part (article, "sich", word, preposition), so the feedback names the part that
   was wrong. Letter case and extra spaces do not count, and "ae", "oe", "ue", "ss" stand for "ä", "ö", "ü", "ß". A
   wrong or missing article or preposition makes the answer wrong. One wrong letter in the word is let through with
-  a remark, but not an umlaut or ß ("schon" is not "schön"), not in a word under four letters, and not when the
-  letter makes another frequent word ("Kopf" for "Topf"). The build script lists those words for each unit from
-  the dictionary. A learner who disagrees taps "My answer is right too". The answer then counts as right and is
-  kept in the progress, so the checker can be corrected.
+  a remark, but not an umlaut or ß ("schon" is not "schön"), not in a word under four letters, not in an article
+  or a preposition inside a phrase ("einem Antrag stellen"), not a digit or a sign, and not when the letter makes
+  another frequent word ("Kopf" for "Topf", "waren" for "warten", "loesen" for "lesen"). The build script lists
+  those words for each unit: ranked lemmas of the dictionary and the forms among the 10,000 most frequent words of
+  its frequency list, without the forms of the word itself. A learner who disagrees taps "My answer is right too".
+  The answer then counts as right and is kept in the progress, so the checker can be corrected; resetting the unit
+  forgets it.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
 - To practise recognition without the sentence as a clue, the 7-day and 30-day reviews ask for the meaning
   by ear. These rungs are provisional. The choices and the meaning's ladder stay the same with sound off.
