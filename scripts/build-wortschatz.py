@@ -66,8 +66,10 @@ Akk." and word families "verb · noun · adjective · prepositions" and gets the
 exercises; wortschatz_unregelmaessige_verben.md gets the form exercise. A set of any other name reads ordinary lines,
 as the topics do. A heading can end with the type of the lines under it, so one set can mix them:
 "### Verben mit Präpositionen — Глаголы с предлогами {praepositionen}". The types are SET_TYPES. A "# " line at the
-top gives the set a title of its own, and its "## " groups stand under it as the groups of the topics do; it can name
-a type for the whole set. Without such a line a set other than the topics has one "## " group, which is the set.
+top, once and before the first group, gives the set a title of its own, and its "## " groups stand under it as the
+groups of the topics do; it can name a type for the whole set. Without such a line a set other than the topics has
+one "## " group, which is the set. Every line of a set stands in a block. A line that stands in two blocks of one set
+is one unit, so two blocks of types that give it different exercises cannot share it.
 A folder of sets can hold order.txt, one set per line ("themen" for wortschatz_themen.md): the order of the sets in
 the app. Without that file the order is SET_ORDER.
 
@@ -524,6 +526,10 @@ def set_item(kind, german, russian):
     return item
 
 
+def source_error(path, number, what):
+    sys.exit('%s:%d: %s' % (os.path.relpath(path, REPO), number, what))
+
+
 def heading_type(text, above, path, number):
     """"Verben mit Präpositionen — Глаголы с предлогами {praepositionen}" -> the heading without its mark, and the
     type of the lines under it: the type the heading names, or the one of the heading above it."""
@@ -532,8 +538,7 @@ def heading_type(text, above, path, number):
         return text, above
     named = mark.group(1).strip()
     if named not in SET_TYPES:
-        sys.exit('%s:%d: {%s} is not a type of set; the types are %s'
-                 % (os.path.relpath(path, REPO), number, named, ', '.join(SET_TYPES)))
+        source_error(path, number, '{%s} is not a type of set; the types are %s' % (named, ', '.join(SET_TYPES)))
     return text[:mark.start()], named
 
 
@@ -547,6 +552,8 @@ def read_sets(dictionary, folder=None):
         for number, line in enumerate(source_lines(open(path, encoding='utf-8'), raw=True), 1):
             line = line.rstrip('\n')
             if line.startswith('# '):
+                if heading or group:
+                    source_error(path, number, 'the title of the set ("# ") comes once, before the first group ("## ")')
                 text, lines_type = heading_type(line[2:], lines_type, path, number)
                 heading = title(nfc(text))
             elif line.startswith('## '):
@@ -554,12 +561,17 @@ def read_sets(dictionary, folder=None):
                 group = dict(title(nfc(text)), file=kind, type=group_type, set_title=heading, blocks=[])
                 group['n'] = 1 + sum(g['file'] == kind for g in groups)
                 groups.append(group)
+                block = None
             elif line.startswith('### '):
+                if group is None:
+                    source_error(path, number, 'a block ("### ") stands before the first group ("## ")')
                 text, block_type = heading_type(line[4:], group['type'], path, number)
                 block = dict(title(nfc(text)), type=block_type, items=[])
                 block['id'] = '%02d-%02d' % (group['n'], len(group['blocks']) + 1)
                 group['blocks'].append(block)
             elif line.startswith('- ') and ' — ' in line:
+                if block is None:
+                    source_error(path, number, 'a line of the set stands outside a block ("### ")')
                 german, russian = line[2:].split(' — ', 1)
                 item = set_item(block['type'], german, russian)
                 for word in item['words']:
@@ -1080,6 +1092,17 @@ def question_problem(unit, question, taken):
         return 'expected three distinct wrong options, excluding other prepositions the word takes'
 
 
+def gets_forms(info):
+    """Whether a unit gets the form exercise: a verb among irregular verbs."""
+    return info['type'] == 'unregelmaessige_verben' and info['unit']['kind'] == 'verb'
+
+
+def gets_question(info):
+    """Whether a unit gets a question and a note on Russian usage: a verb or an adjective of a word family, with its
+    preposition."""
+    return info['type'] == 'praepositionen' and info['unit']['kind'] in ('verb', 'adj') and bool(info['unit']['gov'])
+
+
 def add_questions(infos, dictionary, count):
     problems, tasks, answers = [], [], {}
     path = os.path.join(PREPARED, 'questions.tsv')
@@ -1095,7 +1118,7 @@ def add_questions(infos, dictionary, count):
                 answers[fields[0]] = fields[1:]
     for info in infos:
         unit = info['unit']
-        if info['type'] != 'praepositionen' or unit['kind'] not in ('verb', 'adj') or not unit['gov']:
+        if not gets_question(info):
             continue
         row = answers.pop(unit['id'], None)
         task = [unit['id'], unit['de'], unit['gov'], plain(unit['sDe']), plain(unit['sRu']), unit['ru']]
@@ -1483,24 +1506,37 @@ def near_units(info, pool):
     return near
 
 
+def one_unit_per_line(everywhere):
+    """The same line can stand in two blocks of one set ("aussterben"): it is one unit, learned once, listed in both.
+    Both blocks must give it the same exercises. -> the units once each, and the first place of each."""
+    infos, first = [], {}
+    for info in everywhere:
+        earlier = first.get(info['unit']['id'])
+        if earlier is None:
+            first[info['unit']['id']] = info
+            infos.append(info)
+            continue
+        if (gets_forms(info), gets_question(info)) != (gets_forms(earlier), gets_question(earlier)):
+            sys.exit('wortschatz_%s.md: "%s" stands in block %s of type %s and in block %s of type %s, which give it '
+                     'different exercises; keep it in one of them'
+                     % (info['file'], info['unit']['de'], earlier['block'], earlier['type'], info['block'], info['type']))
+        info['unit'] = earlier['unit']
+    return infos, first
+
+
 def write_app_file(groups, dictionary):
     """-> (counts for the report, the units of the previous file that are gone)"""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is named neither in order.txt nor in SET_ORDER: its units would be in no block'
     everywhere = app_units(groups)
-    # the same line can stand in two blocks of one set ("aussterben"): it is one unit, learned once, listed in both
-    infos, first = [], {}
-    for info in everywhere:
-        if info['unit']['id'] in first:
-            info['unit'] = first[info['unit']['id']]['unit']
-        else:
-            first[info['unit']['id']] = info
-            infos.append(info)
+    infos, first = one_unit_per_line(everywhere)
     # wrong options come from units of the same kind; the few adverbs, prepositions and unclassified words share one pool
     def pool(info):
         return info['unit']['kind'] if info['unit']['kind'] in ('verb', 'noun', 'adj', 'phrase') else 'other'
-    by_kind = collections.defaultdict(list)
+    by_kind, governing = collections.defaultdict(list), collections.defaultdict(list)
     for info in infos:
         by_kind[pool(info)].append(info)
+        if info['unit']['gov']:
+            governing[pool(info)].append(info)
 
     count = collections.Counter()
     gaps, excluded = read_gaps()
@@ -1517,9 +1553,10 @@ def write_app_file(groups, dictionary):
         near = near_units(info, by_kind[pool(info)])
         unit['near'] = [o['unit']['id'] for o in near[:NEAR_UNITS]]
         form, how = form_in_sentence(info, dictionary)
-        # a word of the prepositions set is learned with its preposition, and every option names one: its wrong
-        # options come from that set too, or an option without a preposition would be ruled out at a glance
-        candidates = [o for o in near if o['unit']['gov']] if unit['gov'] else near
+        # a word of a word family is learned with its preposition, and every option names one: its wrong options are
+        # such words too, or an option without a preposition would be ruled out at a glance. They are chosen among those
+        # words alone, so that a nearer word of the same spelling without one ("denken" in a mixed set) takes no place.
+        candidates = near_units(info, governing[pool(info)]) if unit['gov'] else near
         wrong, taken = [], set()
         if how is not None:
             # prefer verbs that are reflexive like the unit, so that "sich" does not give the answer away
@@ -1544,7 +1581,7 @@ def write_app_file(groups, dictionary):
                 w['text'] = with_preposition(w['text'], first[w['unit']])
             count['options name the preposition'] += 1
         unit['wrong'] = wrong
-        if info['type'] == 'unregelmaessige_verben' and unit['kind'] == 'verb':
+        if gets_forms(info):
             tenses = verb_tenses(info, dictionary, tense_pool)
             if tenses:
                 unit['tenses'] = tenses
@@ -1742,17 +1779,24 @@ NEAR_SAMPLES = (
 )
 
 
+def placeheld(items):
+    """Gives lines of a set the fields a model prepares, as placeholders, so that they become units."""
+    prepared = {'en': '-', 'sentence_de': '-', 'sentence_ru': '-', 'sentence_en': '-', 'short_ru': '-', 'short_de': '-'}
+    for item in items:
+        item['prepared'] = prepared
+        for word in item['words']:
+            word['prepared'] = prepared
+
+
 def sample_infos(dictionary, kind, lines):
     """-> the units of these lines of a set, as the build makes them, prepared with placeholders."""
-    prepared = {'en': '-', 'sentence_de': '-', 'sentence_ru': '-', 'sentence_en': '-', 'short_ru': '-', 'short_de': '-'}
     items = []
     for german in lines:
         item = set_item(kind, german, german)
         for word in item['words']:
             word['dict'] = word_entry(dictionary, word)
-            word['prepared'] = prepared
-        item['prepared'] = prepared
         items.append(item)
+    placeheld(items)
     infos = app_units([{'file': kind, 'n': 1, 'blocks': [{'id': '01-01', 'type': kind, 'items': items}]}])
     for info in infos:
         if info['unit']['gov']:
@@ -1864,32 +1908,60 @@ def self_test(dictionary):
     infos[1]['base'] = nouns[1]
     expect(len(near_units(infos[0], infos)) == 3 and len(near_units(infos[-1], infos)) == 3,
            'different Unicode spellings neither repeat the right answer nor give two wrong options')
-    # one set can mix the types of lines: a block whose heading names a type reads its lines as a set of that type
-    with tempfile.TemporaryDirectory() as folder:
-        path = os.path.join(folder, 'wortschatz_gemischt.md')
-        with open(path, 'w', encoding='utf-8') as out:
-            out.write('# Gemischt — Смешанный — Mixed\n## Kapitel — Глава\n### Wörter — Слова\n- die Reise, -n — поездка\n'
-                      '### Verben — Глаголы {praepositionen}\n- warten · auf + Akk. — ждать\n'
-                      '### Formen — Формы {unregelmaessige_verben}\n- lesen · liest, las, hat gelesen — читать\n')
-        mixed = read_sets(dictionary, folder)
-        with open(path, 'a', encoding='utf-8') as out:
-            out.write('### Falsch — Неверно {präpositionen}\n')
+    # one set can mix the types of lines: a heading names the type of the lines under it, and a heading without a
+    # mark takes the type of the heading above it
+    def read_files(files):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in files.items():
+                with open(os.path.join(folder, name), 'w', encoding='utf-8') as out:
+                    out.write(text)
+            groups = read_sets(dictionary, folder)
+        for group in groups:
+            for block in group['blocks']:
+                placeheld(block['items'])
+        return groups
+
+    mixed = read_files({
+        'wortschatz_gemischt.md': '# Gemischt — Смешанный — Mixed\n## Kapitel — Глава {praepositionen}\n'
+                                  '### Verben — Глаголы\n- warten · auf + Akk. — ждать\n'
+                                  '### Wörter — Слова {themen}\n- die Reise, -n — поездка\n## Formen — Формы\n'
+                                  '### Stark — Сильные {unregelmaessige_verben}\n- lesen · liest, las, hat gelesen — читать\n'
+                                  '### Andere — Другие\n- lesen — читать\n',
+        'wortschatz_zweite.md': '# Zweite — Второй {unregelmaessige_verben}\n## A — А\n### B — Б\n- gehen · geht, ging, ist gegangen — идти\n'})
+    blocks = [b for g in mixed for b in g['blocks']]
+    infos = app_units(mixed)
+    got = ([(b['de'], b['ru'], b['type']) for b in blocks], [(g['de'], g['ru'], g['type'], g['set_title']) for g in mixed],
+           [(i['unit']['de'], i['type'], gets_forms(i), gets_question(i)) for i in infos])
+    mixed_title, second_title = {'de': 'Gemischt', 'ru': 'Смешанный', 'en': 'Mixed'}, {'de': 'Zweite', 'ru': 'Второй'}
+    expect(got == ([('Verben', 'Глаголы', 'praepositionen'), ('Wörter', 'Слова', 'themen'),
+                    ('Stark', 'Сильные', 'unregelmaessige_verben'), ('Andere', 'Другие', 'themen'), ('B', 'Б', 'unregelmaessige_verben')],
+                   [('Kapitel', 'Глава', 'praepositionen', mixed_title), ('Formen', 'Формы', 'themen', mixed_title),
+                    ('A', 'А', 'unregelmaessige_verben', second_title)],
+                   [('warten', 'praepositionen', False, True), ('die Reise, -n', 'themen', False, False),
+                    ('lesen', 'unregelmaessige_verben', True, False), ('lesen', 'themen', False, False),
+                    ('gehen', 'unregelmaessige_verben', True, False)]),
+           'a set that mixes types: blocks, titles and units %s' % (got,))
+    expect(blocks[2]['items'][0]['forms'] == 'liest, las, hat gelesen' and blocks[2]['items'][0]['words'][0]['dict']
+           and bool(verb_tenses(infos[2], dictionary, dictionary.tense_pool())),
+           'a block of irregular verbs in a mixed set keeps the forms of its lines and their exercise')
+
+    def refusal(text):
         try:
-            read_sets(dictionary, folder)
-            refused = False
-        except SystemExit:
-            refused = True
-    placeholder = {'en': '-', 'sentence_de': '-', 'sentence_ru': '-', 'sentence_en': '-', 'short_ru': '-', 'short_de': '-'}
-    for block in mixed[0]['blocks']:
-        for item in block['items']:
-            item['prepared'] = placeholder
-            for word in item['words']:
-                word['prepared'] = placeholder
-    got = [(b['de'], b['type']) for b in mixed[0]['blocks']], [(i['type'], i['unit']['gov']) for i in app_units(mixed)]
-    expect(mixed[0]['set_title'] == {'de': 'Gemischt', 'ru': 'Смешанный', 'en': 'Mixed'} and refused
-           and got == ([('Wörter', 'themen'), ('Verben', 'praepositionen'), ('Formen', 'unregelmaessige_verben')],
-                       [('themen', None), ('praepositionen', 'auf + Akk.'), ('unregelmaessige_verben', None)]),
-           'a set that mixes types: title %s, unknown type refused %s, blocks and units %s' % (mixed[0]['set_title'], refused, got))
+            one_unit_per_line(app_units(read_files({'wortschatz_x.md': text})))
+        except SystemExit as stop:
+            return str(stop.code)
+        return ''
+
+    for what, text, said in (
+            ('an unknown type', '## A — А\n### B — Б {präpositionen}\n- gehen — идти\n', 'wortschatz_x.md:2: {präpositionen}'),
+            ('a line outside a block', '## A — А\n### B — Б\n- gehen — идти\n## C — В\n- lesen — читать\n',
+             'wortschatz_x.md:5: a line'),
+            ('a block before the first group', '### B — Б\n- gehen — идти\n', 'wortschatz_x.md:1: a block'),
+            ('a second title', '# A\n## B — Б\n### C — В\n- gehen — идти\n# D\n', 'wortschatz_x.md:5: the title'),
+            ('one line in blocks of two types', '## A — А\n### B — Б\n- lesen · liest, las, hat gelesen — читать\n'
+             '### C — В {unregelmaessige_verben}\n- lesen · liest, las, hat gelesen — читать\n', 'wortschatz_x.md: "lesen"')):
+        refused = refusal(text)
+        expect(said in refused, 'a set with %s: %r' % (what, refused))
     print('the typed exercise: %d of %d samples as expected' % (total - failed, total))
     return failed
 

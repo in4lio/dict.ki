@@ -795,9 +795,9 @@ enum TrainerSelfCheck {
         let verbs = data.units.values.filter { $0.tenses != nil }
         let formIDs = Set(verbs.map(\.id))
         let checks = data.extraChecks
-        expect(verbs.allSatisfy { $0.kind == "verb" && $0.forms != nil }
+        expect(verbs.allSatisfy { $0.kind == "verb" && $0.forms != nil && $0.line == nil && $0.gov == nil }
                && data.units.keys.allSatisfy { (checks[$0]?.contains(.form) == true) == formIDs.contains($0) },
-               "only verbs with their forms get the form check (\(verbs.count))")
+               "only verbs with their forms, outside a word family, get the form check (\(verbs.count))")
         if dataURL.lastPathComponent == "wortschatz-demo.json" {
             let irregular = Set(data.nodes.filter { $0.id == "unregelmaessige_verben" }.flatMap { data.unitIDs(under: $0) })
             expect(!irregular.isEmpty && formIDs == irregular, "every verb of the demo set has a form exercise")
@@ -979,16 +979,16 @@ enum TrainerSelfCheck {
                + (badVerbGaps.isEmpty ? "" : ": " + badVerbGaps.prefix(5).map(\.de).joined(separator: " | ")))
         let questionUnits = data.units.values.filter { $0.question != nil }
         expect(data.units.values.allSatisfy { (checks[$0.id]?.contains(.question) == true) == ($0.question != nil) }
-               && questionUnits.allSatisfy { $0.gov != nil && ["verb", "adj"].contains($0.kind) },
-               "only prepared verbs and adjectives with their prepositions get a question check")
+               && questionUnits.allSatisfy { $0.line != nil && $0.gov != nil && ["verb", "adj"].contains($0.kind) },
+               "only prepared verbs and adjectives of a word family get a question check")
         let badQuestions = questionUnits.filter { !validQuestion($0, data: data) }
         expect(badQuestions.isEmpty, "each question (\(questionUnits.count)) has one gap, a matching answer, wo(r)- or wen/wem, three distinct alternatives and a follow-up"
                + (badQuestions.isEmpty ? "" : ": " + badQuestions.prefix(5).map(\.de).joined(separator: ", ")))
         let notes = data.units.values.filter { $0.ruNote != nil }
         expect(notes.allSatisfy { unit in
-            guard let note = unit.ruNote, unit.gov != nil else { return false }
+            guard let note = unit.ruNote, unit.line != nil, unit.gov != nil, ["verb", "adj"].contains(unit.kind) else { return false }
             return [note.ru, note.en].allSatisfy { !["", "-"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        }, "every Russian usage note (\(notes.count)) has both languages and a government line")
+        }, "every Russian usage note (\(notes.count)) has both languages and belongs to a verb or adjective of a word family")
         expect(data.units.values.allSatisfy { unit in
             let kinds = [ExerciseKind.meaning, .word] + (checks[unit.id] ?? []).map(\.exercise)
                 + (unit.caseGap == nil ? [] : [.prepositionCase])
