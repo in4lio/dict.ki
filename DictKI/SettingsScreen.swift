@@ -5,6 +5,7 @@ struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(TrainerSound.silentKey) private var silentStudy = false
 
     var body: some View {
         @Bindable var model = model
@@ -30,6 +31,16 @@ struct SettingsScreen: View {
                         .pickerStyle(.segmented)
                         Text(model.t("Оформление", "Look")).font(.footnote).foregroundStyle(theme.secondaryInk)
                     }
+                }
+                .listRowBackground(theme.surface)
+
+                Section {
+                    Toggle(model.t("Заниматься без звука", "Study without sound"), isOn: $silentStudy).tint(model.theme.tint)
+                } header: {
+                    Text(model.t("Тренажёр", "Word trainer"))
+                } footer: {
+                    Text(model.t("Слова не озвучиваются сами, упражнения на слух заменяются обычными, и о звуке приложение не спрашивает.",
+                                 "Words are not read aloud by themselves, listening exercises turn into the usual ones, and the app does not ask about the sound."))
                 }
                 .listRowBackground(theme.surface)
 

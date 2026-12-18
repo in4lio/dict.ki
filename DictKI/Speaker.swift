@@ -97,3 +97,9 @@ struct SpeakButton: View {
         .accessibilityIdentifier("speakButton")
     }
 }
+
+/// The trainer's sound settings shared by the settings page and the study session.
+enum TrainerSound {
+    /// "Study without sound": on for whoever always studies silently.
+    static let silentKey = "trainerSilent"
+}

@@ -15,16 +15,17 @@ struct StudyScreen: View {
     /// New units not looked at before: the viewing pass shows these.
     @State private var toView: [String] = []
     @State private var viewIndex = 0
-    /// The same sound setting covers new cards and listening reviews, including review-only sessions.
-    @AppStorage("autoSpeakNewWords") private var autoSpeak = false
-    @State private var previewSound: Bool?
+    /// The sound of this session, for new cards and listening reviews alike. Every session starts without it; the
+    /// speaker button or the answer to "Switch the sound on?" turns it on until the session ends. A choice kept between
+    /// sessions would speak aloud in the bus the day after a session at home (the owner, 18 December 2026).
+    @State private var sessionSound = false
     @State private var speechAvailable = true
-    private var soundOn: Bool { previewSound ?? autoSpeak }
-    /// Whether the learner has answered "Switch the sound on?" before a listening review. Until then such a review
-    /// with the sound off asks, instead of turning into the written exercise without a word.
-    @AppStorage("listenSoundAsked") private var listenSoundAsked = false
-    /// `-autotrainerlistenask`: the question shows once more without touching the saved answer.
-    @State private var previewAsk: Bool?
+    /// "Study without sound" in the settings: no word is read aloud by itself, listening reviews are written, and
+    /// nothing asks about the sound.
+    @AppStorage(TrainerSound.silentKey) private var silent = false
+    private var soundOn: Bool { sessionSound && !silent }
+    /// Whether "Switch the sound on?" was answered in this session.
+    @State private var soundAsked = false
     /// How many of the new units the learner switched to "I already know this" while looking through them.
     @State private var knownCount = 0
     @State private var session = TrainerSession(plan: TrainerPlan(review: [], fresh: []))
@@ -58,12 +59,12 @@ struct StudyScreen: View {
                         .accessibilityLabel(app.t("Закончить занятие", "End the session"))
                 }
                 ToolbarItem(placement: .principal) { Text(heading).font(.subheadline.weight(.semibold)).monospacedDigit() }
-                if !voiceOver && (phase == .viewing || (exercise?.kind == .listen && speechAvailable && !answered)) {
+                if !voiceOver && !silent && (phase == .viewing || (exercise?.kind == .listen && speechAvailable && !answered)) {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
-                            if let exercise, asksForSound(exercise) { markSoundAsked() }
+                            if let exercise, asksForSound(exercise) { soundAsked = true }
                             let enabled = !soundOn
-                            if previewSound != nil { previewSound = enabled } else { autoSpeak = enabled }
+                            sessionSound = enabled
                             if !enabled { Speaker.shared.stop() }
                             else if phase == .viewing { speakCurrent() }
                         } label: {
@@ -96,7 +97,7 @@ struct StudyScreen: View {
         toView = plan.fresh.filter { !trainer.progress[$0].seen }
         // `-autotrainerskipview` goes straight to the exercises, for screenshots.
         if toView.isEmpty || ProcessInfo.processInfo.arguments.contains("-autotrainerskipview") { beginExercises() }
-        else if autoSpeak { speakCurrent() }
+        else if soundOn { speakCurrent() }
     }
 
     /// Reads the word of the card in view, the way the speaker on the card does: with its article.
@@ -133,7 +134,7 @@ struct StudyScreen: View {
     private func nextCard() {
         if viewIndex + 1 < toView.count {
             viewIndex += 1
-            if autoSpeak { speakCurrent() }
+            if soundOn { speakCurrent() }
         } else {
             beginExercises()
         }
@@ -184,8 +185,6 @@ struct StudyScreen: View {
         chosen = nil
         submittedPhrase = nil
         typing = TypedAttempt()
-        previewSound = nil
-        previewAsk = nil
         speechAvailable = true
         guard let data = trainer.data, let id = session.current, let unit = data.units[Check.unit(id)] else {
             exercise = nil
@@ -202,13 +201,9 @@ struct StudyScreen: View {
         if session.answered == 0, arguments.contains("-autotrainerprep"), unit.gap != nil { kind = .preposition }
         if session.answered == 0, arguments.contains("-autotrainerlisten") {
             kind = .listen
-            previewSound = true
+            sessionSound = true
         }
-        if session.answered == 0, arguments.contains("-autotrainerlistenask") {
-            kind = .listen
-            previewSound = false
-            previewAsk = true
-        }
+        if session.answered == 0, arguments.contains("-autotrainerlistenask") { kind = .listen }
         if arguments.contains("-autotrainercase"), Check.kind(id) == .preposition, unit.caseGap != nil { kind = .prepositionCase }
         // `-autotrainertype` shows the typed exercise for the first unit, and `-autotrainertypeanswer <text>` types
         // that answer and checks it: for screenshots.
@@ -333,22 +328,17 @@ struct StudyScreen: View {
         }
     }
 
-    /// A listening review with the sound off asks once whether to switch the sound on. Without the question the
-    /// review quietly became the written exercise, and nothing told that it depends on the speaker button (the owner,
-    /// 18 December 2026). The answer is kept, and the speaker button stays the way to change it.
+    /// The first listening review of a session with the sound off asks whether to switch the sound on. Without the
+    /// question the review quietly became the written exercise, and nothing told that it depends on the speaker
+    /// button. Whoever always studies without sound says so once in the settings (the owner, 18 December 2026).
     private func asksForSound(_ exercise: Exercise) -> Bool {
-        exercise.kind == .listen && !soundOn && (previewAsk ?? !listenSoundAsked) && !voiceOver && speechAvailable
+        exercise.kind == .listen && !soundOn && !silent && !soundAsked && !voiceOver && speechAvailable
             && !exercise.unit.spoken.isEmpty && Speaker.voice != nil
     }
 
-    private func markSoundAsked() {
-        if previewAsk != nil { previewAsk = false } else { listenSoundAsked = true }
-    }
-
     private func answerSoundQuestion(soundOn enabled: Bool) {
-        markSoundAsked()
-        guard enabled else { return }
-        if previewSound != nil { previewSound = true } else { autoSpeak = true }
+        soundAsked = true
+        if enabled { sessionSound = true }
     }
 
     private var soundQuestion: some View {
@@ -358,8 +348,8 @@ struct StudyScreen: View {
                     Text(app.t("Это упражнение на слух", "This is a listening exercise")).font(.title3.weight(.medium))
                     Text(app.t("Телефон произнесёт немецкое слово, а вы выберете его значение. Включить звук?",
                                "The phone says a German word, and you choose its meaning. Switch the sound on?"))
-                    Text(app.t("Без звука вместо него будет обычное упражнение. Звук включается и выключается кнопкой с динамиком вверху.",
-                               "Without sound the usual exercise comes instead. The speaker button at the top switches the sound on and off."))
+                    Text(app.t("Выбор действует до конца занятия. Без звука вместо упражнения на слух будет обычное. Заниматься всегда без звука можно выбрать в настройках.",
+                               "The choice holds until the session ends. Without sound the usual exercise comes instead. The settings can make every session silent."))
                         .font(.subheadline).foregroundStyle(theme.secondaryInk)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
