@@ -790,14 +790,16 @@ enum TrainerSelfCheck {
         data.nodes.forEach(walk)
         expect(missing == 0, "every unit a block lists exists (\(listed) listed, \(missing) missing)")
         expect(Set(all).count == data.units.count && Set(nodeIDs).count == nodeIDs.count, "every unit stands in a block, and no two sets, groups or blocks share an identifier")
-        let irregular = Set(data.nodes.filter { $0.id == "unregelmaessige_verben" }.flatMap { data.unitIDs(under: $0) })
+        // A set can mix the types of lines (scripts/build-wortschatz.py), so an exercise goes by what a unit holds and
+        // not by the set it stands in, as in the app.
         let verbs = data.units.values.filter { $0.tenses != nil }
         let formIDs = Set(verbs.map(\.id))
         let checks = data.extraChecks
-        expect(verbs.allSatisfy { $0.kind == "verb" && irregular.contains($0.id) }
+        expect(verbs.allSatisfy { $0.kind == "verb" && $0.forms != nil }
                && data.units.keys.allSatisfy { (checks[$0]?.contains(.form) == true) == formIDs.contains($0) },
-               "only irregular-set verbs with prepared forms get the form check (\(verbs.count))")
+               "only verbs with their forms get the form check (\(verbs.count))")
         if dataURL.lastPathComponent == "wortschatz-demo.json" {
+            let irregular = Set(data.nodes.filter { $0.id == "unregelmaessige_verben" }.flatMap { data.unitIDs(under: $0) })
             expect(!irregular.isEmpty && formIDs == irregular, "every verb of the demo set has a form exercise")
         }
         let badForms = verbs.filter { !validForms($0, data: data) }
@@ -975,17 +977,16 @@ enum TrainerSelfCheck {
         }
         expect(badVerbGaps.isEmpty, "each verb gap (\(verbUnits.count)) removes one marked token and offers it with three other forms in both languages"
                + (badVerbGaps.isEmpty ? "" : ": " + badVerbGaps.prefix(5).map(\.de).joined(separator: " | ")))
-        let prepSet = Set(data.nodes.filter { $0.id == "praepositionen" }.flatMap { data.unitIDs(under: $0) })
         let questionUnits = data.units.values.filter { $0.question != nil }
         expect(data.units.values.allSatisfy { (checks[$0.id]?.contains(.question) == true) == ($0.question != nil) }
-               && questionUnits.allSatisfy { prepSet.contains($0.id) && ["verb", "adj"].contains($0.kind) },
-               "only prepared verbs and adjectives of the prepositions set get a question check")
+               && questionUnits.allSatisfy { $0.gov != nil && ["verb", "adj"].contains($0.kind) },
+               "only prepared verbs and adjectives with their prepositions get a question check")
         let badQuestions = questionUnits.filter { !validQuestion($0, data: data) }
         expect(badQuestions.isEmpty, "each question (\(questionUnits.count)) has one gap, a matching answer, wo(r)- or wen/wem, three distinct alternatives and a follow-up"
                + (badQuestions.isEmpty ? "" : ": " + badQuestions.prefix(5).map(\.de).joined(separator: ", ")))
         let notes = data.units.values.filter { $0.ruNote != nil }
         expect(notes.allSatisfy { unit in
-            guard let note = unit.ruNote, unit.gov != nil, prepSet.contains(unit.id) else { return false }
+            guard let note = unit.ruNote, unit.gov != nil else { return false }
             return [note.ru, note.en].allSatisfy { !["", "-"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }, "every Russian usage note (\(notes.count)) has both languages and a government line")
         expect(data.units.values.allSatisfy { unit in

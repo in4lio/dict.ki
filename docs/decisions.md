@@ -155,6 +155,9 @@ The sets and runs are in `experiments/word-senses/`.
 - The trainer's word sets are the learner's own lists and are kept apart from the dictionary. For every unit a
   large model prepares the meaning in both languages and one example sentence with the word marked. The build script
   checks each prepared line.
+- Each set holds one type of lines so far: topics, irregular verbs, verbs with prepositions or set phrases. A set may
+  still mix them. The app picks a word's exercises by what was prepared for it, not by its set, and the build script
+  reads a heading that names the type of the lines under it, "{praepositionen}" (18 December 2026).
 - New words are first looked through as cards. Looking does not count as a repetition. Then come two multiple-choice
   exercises. In the first a German sentence has the word marked, and the learner chooses the meaning. In the
   second the sentence is in the learner's language, and the learner chooses the German word. The wrong options are words of the same kind from the same block, the similar spellings
