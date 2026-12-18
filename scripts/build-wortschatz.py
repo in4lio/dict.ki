@@ -152,9 +152,15 @@ def is_demo(sets):
 
 
 def set_sources(folder):
-    """-> the files of the sets of a folder, wortschatz_*.md: a README beside them is not a set. The name of the folder
-    is taken literally, "Kurs [B2]" too."""
-    return sorted(glob.glob(os.path.join(glob.escape(folder), 'wortschatz_*.md')))
+    """-> the files of the sets of a folder, wortschatz_*.md: a README beside them is not a set. The folder is listed as
+    the file system finds it, so its name is no pattern ("Kurs [B2]") and the case of its letters is the file
+    system's affair. A folder that cannot be listed stops the build: read as empty, it would take its sets away."""
+    try:
+        names = os.listdir(folder)
+    except OSError as error:
+        sys.exit('%s: the folder of sets cannot be read: %s' % (folder, error))
+    return sorted(os.path.join(folder, name) for name in names
+                  if name.startswith('wortschatz_') and name.endswith('.md') and os.path.isfile(os.path.join(folder, name)))
 
 
 def same_folder(a, b):
@@ -2296,7 +2302,8 @@ def self_test(dictionary):
         os.makedirs(course)
         open(os.path.join(course, 'wortschatz_x.md'), 'w').close()
         expect(kept_mode and untouched and not os.path.islink(target) and inside(inner, out) and not inside(folder, out)
-               and [os.path.basename(f) for f in set_sources(course)] == ['wortschatz_x.md'] and not is_demo(course),
+               and [os.path.basename(f) for f in set_sources(course)] == ['wortschatz_x.md'] and not is_demo(course)
+               and (sys.platform != 'darwin' or [os.path.basename(f) for f in set_sources(os.path.join(folder, 'kurs [b2]'))] == ['wortschatz_x.md']),
                'a file written again keeps its permissions, a link under its name is replaced, not followed, a folder '
                'inside another is told by the folders themselves, and a folder named with brackets is read literally')
     # the limits of the app: the build stops before it writes a file the app would refuse
@@ -2345,8 +2352,9 @@ def main():
     if out:
         APP = out
     # Xcode puts every file under DictKI/ into the app; the build of any other folder, its file of words and its
-    # task files among it, stays out of there
-    if not is_demo(SETS) and any(inside(place, os.path.join(REPO, 'DictKI')) for place in (APP, os.path.join(SETS, 'build'))):
+    # task files among it, stays out of there, wherever a link would lead them
+    outputs = [APP, OUT, TASKS] + [os.path.join(SETS, 'build', name) for name in ('', 'gap-tasks.tsv', 'verb-gap-tasks.tsv', 'question-tasks.tsv')]
+    if not is_demo(SETS) and any(inside(place, os.path.join(REPO, 'DictKI')) for place in outputs):
         sys.exit('only the demo sets are built into the app\'s folder, DictKI/: the app ships whatever stands there, and '
                  'the public repository holds it')
     # a folder of sets can give its own order of the sets
