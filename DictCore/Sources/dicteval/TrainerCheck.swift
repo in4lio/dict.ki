@@ -901,8 +901,13 @@ enum TrainerSelfCheck {
     private static func validQuestion(_ unit: TrainerUnit, data: TrainerData) -> Bool {
         guard let q = unit.question, let gov = unit.gov, q.text.wholeMatch(of: #/___ [^_?]+\?/#) != nil,
               !q.answer.contains("_"), !q.followUp.contains("_"),
-              let prep = q.answer.split(separator: " ").first?.lowercased(),
-              q.answer.dropFirst(prep.count).contains(where: \.isLetter) else { return false }
+              let first = q.answer.split(separator: " ").first?.lowercased(),
+              q.answer.dropFirst(first.count).contains(where: \.isLetter) else { return false }
+        // "Zum Arzt." answers as naturally as "Zu dem Arzt."
+        let contracted = ["am": "an", "ans": "an", "aufs": "auf", "beim": "bei", "durchs": "durch", "fürs": "für",
+                          "im": "in", "ins": "in", "übers": "über", "ums": "um", "unterm": "unter", "vom": "von",
+                          "vorm": "vor", "zum": "zu", "zur": "zu"]
+        let prep = contracted[first] ?? first
         let wo = ("aeiouü".contains(prep.prefix(1)) ? "Wor" : "Wo") + prep
         let forms: Set<String> = ["Woran", "Worauf", "Woraus", "Wobei", "Wodurch", "Wofür", "Wogegen", "Wohinter",
                                   "Worin", "Womit", "Wonach", "Woneben", "Worüber", "Worum", "Worunter", "Wovon",
