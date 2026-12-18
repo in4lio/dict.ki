@@ -28,15 +28,19 @@ struct WordSetsSection: View {
     static let lastRow = "addWordSet"
 
     /// `-autosethide <set>`, `-autosetshow <set>` and `-autosetdeletenow <set>` change a set as its button would, where
-    /// nothing can tap; `-autosetdelete <set>` asks about deleting it, for a screenshot (`WordSetRow`).
+    /// nothing can tap, once a launch; `-autosetdelete <set>` asks about deleting it, for a screenshot (`WordSetRow`).
     static func applyArguments(_ trainer: TrainerModel) {
+        guard !argumentsApplied else { return }
+        argumentsApplied = true
         func listed(_ flag: String) -> TrainerModel.ListedSet? {
             Automation.value(flag).flatMap { id in trainer.listedSets.first { $0.id == id } }
         }
         if let set = listed("-autosethide") { trainer.hide(set.id) }
         if let set = listed("-autosetshow") { trainer.show(set.id) }
-        if let set = listed("-autosetdeletenow") { trainer.delete(set) }
+        if let set = listed("-autosetdeletenow") { try? trainer.delete(set) }
     }
+
+    @MainActor private static var argumentsApplied = false
 }
 
 /// One set: its German title, a caption with what it is and how many words it has, and its action in a slot at the
@@ -48,8 +52,12 @@ struct WordSetRow: View {
     @Environment(TrainerModel.self) private var trainer
     @Environment(\.theme) private var theme
     let set: TrainerModel.ListedSet
-    @State private var confirmingDelete = false
-    /// 32 points at the standard text size, larger with it, so that a large symbol is not cut by the row's edge.
+    /// The set as it was when the question about deleting it was asked; only that is deleted.
+    @State private var deleting: TrainerModel.ListedSet?
+    /// What went wrong when the set was deleted.
+    @State private var failure: String?
+    /// 32 points at the standard text size, larger with it, so that a large symbol is not cut by the row's edge. It is
+    /// never smaller, so the tap area stays 44.
     @ScaledMetric(relativeTo: .body) private var slot: CGFloat = 32
 
     private enum Action { case hide, show, delete }
@@ -71,22 +79,44 @@ struct WordSetRow: View {
             if let action { button(action) }
         }
         .confirmationDialog(
-            set.isBroken ? app.t("Удалить файл «\(set.title)»?", "Delete the file “\(set.title)”?")
-                         // Two sets may have one title, a demo set and one of the learner's: the number of words tells them apart.
-                         : app.t("Удалить набор «\(set.title)» (\(WordCount.text(set.words, lang: app.lang)))?",
-                                 "Delete the set “\(set.title)” (\(WordCount.text(set.words, lang: app.lang)))?"),
-            isPresented: $confirmingDelete,
-            titleVisibility: .visible
-        ) {
-            Button(set.isBroken ? app.t("Удалить файл", "Delete the file") : app.t("Удалить набор", "Delete the set"),
-                   role: .destructive) { trainer.delete(set) }
+            question(deleting ?? set),
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible,
+            presenting: deleting
+        ) { listed in
+            Button(listed.isBroken ? app.t("Удалить файл", "Delete the file") : app.t("Удалить набор", "Delete the set"),
+                   role: .destructive) { delete(listed) }
             Button(app.t("Отмена", "Cancel"), role: .cancel) {}
-        } message: {
-            Text(set.isBroken
+        } message: { listed in
+            Text(listed.isBroken
                  ? app.t("Файл не открылся, тренажёр его не показывает.", "The file did not open, and the trainer does not show it.")
                  : app.t("Прогресс сохранится. Чтобы вернуть набор, снова добавьте его файл.", "The progress is kept. To bring the set back, add its file again."))
         }
-        .onAppear { if Automation.value("-autosetdelete") == set.id { confirmingDelete = true } }
+        .alert(app.t("Наборы слов", "Word sets"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(failure ?? "")
+        }
+        .onAppear { if Automation.value("-autosetdelete") == set.id, action == .delete { deleting = set } }
+    }
+
+    private func question(_ listed: TrainerModel.ListedSet) -> String {
+        if listed.isBroken { return app.t("Удалить файл «\(listed.title)»?", "Delete the file “\(listed.title)”?") }
+        // Two sets may have one title, a demo set and one of the learner's: the number of words tells them apart.
+        let words = WordCount.text(listed.words, lang: app.lang)
+        return app.t("Удалить набор «\(listed.title)» (\(words))?", "Delete the set “\(listed.title)” (\(words))?")
+    }
+
+    private func delete(_ listed: TrainerModel.ListedSet) {
+        do {
+            try trainer.delete(listed)
+        } catch is TrainerModel.SetChanged {
+            failure = app.t("Пока был открыт вопрос, набор «\(listed.title)» изменился. Он не удалён.",
+                            "The set “\(listed.title)” changed while the question was open, and was not deleted.")
+        } catch {
+            failure = app.t("Набор «\(listed.title)» не удалился: ", "The set “\(listed.title)” could not be deleted: ")
+                + error.localizedDescription
+        }
     }
 
     /// A hidden set can be shown again; a set the app ships with can be hidden; any other set, or a file of the phone
@@ -137,11 +167,11 @@ struct WordSetRow: View {
             switch action {
             case .hide: trainer.hide(set.id)
             case .show: trainer.show(set.id)
-            case .delete: confirmingDelete = true
+            case .delete: deleting = set
             }
         } label: {
-            // 44 points to tap at the standard size, as the system asks, while the slot stays 32 wide.
-            Image(systemName: icon).frame(width: slot, height: slot).tapArea(6)
+            // 44 points to tap, as the system asks, while the slot stays 32 wide at the standard size.
+            Image(systemName: icon).frame(width: max(slot, 32), height: max(slot, 32)).tapArea(6)
         }
         .buttonStyle(.borderless)
         .tint(theme.tint)

@@ -102,8 +102,10 @@ struct ModelRow: View {
     let choice: ModelChoice
     @State private var confirmingDelete = false
     /// 32 points at the standard text size, larger with it, so that a large symbol is not cut by the row's edge
-    /// (the design review of 19 December 2026). The word sets below use the same slot.
-    @ScaledMetric(relativeTo: .body) private var slot: CGFloat = 32
+    /// (the design review of 19 December 2026). Never smaller, so the tap area stays 44. The word sets above use the
+    /// same slot.
+    @ScaledMetric(relativeTo: .body) private var scaledSlot: CGFloat = 32
+    private var slot: CGFloat { max(scaledSlot, 32) }
 
     var body: some View {
         let status = model.statuses[choice]

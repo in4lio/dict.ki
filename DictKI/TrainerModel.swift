@@ -126,8 +126,14 @@ final class TrainerModel {
 
     private func importedFiles() -> [URL] {
         ((try? FileManager.default.contentsOfDirectory(at: setsFolder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == TrainerSetFile.fileExtension }
+            .filter { $0.pathExtension == TrainerSetFile.fileExtension && Self.isFile($0) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// A plain file, not a folder or a link: only such a file is listed, and only such a file is deleted, so that
+    /// deleting never takes a folder with everything in it.
+    private static func isFile(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType) == .typeRegular
     }
 
     /// The names, sizes and dates of the files of sets on the phone, and the hidden sets.
@@ -266,6 +272,8 @@ final class TrainerModel {
         /// The set's German title, or the name of a file that did not open.
         let title: String
         let words: Int
+        /// The revision of the copy the trainer would show; 0 for a file that did not open.
+        let revision: Int
         /// The app ships with the set: it can be hidden and shown again, not deleted.
         let builtIn: Bool
         let state: State
@@ -290,21 +298,23 @@ final class TrainerModel {
             } else if clashing.contains(where: { $0.id == entry.id }), let other = TrainerLibrary.conflict(of: entry.file, with: shownFiles) {
                 state = .clashing(other.node.de)
             }
-            return ListedSet(id: entry.id, title: entry.file.node.de, words: entry.file.units.count, builtIn: entry.hasBuiltIn,
-                             state: state, brokenFile: nil)
+            return ListedSet(id: entry.id, title: entry.file.node.de, words: entry.file.units.count, revision: entry.file.revision,
+                             builtIn: entry.hasBuiltIn, state: state, brokenFile: nil)
         }
         let files = brokenFiles.map {
             ListedSet(id: "file:" + $0.url.lastPathComponent, title: $0.url.deletingPathExtension().lastPathComponent, words: 0,
-                      builtIn: false, state: .unreadable($0.error), brokenFile: $0.url)
+                      revision: 0, builtIn: false, state: .unreadable($0.error), brokenFile: $0.url)
         }
-        let own = builtIn.broken.map { ListedSet(id: "app:" + $0, title: $0, words: 0, builtIn: true, state: .unreadable(nil), brokenFile: nil) }
+        let own = builtIn.broken.map {
+            ListedSet(id: "app:" + $0, title: $0, words: 0, revision: 0, builtIn: true, state: .unreadable(nil), brokenFile: nil)
+        }
         return sets + files + own
     }
 
     /// Hides a set in Settings. Only a set the app ships with is hidden; the phone's copy of another set is deleted
     /// (`delete`). A newer copy of it the phone holds stays, so that the set comes back as it was.
     func hide(_ id: String) {
-        guard ((builtIn?.files ?? []).map(\.id) + imported.map(\.file.id)).contains(id) else { return }
+        guard builtIn?.files.contains(where: { $0.id == id }) == true else { return }
         hiddenSets.insert(id)
         read()
     }
@@ -315,19 +325,30 @@ final class TrainerModel {
         read()
     }
 
-    /// Deletes the phone's copies of a set, or a file of the phone that did not open. A set the app ships with is
-    /// never deleted: Settings offers to hide it. The progress of the words stays, so the set has it when its file is
-    /// added again.
-    func delete(_ set: ListedSet) {
+    /// The set changed after Settings asked about deleting it, and nothing was deleted.
+    struct SetChanged: Error {}
+
+    /// Deletes the phone's copies of a set, or a file of the phone that did not open, as Settings listed it when it
+    /// asked. A set the app ships with is never deleted: Settings offers to hide it. The progress of the words stays,
+    /// so the set has it when its file is added again. Throws `SetChanged` when the set is no longer as it was listed,
+    /// and the error of the file system when a file is not deleted.
+    func delete(_ set: ListedSet) throws {
+        // A newer revision opened by AirDrop while the question was open, or a file copied from the Mac, is not what
+        // the learner agreed to delete.
+        if readState != state() { read() }
+        guard listedSets.contains(set) else { throw SetChanged() }
+        defer { read() }
         if let file = set.brokenFile {
-            guard brokenFiles.contains(where: { $0.url == file }) else { return }
-            try? FileManager.default.removeItem(at: file)
+            guard Self.isFile(file) else { throw SetChanged() }
+            try FileManager.default.removeItem(at: file)
         } else {
             guard !set.builtIn else { return }
-            for copy in imported where copy.file.id == set.id { try? FileManager.default.removeItem(at: copy.url) }
+            for copy in imported where copy.file.id == set.id {
+                guard Self.isFile(copy.url) else { throw SetChanged() }
+                try FileManager.default.removeItem(at: copy.url)
+            }
             hiddenSets.remove(set.id)
         }
-        read()
     }
 
     // MARK: Reading
