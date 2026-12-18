@@ -27,6 +27,9 @@ struct TypedInputBar: View {
     let check: () -> Void
     @State private var selection: TextSelection? = nil
     @FocusState private var focused: Bool
+    /// When the bar came up. "I don't know" stands where "Next" stood, so the second tap of a quick double tap on
+    /// "Next" would land on it and count a mistake the learner never made.
+    @State private var shownAt = Date.now
 
     private static let letters = ["ä", "ö", "ü", "ß"]
 
@@ -94,7 +97,9 @@ struct TypedInputBar: View {
     /// The screen's one main action. With nothing typed it says "I don't know": the answer then counts as wrong and
     /// the right one is shown, without making the learner type something to get there.
     private var checkButton: some View {
-        Button(action: check) {
+        Button {
+            if Date.now.timeIntervalSince(shownAt) >= 0.5 { check() }
+        } label: {
             Text(text.trimmingCharacters(in: .whitespaces).isEmpty ? app.t("Не знаю", "I don't know") : app.t("Проверить", "Check"))
                 .frame(maxWidth: .infinity)
         }
@@ -259,8 +264,11 @@ struct TypedFeedback: View {
                 if let typed = mine(.word) { lines.append(app.t("«\(typed)» — другое слово.", "“\(typed)” is another word.")) }
             case .short:
                 lines.append(app.t("В коротком слове одна буква уже делает другое слово.", "In a short word one letter makes another word."))
+            case .grammar:
+                lines.append(app.t("Артикль или предлог во фразе пишется точно: ошибка в нём не опечатка.",
+                                   "An article or a preposition in a phrase is typed exactly: a slip in it is not a typo."))
             default:
-                break
+                if mine(.word) == nil { lines.append(app.t("Не хватает самого слова.", "The word itself is missing.")) }
             }
         }
         if result.wrong.contains(.preposition) {

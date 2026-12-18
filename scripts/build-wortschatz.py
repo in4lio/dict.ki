@@ -12,6 +12,8 @@
                                                                # checks these prepared files only; writes nothing
     /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets --app my-sets/build/wortschatz.json
                                                                # another folder of sets, another file for the app
+    /usr/bin/python3 -I scripts/build-wortschatz.py --self-test  # checks what the typed exercise is built from on
+                                                                 # sample lines; writes nothing
 
 Which sets: private/wortschatz when that folder is there (the owner's own sets; they are not part of the public
 repository), otherwise demo-set. --sets <folder> names another folder; it takes the sets, the prepared files and
@@ -37,9 +39,12 @@ German sentence, its English translation and optionally a wrong particle checked
 Without an English prompt (no line or "-" for the translation) the exercise is available in Russian only.
 
 From the first repetition on, the second exercise of a unit is typed instead of chosen when the unit has "typed": the
-dictionary form in parts ("article", "sich", "word", "prep") for the app's checker, and "near", the frequent words of
-the dictionary one letter away from the word, which the checker does not take for typos. A unit whose form is long
-or awkward to type (a pair of words, "…", a placeholder such as "jdm", two prepositions) has none and keeps the choice.
+dictionary form in parts ("article", "sich", "word", "prep") for the app's checker, and "near", the frequent words
+one letter away from the word, which the checker does not take for typos: the ranked words of the dictionary, and the
+forms among the most frequent words of dict-build/raw/frequencywords-de ("waren" for "warten"), compared with "ae",
+"oe", "ue", "ss" for umlauts and ß, as the checker compares them ("loesen" for "lesen"). A unit whose form is long or
+awkward to type (a pair of words, "…", a placeholder such as "jdm", two prepositions, a noun without a sure article)
+has none and keeps the choice.
 
 Reads <sets>/wortschatz_*.md (the source; this script never changes it) and DictKI/Resources/dict.sqlite.
 A line of a set is "- <German> — <Russian>"; "## " starts a group and "### " a block. A heading is
@@ -68,6 +73,7 @@ import os
 import re
 import sqlite3
 import sys
+import unicodedata
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The owner's own sets are not part of the public repository: they lie in private/wortschatz when that folder is there.
@@ -109,8 +115,17 @@ PREPARED = os.path.join(SETS, 'prepared')
 GAP_POOL = ('an', 'auf', 'aus', 'bei', 'für', 'gegen', 'in', 'mit', 'nach', 'über', 'um', 'von', 'vor', 'zu')
 # the typed exercise: at most this many words to type, the article, "sich" and the preposition counted
 TYPED_WORDS = 4
-# what makes a form awkward to type on a phone: alternatives, gaps, notes, placeholders
-NOT_TYPED = re.compile(r'[/…().,;+=\[\]{}0-9]|\b(jd[mnrs]|etw|jemand\w*|etwas)\b')
+# what makes a form awkward to type on a phone: alternatives, gaps, notes, placeholders. The placeholders are those
+# Spoken.swift reads out ("jdm", "jmdn", "etw."), their written-out forms, and "j-n", "e-e" and the like.
+NOT_TYPED = re.compile(r'[/…().,;+=\[\]{}0-9]|\b(jd[mnrs]|jmd[mns]?|etw|jemand\w*|etwas|[je]-[mnrse])\b')
+# the frequency list the dictionary ranks its words by: a form among its first NEAR_FORMS words ("waren", "trafen") is
+# a word a learner may mean, even though only its lemma has a rank
+FREQUENCY_LIST = os.path.join(REPO, 'dict-build', 'raw', 'frequencywords-de', 'de_50k.txt')
+NEAR_FORMS = 10000
+# the words of a phrase the checker takes only as they are, so they need no near words
+PHRASE_GRAMMAR = {'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'eines', 'sich', 'mich',
+                  'dich', 'uns', 'euch', 'mir', 'dir', 'am', 'ans', 'aufs', 'beim', 'durchs', 'fürs', 'im', 'ins', 'übers', 'ums',
+                  'unterm', 'vom', 'vorm', 'zum', 'zur', 'kein', 'keine', 'keinen', 'keinem', 'keiner', 'keines', 'es'} | set(PREPOSITIONS)
 VERB_GAP_POOL = ('machen', 'geben', 'haben', 'sein', 'stellen', 'bringen', 'kommen', 'nehmen', 'treffen', 'führen',
                  'stehen', 'finden', 'ziehen', 'halten', 'setzen', 'legen', 'üben', 'leisten', 'erheben', 'spielen')
 TASKS = os.path.join(SETS, 'build', 'tasks')
@@ -304,14 +319,36 @@ class Dictionary:
         rows = self.db.execute('SELECT pattern, example_de, example_ru, example_en FROM government WHERE entry_id = ? ORDER BY ord', (entry_id,))
         return [{'pattern': r['pattern'], 'de': r['example_de'], 'ru': r['example_ru'], 'en': r['example_en']} for r in rows]
 
-    def frequent_lemmas(self):
-        """-> {lower case: lemma} for the words with a frequency rank: those a learner may mean when a typed word is
-        one letter off. Rare words are left out, or a slip of the finger would too often be "another word"."""
-        rows = self.db.execute('SELECT lemma FROM entry WHERE freq_rank IS NOT NULL ORDER BY freq_rank')
-        found = {}
-        for (lemma,) in rows:
-            found.setdefault(lemma.lower(), lemma)
+    def frequent_words(self):
+        """-> {spelling folded as `fold` does: {lower case: word}} for the words a learner may mean when a typed word is
+        one letter off: the lemmas with a frequency rank, and the dictionary's forms among the first NEAR_FORMS words of
+        the frequency list. Rare words are left out, or a slip of the finger would too often be "another word". The
+        checker ignores letter case, so one spelling in each case is enough: the most frequent."""
+        found = collections.defaultdict(dict)
+        for (lemma,) in self.db.execute('SELECT lemma FROM entry WHERE freq_rank IS NOT NULL ORDER BY freq_rank'):
+            lemma = unicodedata.normalize('NFC', lemma)
+            found[fold(lemma)].setdefault(lemma.lower(), lemma)
+        with open(FREQUENCY_LIST, encoding='utf-8') as f:
+            for number, line in enumerate(f):
+                if number >= NEAR_FORMS:
+                    break
+                word = unicodedata.normalize('NFC', line.split()[0]).lower()
+                if not word.isalpha() or fold(word) in found:
+                    continue
+                # the list is in lower case: the dictionary has the spelling, and says it is a German word at all
+                norm = word.replace('ä', 'a').replace('ö', 'o').replace('ü', 'u').replace('ß', 'ss')
+                forms = sorted({form for (form,) in self.db.execute('SELECT form FROM form WHERE norm = ?', (norm,)) if form.lower() == word})
+                if forms:
+                    found[fold(word)][word] = word if word in forms else forms[0]
         return found
+
+    def own_forms(self, words, entry_id=None):
+        """-> the forms, folded, of the entries of these words and of `entry_id`: a form of the word itself ("Gleise",
+        "beantwortet", "stehn") is not another word."""
+        ids = {entry_id} if entry_id else set()
+        for word in words:
+            ids |= {i for (i,) in self.db.execute('SELECT id FROM entry WHERE lemma = ?', (word,))}
+        return {fold(form) for i in ids for form in self.forms(i)} | {fold(w) for w in words}
 
     def expression(self, phrase):
         key = re.sub(r'\(.*?\)', ' ', phrase)
@@ -338,7 +375,8 @@ def read_sets(dictionary):
         kind = os.path.basename(path)[len('wortschatz_'):-len('.md')]
         group = block = None
         for line in open(path, encoding='utf-8'):
-            line = line.rstrip('\n')
+            # one spelling of "ü" (some editors write "u" and a combining mark), so that lookups and near words match
+            line = unicodedata.normalize('NFC', line.rstrip('\n'))
             if line.startswith('## '):
                 group = dict(title(line[3:]), file=kind, blocks=[])
                 group['n'] = 1 + sum(g['file'] == kind for g in groups)
@@ -576,7 +614,10 @@ def app_units(groups):
                         base = item['phrase'] or re.sub(r'\s*\(?\+\s*(Akk|Dat|Gen)\.\)?', '', GOVERNMENT.sub('', head)).strip(' ,')
                     elif kind == 'noun':
                         article = word['article'] or (found or {}).get('article')
-                        base = (article + ' ' if article else '') + word['lemma']
+                        # "Fahrpläne" in a set is named by the entry it was found under, "der Fahrplan", and not
+                        # "der Fahrpläne"; with an article of its own ("die Fahrpläne") the set means that form
+                        by_form = found and found['found_by'] == 'form' and found['pos'] == 'noun' and not word['article']
+                        base = (article + ' ' if article else '') + (found['lemma'] if by_form else word['lemma'])
                     else:
                         base = ('sich ' if word['reflexive'] and not word['written' if item.get('family') else 'lemma'].startswith('(') else '') + word['lemma']
                     unit = {
@@ -589,6 +630,7 @@ def app_units(groups):
                     phrase_verb = next((w['lemma'] for w in item['words'] if w['pos'] == 'verb'), None) if item['phrase'] else None
                     units.append({'unit': unit, 'file': group['file'], 'group': group['n'], 'block': block['id'], 'base': base,
                                   'lemma': (word or {}).get('lemma') or base, 'entry': (found or {}).get('_id'),
+                                  'found': found, 'set_article': (word or {}).get('article'),
                                   'phrase_verb': phrase_verb,
                                   'reflexive': bool(word and word['reflexive'])})
     return units
@@ -1002,14 +1044,24 @@ def typed_reference(unit, info):
     {"article": "der", "word": "Eindruck"}, {"sich": "required", "word": "freuen", "prep": "auf"},
     {"sich": "optional", "word": "entfernen"} for "(sich) entfernen"."""
     word, reference = info['base'], {}
+    # "(sich) entfernen", also as a part of a line of the prepositions set: "sich" may be there or not
+    optional = bool(re.match(r'\(sich\)\s', unit['de']))
     if word.startswith('sich '):
         word = word[len('sich '):]
-        # "(sich) entfernen": the set says "sich" may be there or not
-        reference['sich'] = 'optional' if unit['de'].startswith('(sich) ') else 'required'
+        reference['sich'] = 'optional' if optional else 'required'
+    elif optional and info['reflexive']:
+        reference['sich'] = 'optional'
     if unit['kind'] == 'noun':
+        # "die Fahrpläne": the set wrote a form with its article, which is no dictionary form to type. A noun that only
+        # has a plural ("die Leute", "die Kosten") is an entry of its own, found as it is, and is typed. "Fahrpläne"
+        # without an article has the dictionary form as its base already, "der Fahrplan".
+        if (info.get('found') or {}).get('found_by') == 'form' and info.get('set_article'):
+            return None
         article, _, rest = word.partition(' ')
-        if article in ARTICLES and rest:
-            reference['article'], word = article, rest
+        # without an article the learner could not know what to type, and "der Flugplan" would count as wrong
+        if article not in ARTICLES or not rest:
+            return None
+        reference['article'], word = article, rest
     prep = unit.get('prep')
     if not word or NOT_TYPED.search(word) or (prep and ' … ' in prep):
         return None
@@ -1021,22 +1073,31 @@ def typed_reference(unit, info):
     return reference
 
 
-def near_words(word, frequent):
-    """-> the frequent words one plain letter away from a word, or from a word of a phrase: "Kopf" for "Topf". A word
-    shorter than four letters gets none, since the checker takes no typo in it anyway; an umlaut or ß is never a typo
-    either, so only edits of other letters are tried."""
+def fold(word):
+    """A word as the checker of typed answers compares it: "ae", "oe", "ue" and "ss" for "ä", "ö", "ü" and "ß",
+    letter case aside. "Lösen" and "loesen" are one word to it."""
+    word = unicodedata.normalize('NFC', word).lower()
+    return word.replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue').replace('ß', 'ss')
+
+
+def near_words(word, frequent, own):
+    """-> the frequent words one letter away from a word, or from a word of a phrase: "Kopf" for "Topf", "lösen"
+    ("loesen") for "lesen". The edits are tried on the spelling the checker compares, so that a word an umlaut spelled
+    out makes is found too. A word shorter than four letters gets none, since the checker takes no typo in it anyway,
+    and nor does an article or a preposition of a phrase, which is never a typo. `own`: the forms of the word itself,
+    folded; they are not another word."""
     letters = 'abcdefghijklmnopqrstuvwxyz'
-    own = {w.lower() for w in word.split()}
+    tokens = word.split()
     found = set()
-    for low in own:
-        if len(low) < 4:
+    for token in tokens:
+        if len(token) < 4 or (len(tokens) > 1 and token.lower() in PHRASE_GRAMMAR):
             continue
-        plain = [i for i, c in enumerate(low) if c not in 'äöüß']
-        edits = {low[:i] + low[i + 1:] for i in plain}
-        edits |= {low[:i] + low[i + 1] + low[i] + low[i + 2:] for i in plain if i + 1 < len(low) and low[i + 1] not in 'äöüß'}
-        edits |= {low[:i] + c + low[i + 1:] for i in plain for c in letters}
+        low = fold(token)
+        edits = {low[:i] + low[i + 1:] for i in range(len(low))}
+        edits |= {low[:i] + low[i + 1] + low[i] + low[i + 2:] for i in range(len(low) - 1)}
+        edits |= {low[:i] + c + low[i + 1:] for i in range(len(low)) for c in letters}
         edits |= {low[:i] + c + low[i:] for i in range(len(low) + 1) for c in letters}
-        found |= {frequent[e] for e in edits - own if e in frequent}
+        found |= {w for e in edits - own if e in frequent for w in frequent[e].values()}
     return sorted(found)
 
 
@@ -1069,7 +1130,7 @@ def write_app_file(groups, dictionary):
     gaps, gap_tasks, gap_problems = read_gaps(), [], []
     tense_pool = dictionary.tense_pool()
     phrases, phrase_counts = read_phrases(), collections.Counter()
-    frequent = dictionary.frequent_lemmas()
+    frequent = dictionary.frequent_words()
     for info in infos:
         unit = info['unit']
         phrase_counts[add_phrase(unit, phrases)] += 1
@@ -1135,9 +1196,8 @@ def write_app_file(groups, dictionary):
                 gap_problems.append('%s (%s): %s is not three or more of %s' % (unit['id'], unit['de'], ', '.join(chosen), ', '.join(allowed)))
         typed = typed_reference(unit, info)
         if typed:
-            # a form of the word itself ("Gleise", "beantwortet") is not another word
-            own = dictionary.forms(info['entry']) if info['entry'] else set()
-            near = [w for w in near_words(typed['word'], frequent) if w.lower() not in own]
+            # a form of the word itself, or of a word of the phrase, is not another word
+            near = near_words(typed['word'], frequent, dictionary.own_forms(typed['word'].split(), info['entry']))
             if near:
                 typed['near'] = near
             unit['typed'] = typed
@@ -1232,6 +1292,66 @@ def report(groups):
             print('   ', line)
 
 
+# Sample lines and what the typed exercise gets from them: a reference without its near words, or None for a unit that
+# keeps the choice.
+TYPED_SAMPLES = (
+    ('praepositionen', '(sich) entfernen · von + Dat.', {'sich': 'optional', 'word': 'entfernen', 'prep': 'von'}),
+    ('praepositionen', 'sich freuen · auf + Akk.', {'sich': 'required', 'word': 'freuen', 'prep': 'auf'}),
+    ('themen', '(sich) entfernen', {'sich': 'optional', 'word': 'entfernen'}),
+    ('themen', 'der Fahrplan, Pl. Fahrpläne', {'article': 'der', 'word': 'Fahrplan'}),
+    ('themen', 'Fahrpläne', {'article': 'der', 'word': 'Fahrplan'}),
+    ('themen', 'die Leute', {'article': 'die', 'word': 'Leute'}),
+    ('themen', 'Kosten', {'article': 'die', 'word': 'Kosten'}),
+    ('themen', 'E-Mail schreiben', {'word': 'E-Mail schreiben'}),
+    ('themen', 'die Fahrpläne', None),
+    ('themen', 'die Sorgen', None),
+    ('themen', 'Papiere', None),
+    ('themen', 'jmdn anrufen', None),
+    ('themen', 'jmdm helfen', None),
+    ('themen', 'j-n anrufen', None),
+    ('themen', 'etw. bezahlen', None),
+    ('themen', 'jemandem helfen', None),
+    ('themen', 'der Täter, – / die Täterin, -nen', None),
+    ('themen', 'in der Lage sein, … zu', None),
+)
+# a word, words its near list must have, and words it must not have
+NEAR_SAMPLES = (
+    ('lesen', ['lösen'], []), ('reisen', ['reißen'], []), ('vergessen', ['vergießen'], []), ('warten', ['waren'], ['warte']),
+    ('tragen', ['trafen'], ['trug']), (unicodedata.normalize('NFD', 'ausfüllen'), ['auffüllen'], []),
+    ('stehen', [], ['stehn']), ('Schlange stehen', [], ['stehn']), ('nach dem Weg fragen', ['tragen'], ['Dach']),
+)
+
+
+def self_test(dictionary):
+    """Runs the samples through the steps of the build. -> the number of samples that came out otherwise."""
+    prepared = {'en': '-', 'sentence_de': '-', 'sentence_ru': '-', 'sentence_en': '-', 'short_ru': '-', 'short_de': '-'}
+    failed = 0
+    for kind, german, expected in TYPED_SAMPLES:
+        item = dict({'de': german, 'ru': '-'}, **parse(kind, german))
+        for word in item['words']:
+            entry, how = dictionary.find(word)
+            word['dict'] = entry and {'_id': entry['id'], 'lemma': entry['lemma'], 'pos': entry['pos'],
+                                      'article': entry['article'], 'found_by': how, 'key_forms': entry['key_forms']}
+            word['prepared'] = prepared
+        item['prepared'] = prepared
+        info = app_units([{'file': kind, 'n': 1, 'blocks': [{'id': '01-01', 'items': [item]}]}])[0]
+        if info['unit']['gov']:
+            info['unit']['prep'] = preposition_shown(info['unit'])
+        typed = typed_reference(info['unit'], info)
+        if typed != expected:
+            failed += 1
+            print('typed: %s -> %s, not %s' % (german, typed, expected))
+    frequent = dictionary.frequent_words()
+    for word, present, absent in NEAR_SAMPLES:
+        near = near_words(word, frequent, dictionary.own_forms(word.split()))
+        if not all(w in near for w in present) or any(w in near for w in absent):
+            failed += 1
+            print('near: %s -> %s; should have %s and not %s' % (word, near, present, absent))
+    print('the typed exercise: %d of %d samples as expected' % (len(TYPED_SAMPLES) + len(NEAR_SAMPLES) - failed,
+                                                                len(TYPED_SAMPLES) + len(NEAR_SAMPLES)))
+    return failed
+
+
 def option(name):
     """Takes "<name> <path>" out of the command line. -> the path, or None when the option is not given."""
     if name not in sys.argv[1:]:
@@ -1258,6 +1378,8 @@ def main():
         with open(os.path.join(SETS, 'order.txt'), encoding='utf-8') as order:
             SET_ORDER = tuple(line.strip() for line in order if line.strip())
     dictionary = Dictionary(DICT)
+    if '--self-test' in sys.argv[1:]:
+        sys.exit(1 if self_test(dictionary) else 0)
     groups = read_sets(dictionary)
     prepared, problems = load_prepared(groups, dictionary)
     if '--check' in sys.argv[1:]:
