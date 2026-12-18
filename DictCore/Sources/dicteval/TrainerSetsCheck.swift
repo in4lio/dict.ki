@@ -112,6 +112,15 @@ enum TrainerSetsCheck {
                                          hidden: []).shown.map(\.id)
         expect(order == ["themen", "x.d", "x.c", "demo.b", "demo.a"],
                "the learner's own sets come first and those the app ships with last; the sets of a folder stand together in their order: \(order)")
+        let listed = TrainerLibrary.all(builtIn: [set("demo.b", order: 2, units: ["b1"]), shipped],
+                                        imported: [set("x.c", order: 1, units: ["c1"]), set("demo.a", revision: 3, units: ["a1"])])
+        let shownAgain = TrainerLibrary.shown(builtIn: [set("demo.b", order: 2, units: ["b1"]), shipped],
+                                              imported: [set("x.c", order: 1, units: ["c1"]), set("demo.a", revision: 3, units: ["a1"])],
+                                              hidden: ["demo.b"]).shown.map(\.id)
+        let own = listed.first { $0.id == "demo.a" }
+        expect(listed.map(\.id) == ["x.c", "demo.a", "demo.b"] && own?.file.revision == 3 && own?.hasBuiltIn == true
+               && shownAgain == ["x.c", "demo.a"],
+               "Settings lists every set, a hidden one in its place, as the copy the trainer would show: \(listed.map(\.id))")
         let clash = TrainerLibrary.shown(builtIn: [shipped], imported: [set("x.d", units: ["a1", "d2"])], hidden: [])
         expect(clash.shown.map(\.id) == ["x.d"] && clash.clashing.map(\.id) == ["demo.a"]
                && TrainerLibrary.conflict(of: shipped, with: [set("x.e", units: ["e1"]), set("x.d", units: ["a1"])])?.id == "x.d"

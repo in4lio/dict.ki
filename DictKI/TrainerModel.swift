@@ -4,8 +4,9 @@ import Observation
 
 /// The trainer's state in the app: the word sets and the learner's progress, saved after every change.
 /// The sets are the files the app ships with (DictKI/Resources/*.wortschatz) and files opened on the phone, kept in
-/// Application Support/Sets; `TrainerLibrary` decides which copy of a set is shown. Taking a set away hides a set the
-/// app ships with and deletes the phone's copy of any other. The progress stays, so a set that comes back has it.
+/// Application Support/Sets; `TrainerLibrary` decides which copy of a set is shown. Settings lists them all: a set the
+/// app ships with can be hidden and shown again, the phone's copy of any other set can be deleted. The progress stays,
+/// so a set that comes back has it.
 /// Reading the sets never deletes progress: an exercise the shown copy of a set lacks only waits
 /// (`TrainerProgress.pauseChecks`).
 /// The rules live in DictCore (`Trainer.swift`, `TrainerSets.swift`); nothing here uses the dictionary or a model.
@@ -18,7 +19,7 @@ final class TrainerModel {
     /// The sets that could not be opened, the app's own or the phone's, or whose words are those of a set shown before
     /// them.
     private(set) var unreadableSets: [String] = []
-    /// The sets the app ships with that the learner took away.
+    /// The sets the app ships with that the learner hid in Settings.
     private(set) var hiddenSets: Set<String> {
         didSet { UserDefaults.standard.set(hiddenSets.sorted(), forKey: Self.hiddenKey) }
     }
@@ -39,6 +40,10 @@ final class TrainerModel {
     /// The copies of sets on the phone that opened when the sets were read last, with their files. Adding a set goes by
     /// them too, so that it sees the folder as the shelf does.
     private var imported: [(url: URL, file: TrainerSetFile)] = []
+    /// The files in the folder of sets that did not open when the sets were read last, with the reason when it is known.
+    private var brokenFiles: [(url: URL, error: TrainerSetError?)] = []
+    /// The sets left out when the sets were read last, because their words are those of a set shown before them.
+    private var clashing: [TrainerSetFile] = []
     /// The folder of sets and the hidden sets as they were when the sets were read last.
     private var readState: String?
     private let progressURL = URL.applicationSupportDirectory.appending(path: "trainer-progress.json")
@@ -74,11 +79,13 @@ final class TrainerModel {
         let shipped = builtInSets()
         var unreadable = shipped.broken
         imported = []
+        brokenFiles = []
         for url in importedFiles() {
-            if let file = try? TrainerSetFile(contentsOf: url) {
-                imported.append((url, file))
-            } else {
+            do {
+                imported.append((url, try TrainerSetFile(contentsOf: url)))
+            } catch {
                 unreadable.append(url.deletingPathExtension().lastPathComponent)
+                brokenFiles.append((url, error as? TrainerSetError))
             }
         }
         let library = TrainerLibrary.shown(builtIn: shipped.files, imported: imported.map(\.file), hidden: hiddenSets)
@@ -91,11 +98,12 @@ final class TrainerModel {
         data.nodes.forEach(remember)
         self.data = data
         shelf = library.shown
+        clashing = library.clashing
         unreadableSets = unreadable + library.clashing.map(\.id)
         extraChecks = data.extraChecks
         progress.setLanguage(lang, data: data)
         // An exercise the shown copy of a set lacks waits with its ladder; words past their first day before a check
-        // of their own existed get it from tomorrow. The words of a set taken away keep everything.
+        // of their own existed get it from tomorrow. The words of a hidden or deleted set keep everything.
         progress.pauseChecks(except: extraChecks, shown: { data.units[$0] != nil })
         if progress.openChecks(extraChecks, now: Date()) { save() }
         readState = state()
@@ -137,7 +145,7 @@ final class TrainerModel {
     enum ImportOutcome {
         case added(TrainerSetFile)
         case updated(TrainerSetFile)
-        /// A set the app ships with that was taken away is back.
+        /// A set the app ships with that was hidden is back.
         case restored(TrainerSetFile)
         /// The phone has this set in this revision already.
         case present(TrainerSetFile)
@@ -155,8 +163,8 @@ final class TrainerModel {
         }
     }
 
-    /// Takes a file of a set opened on the phone, from Files or by AirDrop, and keeps a copy of it. A newer revision of
-    /// a set the phone has replaces it, and the progress of its words stays. A set taken away comes back.
+    /// Takes a file of a set opened on the phone, from Files or by AirDrop, or chosen in Settings, and keeps a copy of it.
+    /// A newer revision of a set the phone has replaces it, and the progress of its words stays. A hidden set comes back.
     func importSet(from url: URL) -> ImportOutcome {
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
@@ -178,7 +186,7 @@ final class TrainerModel {
         let others = shipped + own.map(\.file)
         let newest = others.filter { $0.id == file.id }.map(\.revision).max()
         if let newest, file.revision <= newest {
-            // Nothing to keep: the phone has this revision or a newer one. A set taken away comes back as the copy the
+            // Nothing to keep: the phone has this revision or a newer one. A hidden set comes back as the copy the
             // trainer picks when it reads the sets, whichever file was opened.
             let back = TrainerLibrary.shown(builtIn: shipped, imported: own.map(\.file), hidden: hiddenSets.subtracting([file.id]))
             if let entry = back.shown.first(where: { $0.id == file.id }) {
@@ -192,7 +200,7 @@ final class TrainerModel {
             if let other = TrainerLibrary.conflict(of: left, with: back.shown.map(\.file)) { return .clash(left, with: other) }
             return file.revision < newest ? .older(file) : .present(file)
         }
-        // Checked against the sets taken away too: they can come back.
+        // Checked against the hidden sets too: they can come back.
         if let other = TrainerLibrary.conflict(of: file, with: others) { return .clash(file, with: other) }
         let target = target(for: file)
         do {
@@ -240,24 +248,85 @@ final class TrainerModel {
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// Takes a set off the trainer. A set the app ships with is only hidden, with a newer copy of it the phone holds, so
-    /// that it comes back as it was; the phone's copy of any other set is deleted. The progress stays.
-    func remove(_ entry: TrainerLibrary.Entry) {
-        if entry.hasBuiltIn {
-            hiddenSets.insert(entry.id)
-        } else {
-            for copy in imported where copy.file.id == entry.id { try? FileManager.default.removeItem(at: copy.url) }
+    /// A set as Settings lists it.
+    struct ListedSet: Identifiable, Equatable {
+        enum State: Equatable {
+            case shown
+            /// Hidden by the learner. A copy the phone holds can be hidden too, when a later version of the app no
+            /// longer ships the set.
+            case hidden
+            /// Left out: its words are those of the set named here, shown before it.
+            case clashing(String)
+            /// The file did not open, for this reason when it is known.
+            case unreadable(TrainerSetError?)
         }
+
+        /// The set's id; "file:<name>" for a file of the phone that did not open, "app:<name>" for one of the app's.
+        let id: String
+        /// The set's German title, or the name of a file that did not open.
+        let title: String
+        let words: Int
+        /// The app ships with the set: it can be hidden and shown again, not deleted.
+        let builtIn: Bool
+        let state: State
+        /// The file of the phone that did not open, to be deleted.
+        let brokenFile: URL?
+
+        var isBroken: Bool {
+            if case .unreadable = state { return true }
+            return false
+        }
+    }
+
+    /// Every set, the hidden ones in their places, in the trainer's order; then the files that did not open. Empty
+    /// until the sets are read (`load`).
+    var listedSets: [ListedSet] {
+        guard let builtIn else { return [] }
+        let shownFiles = shelf.map(\.file)
+        let sets = TrainerLibrary.all(builtIn: builtIn.files, imported: imported.map(\.file)).map { entry in
+            var state = ListedSet.State.shown
+            if hiddenSets.contains(entry.id) {
+                state = .hidden
+            } else if clashing.contains(where: { $0.id == entry.id }), let other = TrainerLibrary.conflict(of: entry.file, with: shownFiles) {
+                state = .clashing(other.node.de)
+            }
+            return ListedSet(id: entry.id, title: entry.file.node.de, words: entry.file.units.count, builtIn: entry.hasBuiltIn,
+                             state: state, brokenFile: nil)
+        }
+        let files = brokenFiles.map {
+            ListedSet(id: "file:" + $0.url.lastPathComponent, title: $0.url.deletingPathExtension().lastPathComponent, words: 0,
+                      builtIn: false, state: .unreadable($0.error), brokenFile: $0.url)
+        }
+        let own = builtIn.broken.map { ListedSet(id: "app:" + $0, title: $0, words: 0, builtIn: true, state: .unreadable(nil), brokenFile: nil) }
+        return sets + files + own
+    }
+
+    /// Hides a set in Settings. Only a set the app ships with is hidden; the phone's copy of another set is deleted
+    /// (`delete`). A newer copy of it the phone holds stays, so that the set comes back as it was.
+    func hide(_ id: String) {
+        guard ((builtIn?.files ?? []).map(\.id) + imported.map(\.file.id)).contains(id) else { return }
+        hiddenSets.insert(id)
         read()
     }
 
-    /// Some set the app ships with was taken away, and the "…" menu offers to bring it back. A copy the phone holds
-    /// counts too: a later version of the app may no longer ship the set.
-    var canRestoreBuiltIn: Bool { !hiddenSets.isDisjoint(with: (builtIn?.files ?? []).map(\.id) + imported.map(\.file.id)) }
+    /// Shows a hidden set again.
+    func show(_ id: String) {
+        hiddenSets.remove(id)
+        read()
+    }
 
-    /// Brings back the sets the app ships with that were taken away.
-    func restoreBuiltIn() {
-        hiddenSets.removeAll()
+    /// Deletes the phone's copies of a set, or a file of the phone that did not open. A set the app ships with is
+    /// never deleted: Settings offers to hide it. The progress of the words stays, so the set has it when its file is
+    /// added again.
+    func delete(_ set: ListedSet) {
+        if let file = set.brokenFile {
+            guard brokenFiles.contains(where: { $0.url == file }) else { return }
+            try? FileManager.default.removeItem(at: file)
+        } else {
+            guard !set.builtIn else { return }
+            for copy in imported where copy.file.id == set.id { try? FileManager.default.removeItem(at: copy.url) }
+            hiddenSets.remove(set.id)
+        }
         read()
     }
 

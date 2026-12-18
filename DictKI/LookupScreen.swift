@@ -169,40 +169,8 @@ struct LookupScreen: View {
             return
         }
         let outcome = trainer.importSet(from: url)
-        importNotes.append(note(outcome))
+        importNotes.append(outcome.message(model))
         if outcome.opensTrainer { trainerAfterNotes = true }
-    }
-
-    private func note(_ outcome: TrainerModel.ImportOutcome) -> String {
-        func words(_ file: TrainerSetFile) -> String { WordCount.text(file.units.count, lang: model.lang) }
-        switch outcome {
-        case .added(let file):
-            return model.t("Добавлен набор «\(file.node.de)»: \(words(file)).", "Added the set “\(file.node.de)”: \(words(file)).")
-        case .updated(let file):
-            return model.t("Набор «\(file.node.de)» обновлён: \(words(file)). Прогресс сохранён.",
-                           "Updated the set “\(file.node.de)”: \(words(file)). The progress is kept.")
-        case .restored(let file):
-            return model.t("Набор «\(file.node.de)» снова на месте.", "The set “\(file.node.de)” is back.")
-        case .present(let file):
-            return model.t("Набор «\(file.node.de)» уже есть, в этой же версии.", "The set “\(file.node.de)” is here already, in this version.")
-        case .older(let file):
-            return model.t("В приложении уже более новая версия набора «\(file.node.de)».",
-                           "The app has a newer version of the set “\(file.node.de)” already.")
-        case .clash(let file, let other):
-            return model.t("Набор «\(file.node.de)» не добавлен: в нём те же слова, что в наборе «\(other.node.de)».",
-                           "The set “\(file.node.de)” was not added: it holds the same words as the set “\(other.node.de)”.")
-        case .refused(.newerFormat):
-            return model.t("Этот набор сделан для более новой версии приложения. Обновите приложение и откройте файл снова.",
-                           "This set is made for a newer version of the app. Update the app and open the file again.")
-        case .refused(.tooLarge):
-            return model.t("Файл слишком большой для набора слов.", "The file is too large for a word set.")
-        case .refused(.unreadable):
-            return model.t("Это не файл набора слов.", "This is not a file of a word set.")
-        case .refused(.damaged(let what)):
-            return model.t("Файл набора слов повреждён: ", "The file of the word set is damaged: ") + what
-        case .notSaved(let why):
-            return model.t("Набор не сохранился: ", "The set could not be saved: ") + why
-        }
     }
 
     private func toolbarIcon(_ name: String, width: CGFloat, drop: CGFloat = 0) -> some View {

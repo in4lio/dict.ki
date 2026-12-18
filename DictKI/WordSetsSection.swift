@@ -1,0 +1,217 @@
+import DictCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The trainer's word sets in Settings, built like the list of models: a row for each set with its one action at the
+/// right edge. A set the app ships with can be hidden and shown again; a set added from a file can be deleted, and the
+/// progress of its words stays. The last row adds a set from a file. The owner wanted this here, not a swipe on the
+/// trainer's page (19 December 2026).
+struct WordSetsSection: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Section {
+            ForEach(trainer.listedSets) { set in WordSetRow(set: set) }
+            AddSetRow().id(Self.lastRow)
+        } header: {
+            Text(app.t("Наборы слов", "Word sets"))
+        } footer: {
+            Text(app.t("Встроенный набор можно только скрыть. Набор из файла удаляется, но прогресс его слов остаётся: если снова добавить файл, набор вернётся с прогрессом.",
+                       "A built-in set can only be hidden. A set from a file is deleted, but the progress of its words stays: add the file again and the set comes back with it."))
+        }
+        .listRowBackground(theme.surface)
+    }
+
+    /// The id of the section's last row, to scroll to.
+    static let lastRow = "addWordSet"
+
+    /// `-autosethide <set>`, `-autosetshow <set>` and `-autosetdeletenow <set>` change a set as its button would, where
+    /// nothing can tap; `-autosetdelete <set>` asks about deleting it, for a screenshot (`WordSetRow`).
+    static func applyArguments(_ trainer: TrainerModel) {
+        func listed(_ flag: String) -> TrainerModel.ListedSet? {
+            Automation.value(flag).flatMap { id in trainer.listedSets.first { $0.id == id } }
+        }
+        if let set = listed("-autosethide") { trainer.hide(set.id) }
+        if let set = listed("-autosetshow") { trainer.show(set.id) }
+        if let set = listed("-autosetdeletenow") { trainer.delete(set) }
+    }
+}
+
+/// One set: its German title, a caption with what it is and how many words it has, and its action in a slot at the
+/// right edge, so the actions line up from row to row as those of the models do. The action is an icon, as in the
+/// model list, not a word: words broke at the largest text sizes ("Скрыт / ь") and squeezed the titles (the design
+/// review of 19 December 2026).
+struct WordSetRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(\.theme) private var theme
+    let set: TrainerModel.ListedSet
+    @State private var confirmingDelete = false
+    /// 32 points at the standard text size, larger with it, so that a large symbol is not cut by the row's edge.
+    @ScaledMetric(relativeTo: .body) private var slot: CGFloat = 32
+
+    private enum Action { case hide, show, delete }
+
+    var body: some View {
+        let hidden = set.state == .hidden
+        HStack(spacing: 12) {
+            // A hidden set is dimmed as a whole: the secondary ink of the caption is nearly black in Munich 72.
+            VStack(alignment: .leading, spacing: 2) {
+                Text(set.title)
+                    .foregroundStyle(hidden ? theme.placeholder : Color.primary)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(trouble ? Color.red : hidden ? theme.placeholder : theme.secondaryInk)
+            }
+            // VoiceOver reads the title and the caption together; the action stays a button of its own.
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            if let action { button(action) }
+        }
+        .confirmationDialog(
+            set.isBroken ? app.t("Удалить файл «\(set.title)»?", "Delete the file “\(set.title)”?")
+                         // Two sets may have one title, a demo set and one of the learner's: the number of words tells them apart.
+                         : app.t("Удалить набор «\(set.title)» (\(WordCount.text(set.words, lang: app.lang)))?",
+                                 "Delete the set “\(set.title)” (\(WordCount.text(set.words, lang: app.lang)))?"),
+            isPresented: $confirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button(set.isBroken ? app.t("Удалить файл", "Delete the file") : app.t("Удалить набор", "Delete the set"),
+                   role: .destructive) { trainer.delete(set) }
+            Button(app.t("Отмена", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(set.isBroken
+                 ? app.t("Файл не открылся, тренажёр его не показывает.", "The file did not open, and the trainer does not show it.")
+                 : app.t("Прогресс сохранится. Чтобы вернуть набор, снова добавьте его файл.", "The progress is kept. To bring the set back, add its file again."))
+        }
+        .onAppear { if Automation.value("-autosetdelete") == set.id { confirmingDelete = true } }
+    }
+
+    /// A hidden set can be shown again; a set the app ships with can be hidden; any other set, or a file of the phone
+    /// that did not open, can be deleted. A file of the app's own that did not open has no action.
+    private var action: Action? {
+        if set.state == .hidden { return .show }
+        if set.builtIn { return set.isBroken ? nil : .hide }
+        return .delete
+    }
+
+    private var trouble: Bool {
+        switch set.state {
+        case .clashing, .unreadable: return true
+        case .shown, .hidden: return false
+        }
+    }
+
+    private var detail: String {
+        let words = WordCount.text(set.words, lang: app.lang)
+        switch set.state {
+        case .shown:
+            return set.builtIn ? app.t("встроенный · \(words)", "built-in · \(words)") : app.t("из файла · \(words)", "from a file · \(words)")
+        case .hidden:
+            return app.t("скрыт · \(words)", "hidden · \(words)")
+        case .clashing(let other):
+            return app.t("не показан: те же слова, что в «\(other)»", "not shown: the same words as “\(other)”")
+        case .unreadable(.newerFormat?):
+            return app.t("сделан для более новой версии приложения", "made for a newer version of the app")
+        case .unreadable(.tooLarge?):
+            return app.t("файл слишком большой", "the file is too large")
+        case .unreadable(.unreadable?):
+            return app.t("это не файл набора слов", "not a file of a word set")
+        case .unreadable(.damaged?):
+            return app.t("файл повреждён", "the file is damaged")
+        case .unreadable(nil):
+            return set.builtIn ? app.t("не открылся", "did not open") : app.t("файл не открылся", "the file did not open")
+        }
+    }
+
+    @ViewBuilder private func button(_ action: Action) -> some View {
+        let (icon, label): (String, String) = switch action {
+        case .hide: ("eye.slash", app.t("Скрыть набор \(set.title)", "Hide the set \(set.title)"))
+        case .show: ("eye", app.t("Показать набор \(set.title)", "Show the set \(set.title)"))
+        case .delete: ("trash", app.t("Удалить \(set.title)", "Delete \(set.title)"))
+        }
+        // Not red: the question that follows has the red button, as with the models.
+        Button {
+            switch action {
+            case .hide: trainer.hide(set.id)
+            case .show: trainer.show(set.id)
+            case .delete: confirmingDelete = true
+            }
+        } label: {
+            // 44 points to tap at the standard size, as the system asks, while the slot stays 32 wide.
+            Image(systemName: icon).frame(width: slot, height: slot).tapArea(6)
+        }
+        .buttonStyle(.borderless)
+        .tint(theme.tint)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The last row: adds a set from a file, as opening the file from Files or by AirDrop does, and says what became of it.
+private struct AddSetRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @State private var choosing = false
+    @State private var note: String?
+
+    var body: some View {
+        Button { choosing = true } label: {
+            Label(app.t("Добавить набор из файла", "Add a set from a file"), systemImage: "plus")
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.wortschatz]) { result in
+            switch result {
+            case .success(let url): note = trainer.importSet(from: url).message(app)
+            case .failure(let error): note = app.t("Файл не открылся: ", "The file did not open: ") + error.localizedDescription
+            }
+        }
+        .alert(app.t("Наборы слов", "Word sets"), isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(note ?? "")
+        }
+        // `-autosetsadd` opens the choice of a file, for a screenshot.
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-autosetsadd") { choosing = true } }
+    }
+}
+
+extension UTType {
+    /// A file of a word set, "<set id>.wortschatz", declared in DictKI-Info.plist.
+    static let wortschatz = UTType(exportedAs: "com.mobiusprompt.dictki.wortschatz")
+}
+
+extension TrainerModel.ImportOutcome {
+    /// What became of a file of a set, for the alert that follows.
+    @MainActor func message(_ app: AppModel) -> String {
+        func words(_ file: TrainerSetFile) -> String { WordCount.text(file.units.count, lang: app.lang) }
+        switch self {
+        case .added(let file):
+            return app.t("Добавлен набор «\(file.node.de)»: \(words(file)).", "Added the set “\(file.node.de)”: \(words(file)).")
+        case .updated(let file):
+            return app.t("Набор «\(file.node.de)» обновлён: \(words(file)). Прогресс сохранён.",
+                         "Updated the set “\(file.node.de)”: \(words(file)). The progress is kept.")
+        case .restored(let file):
+            return app.t("Набор «\(file.node.de)» снова на месте.", "The set “\(file.node.de)” is back.")
+        case .present(let file):
+            return app.t("Набор «\(file.node.de)» уже есть, в этой же версии.", "The set “\(file.node.de)” is here already, in this version.")
+        case .older(let file):
+            return app.t("В приложении уже более новая версия набора «\(file.node.de)».",
+                         "The app has a newer version of the set “\(file.node.de)” already.")
+        case .clash(let file, let other):
+            return app.t("Набор «\(file.node.de)» не добавлен: в нём те же слова, что в наборе «\(other.node.de)».",
+                         "The set “\(file.node.de)” was not added: it holds the same words as the set “\(other.node.de)”.")
+        case .refused(.newerFormat):
+            return app.t("Этот набор сделан для более новой версии приложения. Обновите приложение и откройте файл снова.",
+                         "This set is made for a newer version of the app. Update the app and open the file again.")
+        case .refused(.tooLarge):
+            return app.t("Файл слишком большой для набора слов.", "The file is too large for a word set.")
+        case .refused(.unreadable):
+            return app.t("Это не файл набора слов.", "This is not a file of a word set.")
+        case .refused(.damaged(let what)):
+            return app.t("Файл набора слов повреждён: ", "The file of the word set is damaged: ") + what
+        case .notSaved(let why):
+            return app.t("Набор не сохранился: ", "The set could not be saved: ") + why
+        }
+    }
+}
