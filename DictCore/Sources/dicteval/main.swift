@@ -4,7 +4,7 @@ import FoundationModels
 
 // Usage: dicteval <dict.sqlite> <model|none> [ru|en] [--verbose] [--always] [--ask "<word>" "<question>"] [--lookup "<input>"]
 //        dicteval --check-model-delete
-//        dicteval --check-trainer <wortschatz.json>
+//        dicteval --check-trainer <file or folder of sets>...
 //        dicteval --model-status
 let args = Array(CommandLine.arguments.dropFirst())
 
@@ -62,10 +62,21 @@ if args.first == "--check-model-delete" {
     exit(failures == 0 ? 0 : 1)
 }
 
-// Self-check of the word trainer: its schedule, its sessions and the data file the app bundles.
-// Usage: dicteval --check-trainer <wortschatz.json>
-if args.first == "--check-trainer", args.count == 2 {
-    let results = TrainerSelfCheck.run(dataURL: URL(fileURLWithPath: args[1]))
+// Self-check of the word trainer: its schedule, its sessions and the files of word sets, the ones the app ships with
+// or others. A folder stands for the files of sets in it.
+// Usage: dicteval --check-trainer <file or folder of sets>...
+if args.first == "--check-trainer", args.count >= 2 {
+    var urls: [URL] = []
+    for path in args.dropFirst() {
+        let url = URL(fileURLWithPath: path)
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            let inside = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+            urls += inside.filter { $0.pathExtension == TrainerSetFile.fileExtension }.sorted { $0.path < $1.path }
+        } else {
+            urls.append(url)
+        }
+    }
+    let results = TrainerSelfCheck.run(setURLs: urls)
     for result in results { print(result.ok ? "ok  " : "FAIL", result.what) }
     let failures = results.filter { !$0.ok }.count
     print(failures == 0 ? "trainer check: all passed" : "trainer check: \(failures) FAILED")

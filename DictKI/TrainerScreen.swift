@@ -11,11 +11,13 @@ struct TrainerScreen: View {
     @State private var argumentsApplied = false
     @State private var confirmingReset = false
     @State private var studying: TrainerPlan?
+    /// The set whose removal waits for the learner's word.
+    @State private var removing: TrainerLibrary.Entry?
 
     var body: some View {
         let due = trainer.duePlan()
         Group {
-            if let data = trainer.data {
+            if trainer.data != nil {
                 List {
                     if !due.isEmpty {
                         // Today's repetitions from every set, one session at a time.
@@ -33,7 +35,7 @@ struct TrainerScreen: View {
                                     .font(.subheadline)
                                     Spacer(minLength: 8)
                                     // Words, not checks: a word due with its meaning and its preposition is one.
-                                    Text(wordCount(due.dueWords))
+                                    Text(WordCount.text(due.dueWords, lang: app.lang))
                                         .font(.subheadline).monospacedDigit()
                                 }
                                 .foregroundStyle(theme.secondaryInk)
@@ -58,8 +60,30 @@ struct TrainerScreen: View {
                               systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(.red)
                     }
-                    ForEach(data.nodes) { node in
-                        NavigationLink(value: node) { NodeRow(node: node) }
+                    if !trainer.unreadableSets.isEmpty {
+                        Label(app.t("Не открылись наборы: ", "Some sets did not open: ") + trainer.unreadableSets.joined(separator: ", "),
+                              systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(.red)
+                    }
+                    // Only the sets are listed here, and data holds them in the same order.
+                    ForEach(trainer.shelf) { entry in
+                        NavigationLink(value: entry.file.node) { NodeRow(node: entry.file.node) }
+                            .listRowBackground(theme.surface)
+                            // A swipe takes a set away, with no control of its own on the row (the owner prefers
+                            // gestures to more buttons). The progress stays.
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button { removing = entry } label: { Label(app.t("Убрать", "Remove"), systemImage: "minus.circle") }
+                                    .tint(.red)
+                            }
+                    }
+                    if trainer.shelf.isEmpty {
+                        // The same condition as the menu's item, so the text never names an item that is not there.
+                        Text(trainer.canRestoreBuiltIn
+                             ? app.t("Наборов нет. Встроенные наборы можно вернуть в меню «…», свой набор — открыв его файл (.wortschatz) из «Файлов» или по AirDrop.",
+                                     "There are no sets. The built-in sets come back from the “…” menu. A set of your own comes from its file (.wortschatz), opened from Files or by AirDrop.")
+                             : app.t("Наборов нет. Чтобы добавить набор, откройте его файл (.wortschatz) из «Файлов» или по AirDrop.",
+                                     "There are no sets. To add one, open its file (.wortschatz) from Files or by AirDrop."))
+                            .font(.subheadline).foregroundStyle(theme.secondaryInk)
                             .listRowBackground(theme.surface)
                     }
                 }
@@ -73,22 +97,31 @@ struct TrainerScreen: View {
         .navigationDestination(for: TrainerNode.self) { NodeScreen(node: $0) }
         // The same menu as on a set, group or block; here it resets all of them.
         .modifier(ResetMenu(question: app.t("Сбросить весь прогресс обучения?", "Reset all learning progress?"),
-                            saved: trainer.progress.units.keys.count { !Check.isExtra($0) }, confirming: $confirmingReset) { trainer.resetAll() })
+                            saved: trainer.progress.units.keys.count { !Check.isExtra($0) }, confirming: $confirmingReset,
+                            restore: trainer.canRestoreBuiltIn ? { trainer.restoreBuiltIn() } : nil) { trainer.resetAll() })
+        .confirmationDialog(removing.map { app.t("Убрать набор «\($0.file.node.de)»?", "Remove the set “\($0.file.node.de)”?") } ?? "",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { entry in
+            Button(app.t("Убрать набор", "Remove the set"), role: .destructive) { trainer.remove(entry) }
+            Button(app.t("Отмена", "Cancel"), role: .cancel) {}
+        } message: { entry in
+            Text(entry.hasBuiltIn
+                 ? app.t("Прогресс сохранится. Вернуть набор можно в меню «…».", "The progress is kept. The set comes back from the “…” menu.")
+                 : app.t("Прогресс сохранится. Чтобы вернуть набор, снова откройте его файл.", "The progress is kept. To bring the set back, open its file again."))
+        }
         .fullScreenCover(item: $studying) { plan in
             StudyScreen(plan: plan).environment(\.theme, theme).tint(theme.controlTint)
         }
         .onAppear {
             trainer.load(lang: app.lang)
             openNodeFromArguments()
+            // `-autotrainerremove <set>` asks to take that set away, for screenshots; `-autotrainerremovenow <set>`
+            // takes it away without asking, to check the removal where nothing can swipe.
+            if let id = Automation.value("-autotrainerremove") { removing = trainer.shelf.first { $0.id == id } }
+            if let id = Automation.value("-autotrainerremovenow"), let entry = trainer.shelf.first(where: { $0.id == id }) {
+                trainer.remove(entry)
+            }
         }
-    }
-
-    /// "12 слов", "1 слово", "3 слова"; "12 words" in English.
-    private func wordCount(_ n: Int) -> String {
-        guard app.lang == .ru else { return n == 1 ? "1 word" : "\(n) words" }
-        let tens = n % 100, ones = n % 10
-        let word = (11...14).contains(tens) ? "слов" : ones == 1 ? "слово" : (2...4).contains(ones) ? "слова" : "слов"
-        return "\(n) \(word)"
     }
 
     /// `-autotrainernode <id>` opens a group or block at start, for screenshots.
@@ -107,14 +140,25 @@ struct TrainerScreen: View {
     }
 }
 
-/// The "…" menu of a trainer page with its one action, the reset of the progress below that page, and the question
-/// asked before it.
+/// "12 слов", "1 слово", "3 слова"; "12 words" in English.
+enum WordCount {
+    static func text(_ n: Int, lang: ExplainLang) -> String {
+        guard lang == .ru else { return n == 1 ? "1 word" : "\(n) words" }
+        let tens = n % 100, ones = n % 10
+        let word = (11...14).contains(tens) ? "слов" : ones == 1 ? "слово" : (2...4).contains(ones) ? "слова" : "слов"
+        return "\(n) \(word)"
+    }
+}
+
+/// The "…" menu of a trainer page with the reset of the progress below that page, and the question asked before it.
+/// On the first page it also brings back the built-in sets the learner took away, when there are any.
 private struct ResetMenu: ViewModifier {
     @Environment(AppModel.self) private var app
     let question: String
     /// How many units have anything saved; with none the action is greyed out.
     let saved: Int
     @Binding var confirming: Bool
+    var restore: (() -> Void)? = nil
     let reset: () -> Void
 
     func body(content: Content) -> some View {
@@ -122,6 +166,10 @@ private struct ResetMenu: ViewModifier {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if let restore {
+                            Button(app.t("Вернуть встроенные наборы", "Restore the built-in sets"), systemImage: "arrow.uturn.backward",
+                                   action: restore)
+                        }
                         Button(app.t("Сбросить прогресс", "Reset progress"), systemImage: "arrow.counterclockwise", role: .destructive) {
                             confirming = true
                         }

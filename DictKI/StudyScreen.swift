@@ -80,9 +80,15 @@ struct StudyScreen: View {
                 }
             }
         }
-        .onAppear(perform: start)
+        .onAppear {
+            trainer.studyOnScreen = true
+            start()
+        }
         .onChange(of: voiceOver) { if voiceOver { Speaker.shared.stop() } }
-        .onDisappear { Speaker.shared.stop() }
+        .onDisappear {
+            trainer.studyOnScreen = false
+            Speaker.shared.stop()
+        }
     }
 
     private var heading: String {

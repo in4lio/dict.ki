@@ -1,8 +1,8 @@
 import Foundation
 
-// The word trainer: the owner's word sets, kept apart from the dictionary. The data comes from
-// DictKI/Resources/wortschatz.json, which scripts/build-wortschatz.py writes. Nothing here touches the dictionary
-// database or a language model.
+// The word trainer: word sets, kept apart from the dictionary. The data comes from one file per set
+// (TrainerSets.swift), which scripts/build-wortschatz.py writes. Nothing here touches the dictionary database or a
+// language model.
 
 // MARK: Data
 
@@ -238,20 +238,14 @@ public struct TrainerUnit: Codable, Identifiable, Sendable, Hashable {
     }
 }
 
+/// The units and tree of the sets the trainer shows, read from their files (`TrainerSetFile`, `TrainerLibrary`).
 public struct TrainerData: Sendable {
     public let nodes: [TrainerNode]
     public let units: [String: TrainerUnit]
 
-    private struct File: Codable {
-        let version: Int
-        let nodes: [TrainerNode]
-        let units: [TrainerUnit]
-    }
-
-    public init(contentsOf url: URL) throws {
-        let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
-        nodes = file.nodes
-        units = Dictionary(file.units.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    init(nodes: [TrainerNode], units: [TrainerUnit]) {
+        self.nodes = nodes
+        self.units = Dictionary(units.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The checks each unit has beside its meaning. A unit missing here has only its meaning.
@@ -546,12 +540,13 @@ public struct TrainerProgress: Codable, Sendable, Equatable {
         return opened
     }
 
-    /// Forgets the checks of units that no longer have them: a new file of word sets can take an exercise away from a
-    /// word. -> whether anything was forgotten.
+    /// Forgets the checks of units that no longer have them: a new file of a set can take an exercise away from a
+    /// word. A unit that is not shown keeps them all, so that a set taken away comes back with its progress.
+    /// `shown`: whether a unit is in the sets the trainer shows. -> whether anything was forgotten.
     @discardableResult
-    public mutating func forgetChecks(except kept: [String: [CheckKind]]) -> Bool {
+    public mutating func forgetChecks(except kept: [String: [CheckKind]], shown: (String) -> Bool) -> Bool {
         let gone = units.keys.filter { check in
-            guard let kind = Check.kind(check) else { return false }
+            guard let kind = Check.kind(check), shown(Check.unit(check)) else { return false }
             return !(kept[Check.unit(check)] ?? []).contains(kind)
         }
         for check in gone { units[check] = nil }

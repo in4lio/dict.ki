@@ -1,11 +1,13 @@
 import DictCore
 import Foundation
 
-/// Checks of the trainer's rules and of the data file, run on the Mac by `dicteval --check-trainer <wortschatz.json>`.
+/// Checks of the trainer's rules and of the files of its sets, run on the Mac by
+/// `dicteval --check-trainer <file or folder of sets>...`.
 enum TrainerSelfCheck {
-    static func run(dataURL: URL) -> [(ok: Bool, what: String)] {
+    static func run(setURLs: [URL]) -> [(ok: Bool, what: String)] {
         var results: [(ok: Bool, what: String)] = []
         func expect(_ ok: Bool, _ what: String) { results.append((ok, what)) }
+        TrainerSetsCheck.run(expect: expect)
 
         // Marks
         let marked = MarkedText("Ich [warte] seit einer Stunde {auf den} Bus.")
@@ -290,7 +292,7 @@ enum TrainerSelfCheck {
         p10.openChecks(["k": [.preposition], "e": [.preposition]], now: start)
         expect(p10.unitState("k") == .learned && p10.unitState("e") == .learning && p10.isDue(Check.preposition("e"), now: tomorrow),
                "a word learned before checks existed opens its preposition, one only switched to known does not")
-        expect(p10.forgetChecks(except: [:]) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
+        expect(p10.forgetChecks(except: [:], shown: { _ in true }) && p10.checks(of: "e") == ["e"] && TrainerPlan(ids: ["e"], progress: p10, now: tomorrow).review.isEmpty,
                "a word whose preposition exercise is gone from the data loses its preposition check")
 
         // A question can be due alongside the preposition it gives away.
@@ -316,7 +318,7 @@ enum TrainerSelfCheck {
         expect(asking.isFinished && questions[questionID].step == 2 && questions[questionID].due == questions[wp].due
                && questions[w].step == 3, "the question climbs independently at the same intervals as the preposition")
         questions.markKnown(w, also: [.preposition])
-        expect(questions.unitState(w) == .learning && questions.forgetChecks(except: [w: [.preposition]])
+        expect(questions.unitState(w) == .learning && questions.forgetChecks(except: [w: [.preposition]], shown: { _ in true })
                && questions.unitState(w) == .learned, "a word needs its question until the exercise is removed")
         questions.markKnown(w, also: [.question])
         expect(questions[questionID].state == .learned, "marking a word known includes its question")
@@ -369,7 +371,7 @@ enum TrainerSelfCheck {
                && TrainerPlan(ids: [phrase], progress: verbProgress, now: tomorrow + day).review == [verb],
                "the verb climbs its own ladder and can be due on its own")
         for _ in 0..<Ladder.learned { verbProgress.record(phrase, correct: true, now: tomorrow) }
-        expect(verbProgress.unitState(phrase) == .learning && verbProgress.forgetChecks(except: [:])
+        expect(verbProgress.unitState(phrase) == .learning && verbProgress.forgetChecks(except: [:], shown: { _ in true })
                && verbProgress.unitState(phrase) == .learned, "a phrase needs its verb until the data removes the exercise")
         verbProgress.markKnown(phrase, also: [.verb])
         expect(verbProgress[verb].state == .learned && verbProgress.unitState(phrase) == .learned,
@@ -434,7 +436,7 @@ enum TrainerSelfCheck {
         expect(phraseSession.isFinished && phrases[phraseID].step == 2 && phrases[phraseID].due == phrases[wp].due
                && phrases[w].step == 3, "the phrase and preposition climb separate ladders with the same intervals")
         phrases.markKnown(w, also: [.preposition])
-        expect(phrases.unitState(w) == .learning && phrases.forgetChecks(except: [w: [.preposition]])
+        expect(phrases.unitState(w) == .learning && phrases.forgetChecks(except: [w: [.preposition]], shown: { _ in true })
                && phrases.unitState(w) == .learned && phrases[wp].state == .learned, "only the missing phrase is forgotten")
         phrases.markKnown(w, also: [.phrase])
         expect(phrases[phraseID].state == .learned, "marking a word known covers its phrase")
@@ -748,11 +750,22 @@ enum TrainerSelfCheck {
         expect(eindruck.text == "der Eindruck" && freuen.text == "sich freuen auf" && entfernen.text == "(sich) entfernen" && weg.text == "nach dem Weg fragen",
                "the reference is shown as the dictionary form")
 
-        // The data file
-        guard let data = try? TrainerData(contentsOf: dataURL) else {
-            expect(false, "the data file can be read: \(dataURL.path)")
-            return results
+        // The files of the sets, as the trainer shows them together
+        var files: [TrainerSetFile] = []
+        for url in setURLs {
+            do {
+                files.append(try TrainerSetFile(contentsOf: url))
+            } catch {
+                expect(false, "the file of a set opens: \(url.path): \(error)")
+                return results
+            }
         }
+        let library = TrainerLibrary.shown(builtIn: files, imported: [], hidden: [])
+        expect(!files.isEmpty && library.clashing.isEmpty && library.shown.count == files.count,
+               "the files of sets (\(files.count)) have ids of their own and share no unit")
+        let data = TrainerData(sets: library.shown.map(\.file))
+        // The demo sets, which the app ships with, are checked by samples as well.
+        let demo = !files.isEmpty && files.allSatisfy { $0.namespace == "demo" }
         let all = data.nodes.flatMap { data.unitIDs(under: $0) }
         expect(!data.nodes.isEmpty && !all.isEmpty, "the data file has \(data.nodes.count) sets and \(Set(all).count) units")
         if let id = all.first {
@@ -798,8 +811,8 @@ enum TrainerSelfCheck {
         expect(verbs.allSatisfy { $0.kind == "verb" && $0.forms != nil && $0.line == nil && $0.gov == nil }
                && data.units.keys.allSatisfy { (checks[$0]?.contains(.form) == true) == formIDs.contains($0) },
                "only verbs with their forms, outside a word family, get the form check (\(verbs.count))")
-        if dataURL.lastPathComponent == "wortschatz-demo.json" {
-            let irregular = Set(data.nodes.filter { $0.id == "unregelmaessige_verben" }.flatMap { data.unitIDs(under: $0) })
+        if demo {
+            let irregular = Set(data.nodes.filter { $0.id == "demo.unregelmaessige_verben" }.flatMap { data.unitIDs(under: $0) })
             expect(!irregular.isEmpty && formIDs == irregular, "every verb of the demo set has a form exercise")
         }
         let badForms = verbs.filter { !validForms($0, data: data) }
@@ -889,7 +902,7 @@ enum TrainerSelfCheck {
         }
         expect(badGaps.isEmpty, "every preposition exercise (\(gapped.count)) leaves out its word's first preposition and has at least 3 other ones"
                + (badGaps.isEmpty ? "" : ": " + badGaps.prefix(5).map { "\($0.de): \($0.gapped)" }.joined(separator: " | ")))
-        checkPrepositionGaps(data, demo: dataURL.lastPathComponent == "wortschatz-demo.json", expect: expect)
+        checkPrepositionGaps(data, demo: demo, expect: expect)
         let extraChecks = data.extraChecks
         let phraseUnits = data.units.values.filter { $0.phraseExtras != nil }
         let scheduled = extraChecks.filter { $0.value.contains(.phrase) }.keys
@@ -919,7 +932,7 @@ enum TrainerSelfCheck {
             let orders = (0..<20).map { _ in Exercise(unit: unit, kind: .phrase, lang: .ru, data: data, using: &generator).options }
             expect(Set(orders).count > 1, "the tiles are shuffled for each exercise")
         }
-        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+        if demo {
             let verbs = data.units.values.filter { $0.kind == "verb" && $0.shortDe != nil && $0.shortRu != nil }
             expect(!verbs.isEmpty && verbs.allSatisfy { $0.phrase != nil && $0.shortTranslation(.en) != nil },
                    "every demo verb with a short pair (\(verbs.count)) has a phrase in both languages")
@@ -952,7 +965,7 @@ enum TrainerSelfCheck {
                && TrainerUnit.verbGapped("[Spielt] ihr [Karten]?", verb: "Spiel") == "[Spielt] ihr [Karten]?",
                "a verb gap never takes an unmarked word or part of a word")
         let verbUnits = data.units.values.filter { $0.verbGap != nil }
-        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+        if demo {
             let demo = ["Verspätung haben": "hat", "nach dem Weg fragen": "gefragt", "Bescheid sagen": "Sag",
                         "Überstunden machen": "machen", "Schlange stehen": "stehen", "den Tisch decken": "decken"]
             expect(demo.allSatisfy { phrase, form in verbUnits.contains { $0.de == phrase && $0.verbGap?.right == form } },
@@ -1009,7 +1022,7 @@ enum TrainerSelfCheck {
                    && Exercise(unit: unit, kind: .meaning, lang: .en, data: data, using: &generator).mistakes().isEmpty,
                    "the summary counts a wrong article and a missing umlaut, and nothing for a meaning not recalled")
         }
-        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+        if demo {
             let right = questionUnits.compactMap { $0.question?.right }
             expect(right.contains("Worauf") && right.contains("Womit") && right.contains("An wen") && right.contains("Bei wem")
                    && !notes.isEmpty && notes.count < data.units.count,
@@ -1076,7 +1089,7 @@ enum TrainerSelfCheck {
         }
         expect(badTyped.isEmpty, "every unit that is typed (\(typeable.count); \(data.units.count - typeable.count) keep the choice) has a short, clean reference of its dictionary form without placeholders: the article for a noun, the preposition of its sentence, the word as its card reads it"
                + (badTyped.isEmpty ? "" : ": " + badTyped.prefix(5).map { "\($0.de) → \($0.typed?.text ?? "none")" }.joined(separator: " | ")))
-        if dataURL.lastPathComponent == "wortschatz-demo.json" {
+        if demo {
             // Samples, so that a build that stops writing references, or near words, does not pass unnoticed
             let demoUnit = { (de: String) in data.units.values.first { $0.de == de } }
             let references = ["warten": "warten auf", "sich freuen": "sich freuen auf", "sich ärgern": "sich ärgern über",

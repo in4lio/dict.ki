@@ -3,7 +3,12 @@ import SwiftUI
 
 struct LookupScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(TrainerModel.self) private var trainer
     @State private var showSettings = false
+    /// What became of the files of word sets opened from Files or by AirDrop; an alert shows it.
+    @State private var importNotes: [String] = []
+    /// A set was added: the trainer opens once the alert is closed, if the word screen is on top.
+    @State private var trainerAfterNotes = false
     /// What is pushed onto the word screen: the trainer with its sets, groups and blocks, or the favourites. Each is
     /// a page of this stack, so it is left with the system's back button.
     @State private var path = NavigationPath()
@@ -91,6 +96,14 @@ struct LookupScreen: View {
                 else if arguments.contains("-autofavorites") { open(.favorites) }
                 // `-autonofocus` leaves the keyboard down, to see the bottom of the screen on a screenshot.
                 else if model.blocks.isEmpty && model.input.isEmpty && !arguments.contains("-autonofocus") { focus = .word }
+                // `-autoimport <file>`: open a file of a word set as Files or AirDrop would, in the simulator;
+                // `-autoimportok` then closes the alert after a moment, as a tap on OK would.
+                if arguments.contains("-autoimport"), let file = Automation.value("-autoimport") {
+                    openSet(URL(fileURLWithPath: file))
+                    if arguments.contains("-autoimportok") {
+                        Task { try? await Task.sleep(for: .seconds(2)); importNotes = [] }
+                    }
+                }
             }
             // `-autocleartap`: what a tap on the clear button does, the keyboard coming up included.
             .onChange(of: model.clearTaps) { model.next(); focus = .word }
@@ -100,11 +113,67 @@ struct LookupScreen: View {
         // Everything inside the stack, the trainer's pages included, reads the look from here.
         .environment(\.theme, theme)
         .tint(theme.controlTint)
+        // A file of a word set opened from Files or by AirDrop (the document type in DictKI-Info.plist). The alert hangs
+        // on the stack, not on the word screen: a set added there opens the trainer above it. It waits while Settings
+        // or a study session is on screen, since showing it from here would close them.
+        .onOpenURL { url in if url.isFileURL { openSet(url) } }
+        .alert(model.t("Наборы слов", "Word sets"), isPresented: Binding(get: { !importNotes.isEmpty && !showSettings && !trainer.studyOnScreen },
+                                                                       set: { if !$0 { importNotes = [] } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importNotes.joined(separator: "\n\n"))
+        }
+        // The trainer opens once the alert is closed: pushed while the alert comes up, it does not open.
+        .onChange(of: importNotes.isEmpty) { _, closed in
+            guard closed, trainerAfterNotes else { return }
+            trainerAfterNotes = false
+            if path.isEmpty { open(.trainer) }
+        }
     }
 
     private func open(_ route: Route) {
         focus = nil
         path.append(route)
+    }
+
+    /// Adds a word set from its file and says what became of it; a set added from the word screen opens the trainer
+    /// after that.
+    private func openSet(_ url: URL) {
+        let outcome = trainer.importSet(from: url)
+        importNotes.append(note(outcome))
+        if outcome.opensTrainer { trainerAfterNotes = true }
+    }
+
+    private func note(_ outcome: TrainerModel.ImportOutcome) -> String {
+        func words(_ file: TrainerSetFile) -> String { WordCount.text(file.units.count, lang: model.lang) }
+        switch outcome {
+        case .added(let file):
+            return model.t("Добавлен набор «\(file.node.de)»: \(words(file)).", "Added the set “\(file.node.de)”: \(words(file)).")
+        case .updated(let file):
+            return model.t("Набор «\(file.node.de)» обновлён: \(words(file)). Прогресс сохранён.",
+                           "Updated the set “\(file.node.de)”: \(words(file)). The progress is kept.")
+        case .restored(let file):
+            return model.t("Набор «\(file.node.de)» снова на месте.", "The set “\(file.node.de)” is back.")
+        case .present(let file):
+            return model.t("Набор «\(file.node.de)» уже есть, в этой же версии.", "The set “\(file.node.de)” is here already, in this version.")
+        case .older(let file):
+            return model.t("В приложении уже более новая версия набора «\(file.node.de)».",
+                           "The app has a newer version of the set “\(file.node.de)” already.")
+        case .clash(let file, let other):
+            return model.t("Набор «\(file.node.de)» не добавлен: в нём те же слова, что в наборе «\(other.node.de)».",
+                           "The set “\(file.node.de)” was not added: it holds the same words as the set “\(other.node.de)”.")
+        case .refused(.newerFormat):
+            return model.t("Этот набор сделан для более новой версии приложения. Обновите приложение и откройте файл снова.",
+                           "This set is made for a newer version of the app. Update the app and open the file again.")
+        case .refused(.tooLarge):
+            return model.t("Файл слишком большой для набора слов.", "The file is too large for a word set.")
+        case .refused(.unreadable):
+            return model.t("Это не файл набора слов.", "This is not a file of a word set.")
+        case .refused(.damaged(let what)):
+            return model.t("Файл набора слов повреждён: ", "The file of the word set is damaged: ") + what
+        case .notSaved(let why):
+            return model.t("Набор не сохранился: ", "The set could not be saved: ") + why
+        }
     }
 
     private func toolbarIcon(_ name: String, width: CGFloat, drop: CGFloat = 0) -> some View {
