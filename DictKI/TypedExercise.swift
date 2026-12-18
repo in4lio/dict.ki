@@ -11,7 +11,7 @@ struct TypedAttempt {
     /// The learner counted the answer as right after the checker had not.
     var overruled = false
     /// The session and the progress before the answer, for "My answer is right too".
-    var before: (session: TrainerSession, progress: TrainerProgress)?
+    var before: TypedSubmission?
 
     var isEmpty: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
 }
@@ -270,8 +270,8 @@ struct TypedFeedback: View {
             case .short:
                 lines.append(app.t("В коротком слове одна буква уже делает другое слово.", "In a short word one letter makes another word."))
             case .grammar:
-                lines.append(app.t("Артикль или предлог во фразе пишется точно: ошибка в нём не опечатка.",
-                                   "An article or a preposition in a phrase is typed exactly: a slip in it is not a typo."))
+                lines.append(app.t("Артикли, предлоги и местоимения во фразе нужно писать точно.",
+                                   "Type articles, prepositions and pronouns in a phrase exactly."))
             default:
                 if mine(.word) == nil { lines.append(app.t("Не хватает самого слова.", "The word itself is missing.")) }
             }

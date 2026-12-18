@@ -14,10 +14,11 @@ public enum Spoken {
         (#"…|\.\.\."#, ""),
         // The placeholders of a dictionary, in any letter case; the build script keeps typing away from the same ones
         // (NOT_TYPED in scripts/build-wortschatz.py).
-        (#"(?i)\bj(m?)dm\b\.?"#, "jemandem"), (#"(?i)\bj(m?)dn\b\.?"#, "jemanden"), (#"(?i)\bj(m?)ds\b\.?"#, "jemandes"),
-        (#"(?i)\bj(m?)d\b\.?"#, "jemand"), (#"(?i)\bj-m\b"#, "jemandem"), (#"(?i)\bj-n\b"#, "jemanden"), (#"(?i)\bj-s\b"#, "jemandes"),
-        (#"(?i)\be-e\b"#, "eine"), (#"(?i)\be-m\b"#, "einem"), (#"(?i)\be-n\b"#, "einen"), (#"(?i)\be-r\b"#, "einer"),
-        (#"(?i)\be-s\b"#, "eines"), (#"(?i)\betw\b\.?"#, "etwas"),
+        (#"(?i)\bj(m?d|-d)\b\.?"#, "jemand"), (#"(?i)\bj(m?dm|-m)\b\.?"#, "jemandem"),
+        (#"(?i)\bj(m?dn|-n)\b\.?"#, "jemanden"), (#"(?i)\bj(m?ds|-s)\b\.?"#, "jemandes"),
+        (#"(?i)\bj(dr|-r)\b\.?"#, "jeder"), (#"(?i)\bj-e\b\.?"#, "jede"),
+        (#"(?i)\be-e\b\.?"#, "eine"), (#"(?i)\be-m\b\.?"#, "einem"), (#"(?i)\be-n\b\.?"#, "einen"),
+        (#"(?i)\be-r\b\.?"#, "einer"), (#"(?i)\be-s\b\.?"#, "eines"), (#"(?i)\betw\b\.?"#, "etwas"),
         (#"\s+,"#, ","), (#",(\s*,)+"#, ","), (#"\s+"#, " "),
     ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
 

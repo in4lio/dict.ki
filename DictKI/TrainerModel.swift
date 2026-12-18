@@ -129,21 +129,23 @@ final class TrainerModel {
         save()
     }
 
-    func answer(_ session: inout TrainerSession, correct: Bool, confusedWith other: String? = nil) {
-        session.answer(correct: correct, progress: &progress, now: Date(), confusedWith: other)
-        // A word that has just passed its first day gets its other checks, due tomorrow.
-        progress.openChecks(extraChecks, now: Date())
-        save()
+    func answer(_ session: inout TrainerSession, correct: Bool, confusedWith other: String? = nil, now: Date = Date()) {
+        session.answer(correct: correct, progress: &progress, now: now, confusedWith: other)
+        afterAnswer(now: now)
     }
 
     /// "My answer is right too": a typed answer the checker took as wrong counts as right. The session and the progress
     /// go back to where they stood before that answer (the feedback screen changes nothing in between), the answer
     /// counts again, as right, and the disagreement is kept in the progress.
-    func overrule(_ session: inout TrainerSession, before: (session: TrainerSession, progress: TrainerProgress), unit: String, typed: String) {
-        session = before.session
-        progress = before.progress
-        progress.recordDisagreement(unit, typed: typed, now: Date())
-        answer(&session, correct: true)
+    func overrule(_ session: inout TrainerSession, before: TypedSubmission) {
+        before.overrule(&session, progress: &progress)
+        afterAnswer(now: before.date)
+    }
+
+    private func afterAnswer(now: Date) {
+        // A word that has just passed its first day gets its other checks, due tomorrow.
+        progress.openChecks(extraChecks, now: now)
+        save()
     }
 
     private func save() {

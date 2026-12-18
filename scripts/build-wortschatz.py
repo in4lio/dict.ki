@@ -51,8 +51,8 @@ German sentence, its English translation and optionally a wrong particle checked
 Without an English prompt (no line or "-" for the translation) the exercise is available in Russian only.
 
 From the first repetition on, the second exercise of a unit is typed instead of chosen when the unit has "typed": the
-dictionary form in parts ("article", "sich", "word", "prep") for the app's checker, and "near", the frequent words
-one letter away from the word, which the checker does not take for typos: the ranked words of the dictionary, and the
+dictionary form in parts ("article", "sich", "word", "prep") for the app's checker. "near" lists frequent words one
+letter away, "nearByWord" one such list per word of a phrase. These are the ranked words of the dictionary and the
 forms among the most frequent words of dict-build/raw/frequencywords-de ("waren" for "warten"), compared with "ae",
 "oe", "ue", "ss" for umlauts and ß, as the checker compares them ("loesen" for "lesen"). A unit whose form is long or
 awkward to type (a pair of words, "…", a placeholder such as "jdm", two prepositions, a noun without a sure article)
@@ -76,10 +76,13 @@ pass into sets.json.
 Standard library only.
 """
 import collections
+import contextlib
 import datetime
 import difflib
+import functools
 import glob
 import hashlib
+import io
 import json
 import os
 import re
@@ -129,7 +132,7 @@ GAP_POOL = ('an', 'auf', 'aus', 'bei', 'für', 'gegen', 'in', 'mit', 'nach', 'ü
 TYPED_WORDS = 4
 # what makes a form awkward to type on a phone: alternatives, gaps, notes, placeholders. The placeholders, in any
 # letter case, are those Spoken.swift reads out ("jd", "jdm", "jmdn", "etw.", "j-n", "e-m"), and their written-out forms.
-NOT_TYPED = re.compile(r'[/…().,;+=\[\]{}0-9]|(?i:\b(jd[mnrs]?|jmd[mns]?|etw|jemand\w*|etwas|[je]-[mnrse])\b)')
+NOT_TYPED = re.compile(r'[/…().,;+=\[\]{}0-9]|(?i:\b(jd[mnrs]?|jmd[mns]?|etw|jemand\w*|etwas|j-[dmnrse]|e-[mnrse])\b)')
 # the frequency list the dictionary ranks its words by: a form among its first NEAR_FORMS words ("waren", "trafen") is
 # a word a learner may mean, even though only its lemma has a rank
 FREQUENCY_LIST = os.path.join(REPO, 'dict-build', 'raw', 'frequencywords-de', 'de_50k.txt')
@@ -215,6 +218,7 @@ def plural_of(lemma, head):
 
 
 def parse(kind, german):
+    german = nfc(german)
     item = {'words': [], 'phrase': None, 'forms': None, 'case': [],
             'government': [m.group(1) + ' + ' + m.group(2) + '.' for m in GOVERNMENT.finditer(german)]}
     parts = [p.strip() for p in german.split(' · ')]
@@ -247,7 +251,7 @@ def parse(kind, german):
     single = words_of(core)
     if single is None:
         item['phrase'] = core
-        words = [strip_marks(w) for w in re.sub(r'\(.*?\)', ' ', core).split()]
+        words = [strip_marks(w).rstrip('!?') for w in re.sub(r'\(.*?\)', ' ', core).split()]
         words = [w for w in words if w and w not in ('zu', 'dass', '/')]
         # an infinitive phrase ends with its verb; nouns are written with a capital letter
         if words and words[-1][:1].islower() and (words[-1].endswith(('en', 'ln', 'rn')) or words[-1] in ('sein', 'tun')):
@@ -269,9 +273,22 @@ def parse(kind, german):
 
 
 def nfc(text):
-    """One spelling for "ü" and the like, where an editor may have written "u" and a combining mark. For lookups and
-    comparisons only: a unit's id is made from its line as written, so that saved progress stays with it."""
     return unicodedata.normalize('NFC', text)
+
+
+def source_lines(lines, raw=False):
+    """Only the Markdown reader needs the original spelling, for progress ids."""
+    for number, line in enumerate(lines, 1):
+        clean = nfc(line)
+        if clean != line:
+            print('warning: %s:%d: not NFC' % (os.path.relpath(lines.name, REPO), number), file=sys.stderr)
+        yield line if raw else clean
+
+
+def norm_de(token):
+    # The key of form_norm in dict-build/build_dict.py. An exact match still distinguishes "für" from "fur".
+    text = nfc(token).lower().replace('ä', 'a').replace('ö', 'o').replace('ü', 'u').replace('ß', 'ss')
+    return ' '.join(re.sub('[^a-z0-9 ]', ' ', text).split())
 
 
 class FrequentWords(dict):
@@ -289,14 +306,21 @@ class Dictionary:
              'COALESCE(e.ru, g.ru) AS ru, (SELECT 1 FROM homonym_main h WHERE h.entry_id = e.id) AS main '
              'FROM entry e LEFT JOIN gloss_ai g ON g.entry_id = e.id ')
 
+    @functools.lru_cache(maxsize=None)
+    def entries(self, token):
+        """A spelling can be both a lemma and a form of another word."""
+        return self.db.execute(self.ENTRY + 'WHERE e.lemma = ? OR e.id IN '
+                               '(SELECT entry_id FROM form WHERE norm = ? AND form = ?)',
+                               (token, norm_de(token), token)).fetchall()
+
     def find(self, word):
         """-> (entry row or None, how it was found)."""
         lemma, pos, article = nfc(word['lemma']), word['pos'], word['article']
-        rows = self.db.execute(self.ENTRY + 'WHERE e.lemma = ?', (lemma,)).fetchall()
+        entries = self.entries(lemma)
+        rows = [r for r in entries if r['lemma'] == lemma]
         how = 'lemma'
         if not rows:
-            # a plural or another form inside a phrase ("Sorgen"), or a participle used as an adjective ("erholt")
-            rows = self.db.execute(self.ENTRY + 'WHERE e.id IN (SELECT entry_id FROM form WHERE form = ?)', (lemma,)).fetchall()
+            rows = entries
             how = 'form'
         if not rows:
             return None, None
@@ -312,27 +336,48 @@ class Dictionary:
     def forms(self, entry_id):
         return {token.lower() for (form,) in self.db.execute('SELECT form FROM form WHERE entry_id = ?', (entry_id,)) for token in form.split()}
 
-    def singular(self, entry_id):
-        """-> the nominative singular with its article, as the table of forms gives it: "der Beamte" for the entry
-        "Beamter", whose lemma is the form without an article. None when the table has no such cell."""
-        row = self.db.execute("SELECT value FROM forms_table WHERE entry_id = ? AND label = 'Nominativ Singular' ORDER BY ord LIMIT 1",
-                              (entry_id,)).fetchone()
-        value = row[0].split(' / ')[0].strip() if row else ''
-        article, _, noun = value.partition(' ')
-        return value if article in ARTICLES and noun and ' ' not in noun else None
+    @functools.lru_cache(maxsize=None)
+    def singulars(self, entry_id):
+        """Definite nominatives in dictionary order, including both articles of "Virus"."""
+        rows = self.db.execute("SELECT value FROM forms_table WHERE entry_id = ? AND label = 'Nominativ Singular' ORDER BY ord",
+                               (entry_id,))
+        return [' '.join(parts) for (value,) in rows for variant in nfc(value).split(' / ')
+                for parts in [variant.split()] if len(parts) == 2 and parts[0] in ARTICLES]
 
-    def function_word(self, token):
-        """Whether a word of a phrase carries its grammar, so that it is typed only as it is: one of FUNCTION_WORDS, or a
-        word in small letters whose entries, or the entries it is a form of, are a pronoun, a preposition, an article or
-        a conjunction, and else only an adverb or a particle ("jenseits", "deren"). "sein" is a verb too, and is not one."""
-        if token.lower() in FUNCTION_WORDS:
-            return True
-        if token != token.lower():
+    def noun_reference(self, article, noun):
+        """A known singular wins over a plural match. Plural-only lemmas such as "die Leute" keep their article."""
+        known = False
+        for row in self.entries(noun):
+            if row['pos'] != 'noun':
+                continue
+            singulars = self.singulars(row['id'])
+            if article + ' ' + noun in singulars:
+                return True
+            if not singulars and row['lemma'] == noun and row['article'] == article:
+                return True
+            if singulars or row['article'] or row['lemma'] != noun:
+                known = True
+        return not known
+
+    def function_word(self, tokens, index, verb):
+        """The final verb can also be a pronoun ("sein", "meinen"). Before a noun "laut" can be a preposition."""
+        token = tokens[index]
+        if index == len(tokens) - 1 and token == verb and any(
+                r['lemma'] == token and r['pos'] == 'verb' for r in self.entries(token)):
             return False
-        token = nfc(token)
-        kinds = {pos for (pos,) in self.db.execute('SELECT pos FROM entry WHERE lemma = ?', (token,))}
-        if not kinds:
-            kinds = {pos for (pos,) in self.db.execute('SELECT e.pos FROM form f JOIN entry e ON e.id = f.entry_id WHERE f.form = ?', (token,))}
+        low = token.lower()
+        if low in FUNCTION_WORDS:
+            return True
+        if index and token != low:
+            return False
+        entries = self.entries(low)
+        kinds = {r['pos'] for r in entries if r['lemma'] == low} or {r['pos'] for r in entries}
+        if index + 1 < len(tokens):
+            following = tokens[index + 1]
+            if 'prep' in kinds and (following[:1].isupper() or following.lower() in DECLINED_WORDS):
+                return True
+            if low == 'sein':
+                return True
         return bool(kinds & FUNCTION_POS) and kinds <= FUNCTION_POS | {'adv', 'particle'}
 
     def verb_family(self, lemma):
@@ -371,7 +416,7 @@ class Dictionary:
     def paradigm(self, entry_id):
         """-> [(label, [the form and its variants])] in the order of the dictionary's table of forms."""
         rows = self.db.execute('SELECT label, value FROM forms_table WHERE entry_id = ? ORDER BY ord', (entry_id,))
-        return [(label, [v.strip() for v in value.split(' / ')]) for label, value in rows]
+        return [(label, [v.strip() for v in nfc(value).split(' / ')]) for label, value in rows]
 
     def examples(self, entry_id):
         rows = self.db.execute('SELECT de, ru, en FROM example WHERE entry_id = ? AND length(de) BETWEEN 15 AND 140', (entry_id,)).fetchall()
@@ -399,22 +444,20 @@ class Dictionary:
                 if not word.isalpha() or fold(word) in found:
                     continue
                 # the list is in lower case: the dictionary has the spelling, and says it is a German word at all
-                norm = word.replace('ä', 'a').replace('ö', 'o').replace('ü', 'u').replace('ß', 'ss')
+                norm = norm_de(word)
                 forms = sorted({form for (form,) in self.db.execute('SELECT form FROM form WHERE norm = ?', (norm,)) if form.lower() == word})
                 if forms:
                     found[fold(word)] = {word: word if word in forms else forms[0]}
         found.letters = ''.join(sorted({c for key in found for c in key if c.isalpha()}))
         return found
 
-    def own_forms(self, words, entry_id=None):
-        """-> the forms, folded, of the entries of these words and of `entry_id`: a form of the word itself ("Gleise",
-        "beantwortet", "stehn") is not another word. A word of a phrase that is no lemma is a form itself:
-        "Überstunden" brings the forms of "Überstunde". ("dringend" is a lemma, and does not bring "dringen".)"""
+    def own_forms(self, token, entry_id=None):
+        """A noun like "Fliegen" can also be the plural of "Fliege". Keep "dringend" apart from "dringen"."""
+        rows = self.entries(token)
+        lemmas = {r['id'] for r in rows if r['lemma'] == token}
         ids = {entry_id} if entry_id else set()
-        for word in map(nfc, words):
-            mine = {i for (i,) in self.db.execute('SELECT id FROM entry WHERE lemma = ?', (word,))}
-            ids |= mine or {i for (i,) in self.db.execute('SELECT entry_id FROM form WHERE form = ?', (word,))}
-        return {fold(form) for i in ids for form in self.forms(i)} | {fold(w) for w in words}
+        ids |= lemmas | {r['id'] for r in rows if not lemmas or r['pos'] == 'noun'}
+        return {fold(form) for i in ids for form in self.forms(i)} | {fold(token)}
 
     def expression(self, phrase):
         key = re.sub(r'\(.*?\)', ' ', nfc(phrase))
@@ -434,9 +477,11 @@ def word_entry(dictionary, word):
         'key_forms': entry['key_forms'], 'freq_rank': entry['freq_rank'], 'en': entry['en'], 'ru': entry['ru'],
         'examples': dictionary.examples(entry['id']), 'government': dictionary.government(entry['id']),
     }
-    if how == 'form' and entry['pos'] == 'noun':
-        # "Beamten" is named "der Beamte", the entry's nominative singular, and not by its lemma "Beamter"
-        found['singular'] = dictionary.singular(entry['id'])
+    if entry['pos'] == 'noun' and not word['article']:
+        # Both "Beamten" and the lemma "Beamter" take the definite form "der Beamte".
+        singulars = dictionary.singulars(entry['id'])
+        if singulars:
+            found['singular'] = singulars[0]
     return found
 
 
@@ -450,26 +495,38 @@ def title(text):
     return found
 
 
+def set_item(kind, german, russian):
+    item = dict(de=nfc(german), ru=nfc(russian), **parse(kind, german))
+    if german != item['de']:
+        # A family id includes both the chosen spelling and the whole line, as written before typing existed.
+        item['raw'] = german
+        if item.get('family'):
+            parts = german.split(' · ')
+            for word in item['words']:
+                part = parts[word['part']].strip()
+                word['raw'] = part if word['alternatives'] == 1 else part.split(' / ')[word['alternative']].strip()
+    return item
+
+
 def read_sets(dictionary):
     groups = []
     # only the files of the sets: a README beside them is not a set
     for path in sorted(glob.glob(os.path.join(SETS, 'wortschatz_*.md'))):
         kind = os.path.basename(path)[len('wortschatz_'):-len('.md')]
         group = block = None
-        for line in open(path, encoding='utf-8'):
-            # as written, normalised for lookups only (`nfc`): the id of a unit is made from it
+        for line in source_lines(open(path, encoding='utf-8'), raw=True):
             line = line.rstrip('\n')
             if line.startswith('## '):
-                group = dict(title(line[3:]), file=kind, blocks=[])
+                group = dict(title(nfc(line[3:])), file=kind, blocks=[])
                 group['n'] = 1 + sum(g['file'] == kind for g in groups)
                 groups.append(group)
             elif line.startswith('### '):
-                block = dict(title(line[4:]), items=[])
+                block = dict(title(nfc(line[4:])), items=[])
                 block['id'] = '%02d-%02d' % (group['n'], len(group['blocks']) + 1)
                 group['blocks'].append(block)
             elif line.startswith('- ') and ' — ' in line:
                 german, russian = line[2:].split(' — ', 1)
-                item = dict({'de': german, 'ru': russian}, **parse(kind, german))
+                item = set_item(kind, german, russian)
                 for word in item['words']:
                     word['dict'] = word_entry(dictionary, word)
                 if item['phrase']:
@@ -557,22 +614,23 @@ def check_prepared(row, item, word, dictionary):
     if item['phrase']:
         allowed |= {strip_marks(t).lower().strip('.!?') for t in item['phrase'].split()}
     allowed, unknown = {nfc(a) for a in allowed}, [nfc(u) for u in unknown]
-    for span in marked(row['sentence_de'], '[', ']'):
+    sentence = nfc(row['sentence_de'])
+    for span in marked(sentence, '[', ']'):
         for token in span.split():
-            token = nfc(strip_marks(token).lower().strip('.!?'))
+            token = strip_marks(token).lower().strip('.!?')
             if token and token not in allowed and not any(token == 'zu' + a or (a.endswith(token) and len(token) > 3) for a in allowed) \
                     and not any(token.startswith(u) and len(token) - len(u) <= 3 for u in unknown) \
                     and not any(len(a) > 4 and token.startswith(a) and token[len(a):] in ('e', 'en', 'er', 'es', 'em') for a in allowed):
                 wrong.append('marked "%s" is not a known form of the item' % token)
     if item['government']:
-        spans = marked(row['sentence_de'], '{', '}')
+        spans = marked(sentence, '{', '}')
         wanted = {g.split(' + ')[0] for g in item['government']}
         first = [CONTRACTED.get(s.split()[0].lower(), s.split()[0].lower()) for s in spans if s.split()]
         if not spans:
             wrong.append('no {preposition} although the item has one')
         elif not any(f in wanted for f in first):
             wrong.append('{%s} is not a preposition of the item (%s)' % (spans[0], ', '.join(sorted(wanted))))
-    elif '{' in row['sentence_de']:
+    elif '{' in sentence:
         wrong.append('curly braces although the item has no preposition')
     source = row['source'].strip()
     if not re.fullmatch(r'D[1-3]|N', source):
@@ -581,7 +639,7 @@ def check_prepared(row, item, word, dictionary):
         candidates = (word or (item['words'][0] if item['words'] else {})).get('dict') or {}
         examples = candidates.get('examples') or []
         n = int(source[1]) - 1
-        if n >= len(examples) or plain(row['sentence_de']) != examples[n]['de'].strip():
+        if n >= len(examples) or plain(sentence) != nfc(examples[n]['de'].strip()):
             wrong.append('source %s, but the sentence is not that candidate unchanged' % source)
     is_verb = bool(item['forms']) or bool(word and (word['pos'] == 'verb' or (word['pos'] is None and (word['dict'] or {}).get('pos') == 'verb')))
     if is_verb and (row['short_ru'].strip() == '-' or row['short_de'].strip() == '-'):
@@ -606,7 +664,7 @@ def load_prepared(groups, dictionary):
             count['blocks prepared'] += 1
             where = os.path.relpath(path, REPO)
             seen = set()
-            for number, line in enumerate(open(path, encoding='utf-8'), 1):
+            for number, line in enumerate(source_lines(open(path, encoding='utf-8')), 1):
                 line = line.rstrip('\n')
                 if not line:
                     continue
@@ -615,7 +673,6 @@ def load_prepared(groups, dictionary):
                     problems.append('%s:%d: %d fields, not %d' % (where, number, len(fields), len(PREPARED_FIELDS)))
                     continue
                 row = dict(zip(PREPARED_FIELDS, fields))
-                row['item'] = nfc(row['item'])
                 if row['item'] not in expected:
                     problems.append('%s:%d: not an item of this block: %s' % (where, number, row['item']))
                     continue
@@ -674,6 +731,8 @@ def app_units(groups):
         for block in group['blocks']:
             for item in block['items']:
                 for key, word, meaning in units_of_item(item):
+                    if 'raw' in item:
+                        key = word['raw'] + ' | ' + item['raw'] if item.get('family') else item['raw']
                     prepared = (word if word is not None and item.get('family') else item).get('prepared')
                     if prepared is None:
                         continue
@@ -694,7 +753,7 @@ def app_units(groups):
                         # "Fahrpläne" in a set is named by the entry it was found under, "der Fahrplan", and not
                         # "der Fahrpläne"; with an article of its own ("die Fahrpläne") the set means that form
                         by_form = found and found['found_by'] == 'form' and found['pos'] == 'noun' and not word['article']
-                        base = (by_form and found.get('singular')) or (article + ' ' if article else '') + (found['lemma'] if by_form else word['lemma'])
+                        base = (found or {}).get('singular') or (article + ' ' if article else '') + (found['lemma'] if by_form else word['lemma'])
                     else:
                         base = ('sich ' if word['reflexive'] and not word['written' if item.get('family') else 'lemma'].startswith('(') else '') + word['lemma']
                     unit = {
@@ -707,7 +766,7 @@ def app_units(groups):
                     phrase_verb = next((w['lemma'] for w in item['words'] if w['pos'] == 'verb'), None) if item['phrase'] else None
                     units.append({'unit': unit, 'file': group['file'], 'group': group['n'], 'block': block['id'], 'base': base,
                                   'lemma': (word or {}).get('lemma') or base, 'entry': (found or {}).get('_id'),
-                                  'found': found, 'set_article': (word or {}).get('article'),
+                                  'set_article': (word or {}).get('article'),
                                   'phrase_verb': phrase_verb,
                                   'reflexive': bool(word and word['reflexive'])})
     return units
@@ -874,7 +933,7 @@ def read_gaps():
     gaps, excluded = {}, {}
     if os.path.exists(path):
         with open(path, encoding='utf-8') as lines:
-            for line in lines:
+            for line in source_lines(lines):
                 if line.strip() and not line.startswith('#'):
                     fields = line.rstrip('\n').split('\t')
                     gaps[fields[0]] = None if fields[3].strip() == '-' else [w.strip() for w in fields[3].split(',') if w.strip()]
@@ -905,6 +964,7 @@ def determiner_forms(base):
 
 DETERMINERS = ('ein', 'kein', 'mein', 'dein', 'sein', 'ihr', 'Ihr', 'unser', 'euer', 'dies', 'jed', 'welch')
 DECLENSIONS = [DEFINITE] + [determiner_forms(base) for base in DETERMINERS] + [PERSONAL]
+DECLINED_WORDS = {form.lower() for table in DECLENSIONS for row in table for form in row}
 
 
 def case_options(right, case, standalone=False):
@@ -989,7 +1049,7 @@ def add_questions(infos, dictionary, count):
     path = os.path.join(PREPARED, 'questions.tsv')
     if os.path.exists(path):
         with open(path, encoding='utf-8') as lines:
-            for number, line in enumerate(lines, 1):
+            for number, line in enumerate(source_lines(lines), 1):
                 if not line.strip() or line.startswith('#'):
                     continue
                 fields = [f.strip() for f in line.split('\t')]
@@ -1075,7 +1135,7 @@ def add_verb_gaps(infos, dictionary, count):
     path = os.path.join(PREPARED, 'verb-gaps.tsv')
     if os.path.exists(path):
         with open(path, encoding='utf-8') as lines:
-            for number, line in enumerate(lines, 1):
+            for number, line in enumerate(source_lines(lines), 1):
                 if not line.strip() or line.startswith('#'):
                     continue
                 fields = line.rstrip('\n').split('\t')
@@ -1228,7 +1288,7 @@ def read_phrases():
     phrases = {}
     if os.path.exists(path):
         with open(path, encoding='utf-8') as lines:
-            for number, line in enumerate(lines, 1):
+            for number, line in enumerate(source_lines(lines), 1):
                 if not line.strip() or line.startswith('#'):
                     continue
                 fields = [f.strip() for f in line.split('\t')]
@@ -1281,7 +1341,7 @@ def add_phrase(unit, phrases):
     return 'bilingual' if en else 'Russian only'
 
 
-def typed_reference(unit, info):
+def typed_reference(unit, info, dictionary):
     """-> the dictionary form of a unit in the parts the typed exercise checks, or None when the unit keeps the choice:
     {"article": "der", "word": "Eindruck"}, {"sich": "required", "word": "freuen", "prep": "auf"},
     {"sich": "optional", "word": "entfernen"} for "(sich) entfernen"."""
@@ -1294,12 +1354,7 @@ def typed_reference(unit, info):
     elif optional and info['reflexive']:
         reference['sich'] = 'optional'
     if unit['kind'] == 'noun':
-        # "die Fahrpläne", "die Lehrer", "die Mädchen": the set wrote a form with its article, found as a form or with
-        # an article its entry does not have, which is no dictionary form to type. A noun that only has a plural ("die
-        # Leute", "die Kosten") is an entry of its own with that article, and is typed. "Fahrpläne" without an
-        # article has the dictionary form as its base already, "der Fahrplan".
-        found, article = info.get('found') or {}, info.get('set_article')
-        if article and (found.get('found_by') == 'form' or found.get('article') not in (None, article)):
+        if info['set_article'] and not dictionary.noun_reference(info['set_article'], info['lemma']):
             return None
         article, _, rest = word.partition(' ')
         # without an article the learner could not know what to type, and "der Flugplan" would count as wrong
@@ -1324,47 +1379,49 @@ def fold(word):
     return word.replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue').replace('ß', 'ss')
 
 
-def near_words(word, frequent, own, exact=()):
-    """-> the frequent words one letter away from a word, or from a word of a phrase: "Kopf" for "Topf", "lösen"
-    ("loesen") for "lesen". The edits are tried on the spelling the checker compares, so that a word an umlaut spelled
-    out makes is found too. A word shorter than four letters gets none, since the checker takes no typo in it anyway,
-    and nor does a word of a phrase in `exact`, which is never a typo. `own`: the forms of the word itself, folded;
-    they are not another word. The letters tried are those of the frequent words, so "Rosé" is found for "Rose"."""
+def near_words(token, frequent, own):
+    """Frequent words one letter away, including "lösen" ("loesen") for "lesen"."""
     letters = frequent.letters
-    tokens = word.split()
-    found = set()
-    for token in tokens:
-        if len(token) < 4 or token in exact:
-            continue
-        low = fold(token)
-        edits = {low[:i] + low[i + 1:] for i in range(len(low))}
-        edits |= {low[:i] + low[i + 1] + low[i] + low[i + 2:] for i in range(len(low) - 1)}
-        edits |= {low[:i] + c + low[i + 1:] for i in range(len(low)) for c in letters}
-        edits |= {low[:i] + c + low[i:] for i in range(len(low) + 1) for c in letters}
-        found |= {w for e in edits - own if e in frequent for w in frequent[e].values()}
-    return sorted(found)
+    low = fold(token)
+    edits = {low[:i] + low[i + 1:] for i in range(len(low))}
+    edits |= {low[:i] + low[i + 1] + low[i] + low[i + 2:] for i in range(len(low) - 1)}
+    edits |= {low[:i] + c + low[i + 1:] for i in range(len(low)) for c in letters}
+    edits |= {low[:i] + c + low[i:] for i in range(len(low) + 1) for c in letters}
+    return sorted({w for e in edits - own if e in frequent for w in frequent[e].values()})
 
 
 def typed_for(unit, info, dictionary, frequent):
-    """-> the reference of the typed exercise, with the words of a phrase that are typed only as they are and the
-    frequent words one letter away; None for a unit that keeps the choice."""
-    typed = typed_reference(unit, info)
+    """Keep the neighbours of each word separate: "war" belongs to "sein", but not to "wahr" in "wahr sein"."""
+    typed = typed_reference(unit, info, dictionary)
     if not typed:
         return None
-    tokens = typed['word'].split()
-    exact = [t for t in tokens if dictionary.function_word(t)] if len(tokens) > 1 else []
-    if exact:
+    word = typed['word'] if 'prep' in typed else re.sub(r'[!?\s]+$', '', typed['word'])
+    tokens = word.split()
+    if not tokens:
+        return None
+    exact, near = [], []
+    for index, token in enumerate(tokens):
+        if len(tokens) > 1 and dictionary.function_word(tokens, index, info['phrase_verb']):
+            exact.append(token)
+            near.append([])
+        elif len(token) < 4:
+            near.append([])
+        else:
+            own = dictionary.own_forms(token, info['entry'] if len(tokens) == 1 else None)
+            near.append(near_words(token, frequent, own))
+    # An empty list overrides the checker's fallback for a verb like "meinen".
+    if exact or (len(tokens) > 1 and info['phrase_verb'] in FUNCTION_WORDS):
         typed['exact'] = exact
-    # a form of the word itself, or of a word of the phrase, is not another word
-    near = near_words(typed['word'], frequent, dictionary.own_forms(tokens, info['entry']), exact)
-    if near:
-        typed['near'] = near
+    if len(tokens) == 1 and near[0]:
+        typed['near'] = near[0]
+    elif any(near):
+        typed['nearByWord'] = near
     return typed
 
 
 def closeness(a, b):
     """How near two units stand, for the wrong options: the same set, group or block, a shared start or end."""
-    la, lb = a['lemma'].lower(), b['lemma'].lower()
+    la, lb = nfc(a['lemma']).lower(), nfc(b['lemma']).lower()
     return ((a['file'] == b['file']) + 2 * (a['file'] == b['file'] and a['group'] == b['group'])
             + 3 * (a['file'] == b['file'] and a['group'] == b['group'] and a['block'] == b['block'])
             + 4 * (common_suffix(la, lb) >= 4) + 2 * (common_prefix(la, lb) >= 4))
@@ -1374,15 +1431,18 @@ def near_units(info, pool):
     """-> the units of the pool a wrong option of this one may come from, nearest first: one unit per word, the same
     word can stand in several sets, and none named as this one is ("Fahrpläne" is named "der Fahrplan" too)."""
     unit = info['unit']
-    others = [o for o in pool
-              if o is not info and o['lemma'].lower() != info['lemma'].lower() and o['base'].lower() != info['base'].lower()
-              and o['unit']['ru'] != unit['ru']]
+
+    def keys(o):
+        return {nfc(o['lemma']).lower(), nfc(o['base']).lower()}
+
+    seen = keys(info)
+    others = [o for o in pool if o is not info and o['unit']['ru'] != unit['ru']]
     others.sort(key=lambda o: (-closeness(info, o), o['unit']['id']))
-    near, seen = [], set()
+    near = []
     for o in others:
-        keys = {o['lemma'].lower(), o['base'].lower()}
-        if not keys & seen:
-            seen |= keys
+        other = keys(o)
+        if not other & seen:
+            seen |= other
             near.append(o)
     return near
 
@@ -1429,8 +1489,8 @@ def write_app_file(groups, dictionary):
             # prefer verbs that are reflexive like the unit, so that "sich" does not give the answer away
             for o in sorted(candidates, key=lambda o: o['reflexive'] != info['reflexive']):
                 other = same_form(o, how, dictionary)
-                if other and other.lower() != form.lower() and other.lower() not in taken:
-                    taken.add(other.lower())
+                if other and nfc(other).lower() != nfc(form).lower() and nfc(other).lower() not in taken:
+                    taken.add(nfc(other).lower())
                     wrong.append({'unit': o['unit']['id'], 'text': other if other == o['base'] else '%s (%s)' % (other, o['base'])})
                 if len(wrong) == WRONG_OPTIONS:
                     break
@@ -1583,6 +1643,14 @@ TYPED_SAMPLES = (
     ('themen', '(sich) entfernen', {'sich': 'optional', 'word': 'entfernen'}),
     ('themen', 'der Fahrplan, Pl. Fahrpläne', {'article': 'der', 'word': 'Fahrplan'}),
     ('themen', 'Fahrpläne', {'article': 'der', 'word': 'Fahrplan'}),
+    ('themen', 'Beamter', {'article': 'der', 'word': 'Beamte'}),
+    ('themen', 'Angestellter', {'article': 'der', 'word': 'Angestellte'}),
+    ('themen', 'Deutscher', {'article': 'der', 'word': 'Deutsche'}),
+    ('themen', 'der Beamte', {'article': 'der', 'word': 'Beamte'}),
+    ('themen', 'der Virus', {'article': 'der', 'word': 'Virus'}),
+    ('themen', 'das E-Mail', {'article': 'das', 'word': 'E-Mail'}),
+    ('themen', 'die Träume', None),
+    ('themen', 'der Beamter', None),
     ('themen', 'Beamten', {'article': 'der', 'word': 'Beamte'}),
     ('themen', 'Angestellten', {'article': 'der', 'word': 'Angestellte'}),
     ('themen', 'die Leute', {'article': 'die', 'word': 'Leute'}),
@@ -1595,6 +1663,20 @@ TYPED_SAMPLES = (
     ('themen', 'seine Meinung sagen', {'word': 'seine Meinung sagen', 'exact': ['seine']}),
     ('themen', 'jenseits der Grenze wohnen', {'word': 'jenseits der Grenze wohnen', 'exact': ['jenseits', 'der']}),
     ('themen', 'in der Lage sein', {'word': 'in der Lage sein', 'exact': ['in', 'der']}),
+    ('themen', 'laut Vertrag zahlen', {'word': 'laut Vertrag zahlen', 'exact': ['laut']}),
+    ('themen', 'laut einem Vertrag zahlen', {'word': 'laut einem Vertrag zahlen', 'exact': ['laut', 'einem']}),
+    ('themen', 'laut sprechen', {'word': 'laut sprechen'}),
+    ('themen', 'laut und deutlich', {'word': 'laut und deutlich', 'exact': ['und']}),
+    ('themen', 'mit ihnen', {'word': 'mit ihnen', 'exact': ['mit', 'ihnen']}),
+    ('themen', 'gut meinen!', {'word': 'gut meinen!', 'exact': []}),
+    ('themen', 'sein Wort halten', {'word': 'sein Wort halten', 'exact': ['sein']}),
+    ('themen', 'Jenseits der Grenze wohnen', {'word': 'Jenseits der Grenze wohnen', 'exact': ['Jenseits', 'der']}),
+    ('themen', 'es ernst meinen', {'word': 'es ernst meinen', 'exact': ['es']}),
+    ('themen', 'gut meinen', {'word': 'gut meinen', 'exact': []}),
+    ('themen', 'meinen Hund sehen', {'word': 'meinen Hund sehen', 'exact': ['meinen']}),
+    ('themen', 'Guten Tag!', {'word': 'Guten Tag!'}),
+    ('themen', 'Wie geht es dir?', {'word': 'Wie geht es dir?', 'exact': ['Wie', 'es', 'dir']}),
+    ('themen', 'einen\u00a0Antrag stellen', {'word': 'einen\u00a0Antrag stellen', 'exact': ['einen']}),
     ('themen', 'die Fahrpläne', None),
     ('themen', 'die Sorgen', None),
     ('themen', 'die Lehrer', None),
@@ -1605,6 +1687,8 @@ TYPED_SAMPLES = (
     ('themen', 'jd helfen', None),
     ('themen', 'JMDM helfen', None),
     ('themen', 'j-n anrufen', None),
+    ('themen', 'j-d kommen', None),
+    ('themen', 'J-R helfen', None),
     ('themen', 'etw. bezahlen', None),
     ('themen', 'jemandem helfen', None),
     ('themen', 'der Täter, – / die Täterin, -nen', None),
@@ -1624,7 +1708,7 @@ def sample_infos(dictionary, kind, lines):
     prepared = {'en': '-', 'sentence_de': '-', 'sentence_ru': '-', 'sentence_en': '-', 'short_ru': '-', 'short_de': '-'}
     items = []
     for german in lines:
-        item = dict({'de': german, 'ru': german}, **parse(kind, german))
+        item = set_item(kind, german, german)
         for word in item['words']:
             word['dict'] = word_entry(dictionary, word)
             word['prepared'] = prepared
@@ -1652,14 +1736,41 @@ def self_test(dictionary):
     for kind, german, expected in TYPED_SAMPLES:
         info = sample_infos(dictionary, kind, [german])[0]
         typed = typed_for(info['unit'], info, dictionary, frequent)
-        typed = typed and {k: v for k, v in typed.items() if k != 'near'}
+        typed = typed and {k: v for k, v in typed.items() if k not in ('near', 'nearByWord')}
         expect(typed == expected, 'typed: %s -> %s, not %s' % (german, typed, expected))
+
+    def neighbours(word):
+        info = sample_infos(dictionary, 'themen', [word])[0]
+        typed = typed_for(info['unit'], info, dictionary, frequent)
+        return typed.get('nearByWord', [typed.get('near', [])])
+
     for word, present, absent in NEAR_SAMPLES:
-        tokens = word.split()
-        exact = [t for t in tokens if dictionary.function_word(t)] if len(tokens) > 1 else []
-        near = near_words(word, frequent, dictionary.own_forms(tokens), exact)
+        near = [w for words in neighbours(word) for w in words]
         expect(all(w in near for w in present) and not any(w in near for w in absent),
                'near: %s -> %s; should have %s and not %s' % (word, near, present, absent))
+    wahr, gehen = neighbours('wahr sein'), neighbours('ihn gehen sehen')
+    expect('war' in wahr[0] and 'war' not in wahr[1] and 'sehen' in gehen[1] and 'sehen' not in gehen[2],
+           'a form of another word in the phrase is still a different word here')
+    werten = neighbours('die Worte werten')
+    expect('Worten' not in werten[1] and 'Worten' in werten[2],
+           'Worten is a form of Worte but a different word for werten')
+    expect(len(neighbours('Guten Tag !')) == 2, 'separate final punctuation has no position of its own')
+    expect('Fliege' not in neighbours('zwei Fliegen schlagen')[1],
+           'a noun keeps its own forms even when the plural is also a lemma')
+    for token in 'jd jdm jdn jds jdr jmd jmdm jmdn jmds j-d j-m j-n j-s j-r j-e e-e e-m e-n e-s e-r etw'.split():
+        expect(all(NOT_TYPED.search(t) for t in (token, token.upper(), token.title() + '.')),
+               'placeholder left in a typed reference: ' + token)
+    dictionary.entries.cache_clear()
+    traced = []
+    dictionary.db.set_trace_callback(traced.append)
+    entries = dictionary.entries('Überstunden')
+    again = dictionary.entries('Überstunden')
+    dictionary.db.set_trace_callback(None)
+    plan = dictionary.db.execute('EXPLAIN QUERY PLAN ' + traced[0]).fetchall()
+    expect(len(traced) == 1 and any('form_norm' in r[3] for r in plan)
+           and entries == again and {r['lemma'] for r in entries} == {'Überstunde'}
+           and not dictionary.entries('Uberstunden') and norm_de('E-Mail') == 'e mail',
+           'form matches are cached per spelling and still require an exact match within the norm index')
     # the checker in the app knows the same words of grammar
     swift = open(os.path.join(REPO, 'DictCore', 'Sources', 'DictCore', 'TypedAnswer.swift'), encoding='utf-8').read()
     listed = set(re.findall(r'"([^"]+)"', swift.split('// function words: begin')[1].split('// function words: end')[0]))
@@ -1677,11 +1788,41 @@ def self_test(dictionary):
            'short_de': '-'}
     expect(check_prepared(row, item, item['words'][0], dictionary) == [],
            'a prepared line written otherwise than its set: %s' % check_prepared(row, item, item['words'][0], dictionary))
+    for suffix in ('md', 'tsv'):
+        source = io.StringIO('first\n' + decomposed + '\n')
+        source.name = 'sample.' + suffix
+        with contextlib.redirect_stderr(io.StringIO()) as warnings:
+            lines = list(source_lines(source, raw=suffix == 'md'))
+        expect('sample.%s:2: not NFC' % suffix in warnings.getvalue() and len(warnings.getvalue().splitlines()) == 1
+               and lines[1].strip() == (decomposed if suffix == 'md' else 'pünktlich'),
+               'the NFC warning names the source and line in ' + suffix)
+    for verb, prep in [('sich interessieren', 'für'), ('sich ärgern', 'über')]:
+        german = verb + ' · ' + prep + ' + Akk.'
+        raw = unicodedata.normalize('NFD', german)
+        family = sample_infos(dictionary, 'praepositionen', [raw])[0]
+        expect(family['unit']['id'] == unit_id('praepositionen', raw.split(' · ')[0] + ' | ' + raw)
+               and family['unit']['prep'] == prep and family['unit']['de'] == verb,
+               'a decomposed family keeps its raw id and parses its government: ' + verb)
+        item = set_item('praepositionen', german, '-')
+        word = item['words'][0]
+        word['dict'] = word_entry(dictionary, word)
+        sentence = 'Ich [interessiere mich] {für} Kunst.' if prep == 'für' else 'Ich [ärgere mich] {über} Lärm.'
+        prepared = dict(row, sentence_de=unicodedata.normalize('NFD', sentence), short_de='x', short_ru='x')
+        expect(not check_prepared(prepared, item, word, dictionary), 'a decomposed preposition in the TSV: ' + prep)
+    forms = 'tragen · trägt, trug, hat getragen'
+    info = sample_infos(dictionary, 'unregelmaessige_verben', [unicodedata.normalize('NFD', forms)])[0]
+    expect(bool(verb_tenses(info, dictionary, dictionary.tense_pool())), 'a decomposed present tense keeps its exercise')
     # "Fahrpläne" is named "der Fahrplan": the unit of that name is no wrong option for it
     infos = sample_infos(dictionary, 'themen', ['Fahrpläne', 'der Fahrplan, Pl. Fahrpläne', 'die Haltestelle, -n', 'das Gleis, -e'])
     bases = [o['base'] for o in near_units(infos[0], infos)]
     expect(bases == ['die Haltestelle', 'das Gleis'] or bases == ['das Gleis', 'die Haltestelle'],
            'the wrong options of Fahrpläne: %s' % bases)
+    nouns = ['das Mädchen, –', unicodedata.normalize('NFD', 'das Mädchen'), 'der Tisch', 'der Hund', 'das Haus']
+    infos = sample_infos(dictionary, 'themen', nouns)
+    infos[1]['lemma'] = unicodedata.normalize('NFD', infos[1]['lemma'])
+    infos[1]['base'] = nouns[1]
+    expect(len(near_units(infos[0], infos)) == 3 and len(near_units(infos[-1], infos)) == 3,
+           'different Unicode spellings neither repeat the right answer nor give two wrong options')
     print('the typed exercise: %d of %d samples as expected' % (total - failed, total))
     return failed
 

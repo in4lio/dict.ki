@@ -24,17 +24,20 @@ public struct TypedReference: Codable, Sendable, Hashable {
     public let prep: String?
     /// Frequent words of the dictionary one letter away from the word: typing one of them is another word, not a typo.
     public let near: [String]?
+    /// A phrase keeps a separate list for each position. Older files use one list for the whole phrase.
+    public let nearByWord: [[String]]?
     /// The words of a phrase typed only as they are, its articles, prepositions and pronouns, as the build script found
     /// them with the dictionary: "seit" in "seit Jahren arbeiten". Without it the checker goes by its own list.
     public let exact: [String]?
 
     public init(article: String? = nil, sich: Reflexive? = nil, word: String, prep: String? = nil, near: [String]? = nil,
-                exact: [String]? = nil) {
+                exact: [String]? = nil, nearByWord: [[String]]? = nil) {
         self.article = article
         self.sich = sich
         self.word = word
         self.prep = prep
         self.near = near
+        self.nearByWord = nearByWord
         self.exact = exact
     }
 
@@ -42,6 +45,9 @@ public struct TypedReference: Codable, Sendable, Hashable {
     public var text: String {
         [article, sich.map { $0 == .required ? "sich" : "(sich)" }, word, prep].compactMap { $0 }.joined(separator: " ")
     }
+
+    /// The positions used by nearByWord. A sign before a preposition is inside the answer.
+    public var words: [String] { TypedResult.tokens(word, final: prep == nil) }
 }
 
 /// A typed answer, checked against its reference. Letter case and extra spaces do not count, and "ae", "oe", "ue" and
@@ -100,7 +106,7 @@ public struct TypedResult: Sendable, Equatable {
         // An answer far longer than the reference cannot be right, and comparing it letter by letter would cost time
         // and memory for nothing: a pasted page is simply wrong. First a limit in bytes, before anything is cut into
         // letters, since one letter can carry any number of combining marks; then one in letters, spaces aside.
-        var rest = typed.utf8.count <= Self.maxBytes ? typed.split(whereSeparator: \.isWhitespace).map(String.init) : []
+        var rest = typed.utf8.count <= Self.maxBytes ? Self.tokens(typed) : []
         let length = rest.reduce(rest.count) { $0 + $1.count }
         guard typed.utf8.count <= Self.maxBytes, length <= reference.text.count * 2 + 16 else {
             pieces = [Piece(text: Self.clipped(typed), part: .word, right: false)]
@@ -116,12 +122,8 @@ public struct TypedResult: Sendable, Equatable {
             capital = false
             return
         }
-        // A full stop or comma at the very end is not part of the answer; one before a word is.
-        if var last = rest.last {
-            while let end = last.last, ".,;!?".contains(end) { last.removeLast() }
-            if last.isEmpty { rest.removeLast() } else { rest[rest.count - 1] = last }
-        }
-        let wordCount = reference.word.split(separator: " ").count
+        let words = reference.words
+        let wordCount = words.count
         var pieces: [Piece] = []
         var wrong = Set<Part>()
 
@@ -139,8 +141,10 @@ public struct TypedResult: Sendable, Equatable {
         if (reference.article != nil && pieces.isEmpty) || pieces.first?.right == false { wrong.insert(.article) }
 
         // "sich", or another reflexive pronoun in its place, unless the phrase itself starts with that word.
-        if let first = rest.first?.lowercased(), Self.reflexives.contains(first),
-           reference.word.split(separator: " ").first?.lowercased() != first {
+        if reference.sich == .optional, rest.first?.lowercased() == "(sich)" {
+            pieces.append(Piece(text: rest.removeFirst(), part: .sich, right: true))
+        } else if let first = rest.first?.lowercased(), Self.reflexives.contains(first),
+                  words.first?.lowercased() != first {
             let right = reference.sich != nil && first == "sich"
             pieces.append(Piece(text: rest.removeFirst(), part: .sich, right: right))
             if !right { wrong.insert(.sich) }
@@ -153,7 +157,7 @@ public struct TypedResult: Sendable, Equatable {
         var preposition: Piece?
         if let prep = reference.prep {
             if let last = rest.last,
-               rest.count > wordCount || (Self.same(last, prep) && reference.word.split(separator: " ").last.map { !Self.same(String($0), prep) } ?? true) {
+               rest.count > wordCount || (Self.same(last, prep) && words.last.map { !Self.same($0, prep) } ?? true) {
                 preposition = Piece(text: rest.removeLast(), part: .preposition, right: Self.same(last, prep))
             }
             if preposition?.right != true { wrong.insert(.preposition) }
@@ -163,8 +167,7 @@ public struct TypedResult: Sendable, Equatable {
             wrong.insert(.preposition)
         }
 
-        let exact = reference.exact.map { Set($0.map { $0.lowercased() }) } ?? Self.grammatical
-        let (spelling, capital) = Self.spelling(of: rest, as: reference.word, near: reference.near ?? [], exact: exact)
+        let (spelling, capital) = Self.spelling(of: rest, as: words, reference: reference)
         let wordRight = spelling == .exact || spelling == .typo
         if !rest.isEmpty { pieces.append(Piece(text: rest.joined(separator: " "), part: .word, right: wordRight)) }
         if !wordRight { wrong.insert(.word) }
@@ -205,38 +208,58 @@ public struct TypedResult: Sendable, Equatable {
     /// The most an answer may hold, in bytes: far more than any reference with spaces around it.
     public static let maxBytes = 1000
 
+    /// Ignore punctuation only at the end of the answer, on both sides of the comparison.
+    fileprivate static func tokens(_ text: String, final: Bool = true) -> [String] {
+        var text = text[...]
+        if final {
+            while let last = text.last, last.isWhitespace || ".,;!?".contains(last) { text.removeLast() }
+        }
+        return text.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
     /// Text as the feedback, VoiceOver and the saved disagreements keep it: a pasted page is cut to its start.
     public static func clipped(_ text: String, to scalars: Int = 80) -> String {
         var kept = String.UnicodeScalarView()
-        var count = 0
+        var bytes = 0
+        var space = false
         for scalar in text.unicodeScalars {
-            if count == scalars { return String(kept) + "…" }
+            bytes += scalar.utf8.count
+            if bytes > maxBytes { return String(kept) + "…" }
+            if scalar.properties.isWhitespace {
+                space = !kept.isEmpty
+                continue
+            }
+            if kept.count + (space ? 1 : 0) >= scalars { return String(kept) + "…" }
+            if space { kept.append(" "); space = false }
             kept.append(scalar)
-            count += 1
         }
-        return text
+        return String(kept)
     }
     /// The same word, but for letter case and "ae", "oe", "ue", "ss" for "ä", "ö", "ü", "ß": "fuer" is "für".
     static func same(_ typed: String, _ reference: String) -> Bool { distance(typed, to: reference).edits == 0 }
 
     /// Compares the typed words with the reference word by word: a phrase may have one typo in one of its words, not
     /// a word too many or too few.
-    static func spelling(of typed: [String], as reference: String, near: [String], exact: Set<String>) -> (Spelling, capital: Bool) {
-        let words = reference.split(separator: " ").map(String.init)
+    static func spelling(of typed: [String], as words: [String], reference: TypedReference) -> (Spelling, capital: Bool) {
         guard !typed.isEmpty, typed.count == words.count else { return (.different, false) }
-        var typos: [(typed: String, reference: String)] = []
+        var typos: [Int] = []
+        // The build lists occurrences in order. A pronoun and the final verb can both read "meinen".
+        var exact = reference.exact?.map { $0.lowercased() }
         var umlaut = false
         var grammar = false
         var capital = false
-        for (mine, theirs) in zip(typed, words) {
+        for index in words.indices {
+            let mine = typed[index], theirs = words[index]
+            let needsExact = exact.map { $0.first == theirs.lowercased() } ?? grammatical.contains(theirs.lowercased())
+            if needsExact { exact?.removeFirst() }
             if theirs.first?.isUppercase == true && mine.first?.isLowercase == true { capital = true }
             let d = distance(mine, to: theirs)
             if d.edits == 0 { continue }
             if d.umlauts > 0 && d.edits <= 2 {
                 umlaut = true
             } else if d.edits == 1 {
-                typos.append((mine, theirs))
-                if words.count > 1 && exact.contains(theirs.lowercased()) { grammar = true }
+                typos.append(index)
+                if words.count > 1 && needsExact { grammar = true }
             } else {
                 return (.different, false)
             }
@@ -245,8 +268,9 @@ public struct TypedResult: Sendable, Equatable {
         guard let typo = typos.first else { return (.exact, capital) }
         if typos.count > 1 { return (.different, false) }
         if grammar { return (.grammar, false) }
-        if typo.reference.count < 4 { return (.short, false) }
-        if near.contains(where: { distance(typo.typed, to: $0).edits == 0 }) { return (.otherWord, false) }
+        if words[typo].count < 4 { return (.short, false) }
+        let near = reference.nearByWord.flatMap { $0.indices.contains(typo) ? $0[typo] : nil } ?? reference.near ?? []
+        if near.contains(where: { distance(typed[typo], to: $0).edits == 0 }) { return (.otherWord, false) }
         return (.typo, capital)
     }
 
@@ -330,15 +354,21 @@ public struct TypedDisagreement: Codable, Sendable, Equatable {
 
     public init(unit: String, typed: String, date: Date) {
         self.unit = unit
-        self.typed = typed
+        self.typed = TypedResult.clipped(typed)
         self.date = date
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(unit: values.decode(String.self, forKey: .unit), typed: values.decode(String.self, forKey: .typed),
+                      date: values.decode(Date.self, forKey: .date))
     }
 }
 
 extension TrainerProgress {
     public mutating func recordDisagreement(_ unit: String, typed: String, now: Date) {
         // a pasted page is kept as its start: the progress is written again after every answer
-        disagreements = (disagreements ?? []) + [TypedDisagreement(unit: unit, typed: TypedResult.clipped(typed), date: now)]
+        disagreements = (disagreements ?? []) + [TypedDisagreement(unit: unit, typed: typed, date: now)]
     }
 
     /// A unit made new again takes its disagreements with it: they were about answers that no longer count.
@@ -346,6 +376,29 @@ extension TrainerProgress {
         let gone = Set(ids)
         let kept = (disagreements ?? []).filter { !gone.contains($0.unit) }
         disagreements = kept.isEmpty ? nil : kept
+    }
+}
+
+/// An override after midnight still belongs to the day the learner answered.
+public struct TypedSubmission: Sendable {
+    private let session: TrainerSession
+    private let progress: TrainerProgress
+    private let typed: String
+    public let date: Date
+
+    public init(session: TrainerSession, progress: TrainerProgress, typed: String, date: Date) {
+        self.session = session
+        self.progress = progress
+        self.typed = TypedResult.clipped(typed)
+        self.date = date
+    }
+
+    public func overrule(_ session: inout TrainerSession, progress: inout TrainerProgress) {
+        guard let id = self.session.current else { return }
+        session = self.session
+        progress = self.progress
+        progress.recordDisagreement(Check.unit(id), typed: typed, now: date)
+        session.answer(correct: true, progress: &progress, now: date)
     }
 }
 

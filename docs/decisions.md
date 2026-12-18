@@ -202,6 +202,9 @@ The sets and runs are in `experiments/word-senses/`.
   its frequency list, without the forms of the word itself. A learner who disagrees taps "My answer is right too".
   The answer then counts as right and is kept in the progress, so the checker can be corrected; resetting the unit
   forgets it.
+- A phrase checks spelling at each position. In "wahr sein", "war" belongs to "sein" but cannot replace "wahr".
+  The build compares German text in NFC and warns about other spellings. Progress ids still use the original
+  spelling so existing progress stays with the word.
 - Repetition after 1, 3, 7, 14 and 30 days. A wrong answer brings the unit back in the same session, at most twice.
 - To practise recognition without the sentence as a clue, the 7-day and 30-day reviews ask for the meaning
   by ear. These rungs are provisional. The choices and the meaning's ladder stay the same with sound off.
