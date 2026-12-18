@@ -212,6 +212,16 @@ enum TrainerSelfCheck {
         expect(TrainerPlan(ids: atLimit, progress: tie, now: later).review.last == "last",
                "a newer preposition cannot displace an older check at the limit")
 
+        // A retry after a mistake keeps its distance from the word's other checks (18 December 2026)
+        var scratch = TrainerProgress()
+        var shifted = TrainerSession(plan: TrainerPlan(review: [Check.preposition("x"), "b", "c", "d", "e", "f", "x", "g", "h", "i", "j", "k"], fresh: []))
+        shifted.answer(correct: false, progress: &scratch, now: later)
+        expect(shifted.queue == ["b", "c", "d", "e", "f", "x", "g", "h", "i", "j", "k", Check.preposition("x")],
+               "a wrong check comes back no nearer than \(TrainerPlan.wordGap) checks to another check of its word: \(shifted.queue)")
+        var plain = TrainerSession(plan: TrainerPlan(review: ["a", "b", "c", "d", "e"], fresh: []))
+        plain.answer(correct: false, progress: &scratch, now: later)
+        expect(plain.queue == ["b", "c", "d", "a", "e"], "a word with no other check comes back after \(TrainerSession.returnDistance) others")
+
         // The preposition as a check of its own (17 December 2026)
         var p8 = TrainerProgress()
         let w = "w", wp = Check.preposition("w")
@@ -514,6 +524,12 @@ enum TrainerSelfCheck {
 
         // The checker of a typed answer
         let eindruck = TypedReference(article: "der", word: "Eindruck")
+        let bare = TypedResult(checking: "Eindruk", against: eindruck)
+        expect(bare.lacksOnlyArticle && !TypedResult(checking: "die Eindruck", against: eindruck).lacksOnlyArticle
+               && !TypedResult(checking: "Eindrücke", against: eindruck).lacksOnlyArticle
+               && !TypedResult(checking: "freuen", against: TypedReference(sich: .required, word: "freuen", prep: "auf")).lacksOnlyArticle
+               && TypedResult(checking: "der Eindruk", against: eindruck).isRight,
+               "a right noun typed without its article asks for the article, and with the chosen one it is checked as usual")
         let freuen = TypedReference(sich: .required, word: "freuen", prep: "auf")
         let entfernen = TypedReference(sich: .optional, word: "entfernen")
         let warten = TypedReference(word: "warten", prep: "auf", near: ["Garten", "waten"])
@@ -931,6 +947,16 @@ enum TrainerSelfCheck {
             }
             return true
         }, "feedback shows an available note only after a wrong preposition, case or question word")
+        if let unit = data.units.values.sorted(by: { $0.id < $1.id }).first(where: { $0.typed?.article != nil }),
+           let reference = unit.typed, let article = reference.article {
+            let swapped = (article == "der" ? "das" : "der") + reference.text.dropFirst(article.count)
+            let typedExercise = Exercise(unit: unit, kind: .typed, lang: .en, data: data, using: &generator)
+            let umlaut = TypedResult(checking: "der Fusganger", against: TypedReference(article: "der", word: "Fußgänger"))
+            expect(typedExercise.mistakes(typed: TypedResult(checking: swapped, against: reference)) == [.article]
+                   && typedExercise.mistakes(typed: umlaut) == [.umlaut]
+                   && Exercise(unit: unit, kind: .meaning, lang: .en, data: data, using: &generator).mistakes().isEmpty,
+                   "the summary counts a wrong article and a missing umlaut, and nothing for a meaning not recalled")
+        }
         if dataURL.lastPathComponent == "wortschatz-demo.json" {
             let right = questionUnits.compactMap { $0.question?.right }
             expect(right.contains("Worauf") && right.contains("Womit") && right.contains("An wen") && right.contains("Bei wem")

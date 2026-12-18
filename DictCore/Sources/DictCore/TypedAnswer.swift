@@ -94,6 +94,9 @@ public struct TypedResult: Sendable, Equatable {
     public let capital: Bool
 
     public var isRight: Bool { wrong.isEmpty }
+    /// Right but for the article, which was not typed at all: "Eindruck" for "der Eindruck". The learner then chooses
+    /// the article among der, die and das, and the answer is checked with it (the owner, 18 December 2026).
+    public var lacksOnlyArticle: Bool { wrong == [.article] && piece(.article) == nil }
     public func piece(_ part: Part) -> Piece? { pieces.first { $0.part == part } }
 
     public init(checking typed: String, against reference: TypedReference) {

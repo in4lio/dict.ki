@@ -41,6 +41,9 @@ struct StudyScreen: View {
     /// to -1 for a wrong one, so the verdict, the card and "Next" follow as after a choice.
     @State private var typing = TypedAttempt()
     @State private var started = false
+    /// The mistakes of this session by kind, from the first answer to each check: the summary names them.
+    @State private var mistakeCounts: [MistakeKind: Int] = [:]
+    @State private var firstTries: Set<String> = []
 
     var body: some View {
         NavigationStack {
@@ -276,6 +279,7 @@ struct StudyScreen: View {
     private func record(_ exercise: Exercise, confusedWith other: String? = nil) {
         guard let id = session.current else { return }
         touched.insert(id)
+        _ = countMistakes(isRight(exercise) ? [] : exercise.mistakes(), of: id)
         // A screenshot preview must not start or advance a ladder in the learner's progress.
         let arguments = ProcessInfo.processInfo.arguments
         let preview = (self.exercise?.kind == .listen && Check.isExtra(id))
@@ -296,10 +300,19 @@ struct StudyScreen: View {
     private func checkTyped(_ exercise: Exercise) {
         guard chosen == nil, let reference = exercise.unit.typed else { return }
         let result = TypedResult(checking: typing.text, against: reference)
+        if result.lacksOnlyArticle && !typing.choosingArticle {
+            typing.choosingArticle = true
+            AccessibilityNotification.Announcement(app.t("Слово верное. Выберите артикль", "The word is right. Choose the article")).post()
+            return
+        }
+        typing.choosingArticle = false
         typing.result = result
         typing.before = (session, trainer.progress)
         chosen = result.isRight ? exercise.correct : -1
-        if let id = session.current { touched.insert(id) }
+        if let id = session.current {
+            touched.insert(id)
+            typing.counted = countMistakes(exercise.mistakes(typed: result), of: id)
+        }
         trainer.answer(&session, correct: result.isRight)
         // The verdict appears where the keyboard was, away from the field VoiceOver is on: it is read out.
         let verdict = !result.isRight ? app.t("Неверно. Правильно: ", "Wrong. Right answer: ") + reference.text
@@ -308,12 +321,29 @@ struct StudyScreen: View {
         AccessibilityNotification.Announcement(verdict).post()
     }
 
+    /// The article chosen after a noun typed without it goes in front of the answer, which is then checked as if typed
+    /// so: a wrong article is a wrong answer, as when it is typed.
+    private func chooseArticle(_ article: String, in exercise: Exercise) {
+        guard typing.choosingArticle, chosen == nil, self.exercise?.id == exercise.id else { return }
+        typing.text = article + " " + typing.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        checkTyped(exercise)
+    }
+
+    /// Only the first answer to a check counts, as for "Right on the first try"; a retry adds nothing.
+    private func countMistakes(_ kinds: [MistakeKind], of id: String) -> [MistakeKind] {
+        guard firstTries.insert(id).inserted else { return [] }
+        for kind in kinds { mistakeCounts[kind, default: 0] += 1 }
+        return kinds
+    }
+
     /// "My answer is right too": the answer counts as right after all, and the disagreement is kept.
     private func overrule(_ exercise: Exercise) {
         guard let before = typing.before, !typing.overruled else { return }
         typing.overruled = true
         chosen = exercise.correct
         trainer.overrule(&session, before: before, unit: exercise.unit.id, typed: typing.text)
+        for kind in typing.counted { mistakeCounts[kind] = (mistakeCounts[kind] ?? 1) - 1 }
+        typing.counted = []
         AccessibilityNotification.Announcement(app.t("Засчитано как верный ответ", "Counted as right")).post()
     }
 
@@ -421,6 +451,18 @@ struct StudyScreen: View {
                                 PhraseExercise(tiles: exercise.options, count: phrase.words.count, submitted: submittedPhrase) {
                                     submitPhrase($0, in: exercise)
                                 }
+                            } else if exercise.kind == .typed && typing.choosingArticle && !answered {
+                                // The keyboard goes down and the article is chosen like any option.
+                                Text(app.t("Слово верное. Какой у него артикль?", "The word is right. Which article does it take?"))
+                                    .font(.body.weight(.medium))
+                                VStack(spacing: 10) {
+                                    ForEach(["der", "die", "das"], id: \.self) { article in
+                                        OptionButton(text: article + " " + typing.text.trimmingCharacters(in: .whitespacesAndNewlines), state: .open) {
+                                            chooseArticle(article, in: exercise)
+                                        }
+                                        .accessibilityIdentifier("article-\(article)")
+                                    }
+                                }
                             } else if exercise.kind != .typed {
                                 // The typed exercise has its field at the bottom of the screen and no options here.
                                 VStack(spacing: 10) {
@@ -473,7 +515,7 @@ struct StudyScreen: View {
                     .controlSize(.large)
                     .padding(16)
                     .accessibilityIdentifier("nextExerciseButton")
-                } else if exercise.kind == .typed, let reference = exercise.unit.typed {
+                } else if exercise.kind == .typed, !typing.choosingArticle, let reference = exercise.unit.typed {
                     Divider()
                     TypedInputBar(text: $typing.text, reference: reference) { checkTyped(exercise) }
                         .id(exercise.id)
@@ -599,6 +641,17 @@ struct StudyScreen: View {
         }
     }
 
+    private func mistakeName(_ kind: MistakeKind) -> String {
+        switch kind {
+        case .article: return app.t("артикль", "article")
+        case .preposition: return app.t("предлог", "preposition")
+        case .grammaticalCase: return app.t("падеж", "case")
+        case .umlaut: return app.t("умлаут", "umlaut")
+        case .sich: return "sich"
+        case .verbForm: return app.t("форма глагола", "verb form")
+        }
+    }
+
     private var results: some View {
         let score = session.summary
         let missed = score.missed.compactMap { trainer.data?.units[$0] }
@@ -610,6 +663,13 @@ struct StudyScreen: View {
                 if score.checks > 0 {
                     Text(app.t("Верно с первого раза: \(score.rightFirstTime) из \(score.checks)",
                                "Right on the first try: \(score.rightFirstTime) of \(score.checks)"))
+                }
+                let kinds = MistakeKind.allCases.filter { (mistakeCounts[$0] ?? 0) > 0 }
+                    .enumerated().sorted { (mistakeCounts[$0.element]!, -$0.offset) > (mistakeCounts[$1.element]!, -$1.offset) }
+                    .map(\.element)
+                if !kinds.isEmpty {
+                    Text(app.t("В чём ошибки: ", "Mistakes in: ")
+                         + kinds.map { "\(mistakeName($0)) — \(mistakeCounts[$0]!)" }.joined(separator: ", "))
                 }
                 if knownCount > 0 { Text(app.t("Отмечено «уже знаю»: \(knownCount)", "Marked as known: \(knownCount)")) }
                 if let rate = trainer.progress.recalledOnTimePercent {

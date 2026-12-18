@@ -427,6 +427,11 @@ public enum ExerciseKind: String, Sendable, Codable {
     case question
 }
 
+/// The parts of an answer whose mistakes the session summary counts (point 9 of the plan).
+public enum MistakeKind: String, CaseIterable, Sendable {
+    case article, preposition, grammaticalCase, umlaut, sich, verbForm
+}
+
 /// The schedule of one unit: two exercises on the first day, then repetitions after 1, 3, 7, 14 and 30 days.
 public enum Ladder {
     public static let days = [1, 3, 7, 14, 30]
@@ -811,6 +816,27 @@ public struct Exercise: Sendable, Identifiable, Equatable {
         return neighbours.first { $0.text == options[index] }?.unit
     }
 
+    /// What a wrong answer got wrong, for the session summary: the parts of German grammar one can work on. A meaning
+    /// or a word that was not recalled is no such part and gives nothing.
+    public func mistakes(typed: TypedResult? = nil) -> [MistakeKind] {
+        switch kind {
+        case .typed:
+            guard let typed else { return [] }
+            return typed.wrong.compactMap { part in
+                switch part {
+                case .article: return .article
+                case .sich: return .sich
+                case .preposition: return .preposition
+                case .word: return typed.spelling == .umlaut ? .umlaut : nil
+                }
+            }
+        case .preposition: return [.preposition]
+        case .prepositionCase: return [.grammaticalCase]
+        case .form: return [.verbForm]
+        default: return []
+        }
+    }
+
     public func feedbackNote(correct: Bool) -> RussianNote? {
         guard !correct, kind == .preposition || kind == .prepositionCase || kind == .question else { return nil }
         return unit.ruNote
@@ -956,7 +982,13 @@ public struct TrainerSession: Sendable, Equatable {
         let count = (returns[id] ?? 0) + 1
         returns[id] = count
         if count <= Self.returnsPerUnit {
-            queue.insert(id, at: min(Self.returnDistance, queue.count))
+            // Not right beside another check of the same word, whose card shows the answer: as far from it as the
+            // session keeps two checks of one word, or at the end (the owner, 18 December 2026).
+            let gap = TrainerPlan.wordGap
+            let position = (min(Self.returnDistance, queue.count)...queue.count).first { p in
+                !queue[max(0, p - gap)..<min(queue.count, p + gap)].contains { Check.unit($0) == unit }
+            } ?? queue.count
+            queue.insert(id, at: position)
         } else {
             progress.postpone(id, now: now)
         }

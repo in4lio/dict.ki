@@ -12,6 +12,10 @@ struct TypedAttempt {
     var overruled = false
     /// The session and the progress before the answer, for "My answer is right too".
     var before: (session: TrainerSession, progress: TrainerProgress)?
+    /// A right noun was typed without its article: der, die and das are offered before the answer is checked.
+    var choosingArticle = false
+    /// What the summary counted for this answer, taken back if the learner counts the answer as right.
+    var counted: [MistakeKind] = []
 
     var isEmpty: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
 }
