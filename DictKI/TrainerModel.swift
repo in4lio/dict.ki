@@ -36,8 +36,9 @@ final class TrainerModel {
     private var lang = ExplainLang.ru
     /// The sets the app ships with, and the names of its files of sets that did not open.
     private var builtIn: (files: [TrainerSetFile], broken: [String])?
-    /// The files on the phone that hold a copy of each set.
-    private var importedURLs: [String: [URL]] = [:]
+    /// The copies of sets on the phone that opened when the sets were read last, with their files. Adding a set goes by
+    /// them too, so that it sees the folder as the shelf does.
+    private var imported: [(url: URL, file: TrainerSetFile)] = []
     /// The folder of sets and the hidden sets as they were when the sets were read last.
     private var readState: String?
     private let progressURL = URL.applicationSupportDirectory.appending(path: "trainer-progress.json")
@@ -71,18 +72,16 @@ final class TrainerModel {
 
     private func read() {
         let shipped = builtInSets()
-        var own: [TrainerSetFile] = []
         var unreadable = shipped.broken
-        importedURLs = [:]
+        imported = []
         for url in importedFiles() {
             if let file = try? TrainerSetFile(contentsOf: url) {
-                own.append(file)
-                importedURLs[file.id, default: []].append(url)
+                imported.append((url, file))
             } else {
                 unreadable.append(url.deletingPathExtension().lastPathComponent)
             }
         }
-        let library = TrainerLibrary.shown(builtIn: shipped.files, imported: own, hidden: hiddenSets)
+        let library = TrainerLibrary.shown(builtIn: shipped.files, imported: imported.map(\.file), hidden: hiddenSets)
         let data = TrainerData(sets: library.shown.map(\.file))
         unitIDs = [:]
         func remember(_ node: TrainerNode) {
@@ -175,7 +174,7 @@ final class TrainerModel {
         // The folder as it is now: a copy that did not open when the sets were read last may open now.
         read()
         let shipped = builtInSets().files
-        let own = importedFiles().compactMap { url in (try? TrainerSetFile(contentsOf: url)).map { (url: url, file: $0) } }
+        let own = imported
         let others = shipped + own.map(\.file)
         let newest = others.filter { $0.id == file.id }.map(\.revision).max()
         if let newest, file.revision <= newest {
@@ -195,7 +194,7 @@ final class TrainerModel {
         }
         // Checked against the sets taken away too: they can come back.
         if let other = TrainerLibrary.conflict(of: file, with: others) { return .clash(file, with: other) }
-        let target = target(for: file.id)
+        let target = target(for: file)
         do {
             try FileManager.default.createDirectory(at: setsFolder, withIntermediateDirectories: true)
             try bytes.write(to: target, options: .atomic)
@@ -210,22 +209,23 @@ final class TrainerModel {
         return newest == nil ? .added(file) : .updated(file)
     }
 
-    /// "<set id>.wortschatz" in the folder of sets. Only a copy of the same set or a damaged file is replaced there. A
-    /// file of another set, one copied in by hand, stays, and so does one a newer version of the app wrote or one that
-    /// is no file of a set at all: this set then takes "<set id>-2.wortschatz", and so on.
-    private func target(for id: String) -> URL {
-        var name = id
+    /// "<set id>.wortschatz" in the folder of sets. Only an older copy of the same set or a damaged file is replaced
+    /// there. A file of another set, one copied in by hand, stays, and so does one a newer version of the app wrote or
+    /// one that is no file of a set at all: this set then takes "<set id>-2.wortschatz", and so on.
+    private func target(for file: TrainerSetFile) -> URL {
+        var name = file.id
         var number = 1
         while true {
             let url = setsFolder.appending(path: name + "." + TrainerSetFile.fileExtension)
             guard FileManager.default.fileExists(atPath: url.path) else { return url }
             do {
-                if try TrainerSetFile(contentsOf: url).id == id { return url }
+                let other = try TrainerSetFile(contentsOf: url)
+                if other.id == file.id && other.revision < file.revision { return url }
             } catch TrainerSetError.damaged(_) {
                 return url
             } catch {}
             number += 1
-            name = "\(id)-\(number)"
+            name = "\(file.id)-\(number)"
         }
     }
 
@@ -246,13 +246,14 @@ final class TrainerModel {
         if entry.hasBuiltIn {
             hiddenSets.insert(entry.id)
         } else {
-            for url in importedURLs[entry.id] ?? [] { try? FileManager.default.removeItem(at: url) }
+            for copy in imported where copy.file.id == entry.id { try? FileManager.default.removeItem(at: copy.url) }
         }
         read()
     }
 
-    /// Some set the app ships with was taken away, and the "…" menu offers to bring it back.
-    var canRestoreBuiltIn: Bool { (builtIn?.files ?? []).contains { hiddenSets.contains($0.id) } }
+    /// Some set the app ships with was taken away, and the "…" menu offers to bring it back. A copy the phone holds
+    /// counts too: a later version of the app may no longer ship the set.
+    var canRestoreBuiltIn: Bool { !hiddenSets.isDisjoint(with: (builtIn?.files ?? []).map(\.id) + imported.map(\.file.id)) }
 
     /// Brings back the sets the app ships with that were taken away.
     func restoreBuiltIn() {

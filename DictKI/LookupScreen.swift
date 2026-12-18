@@ -138,10 +138,12 @@ struct LookupScreen: View {
                 guard shownNotes.isEmpty, !importNotes.isEmpty, !showSettings, !trainer.studyOnScreen else { return }
                 shownNotes = importNotes
                 importNotes = []
-                // `-autoimportok` closes the alert after a moment, as a tap on OK would, where nothing can tap.
+                // `-autoimportok` closes the alert after a moment, as a tap on OK would, where nothing can tap; only
+                // this alert, if it is still up.
                 if ProcessInfo.processInfo.arguments.contains("-autoimportok") {
+                    let batch = shownNotes
                     try? await Task.sleep(for: .seconds(2))
-                    shownNotes = []
+                    if shownNotes == batch { shownNotes = [] }
                 }
             }
         }

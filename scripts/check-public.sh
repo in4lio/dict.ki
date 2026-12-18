@@ -10,7 +10,7 @@ report "paths that belong to the private repository are tracked" "$(git ls-files
 
 # A file of a set ships in the app, so only a demo set may stand there: "demo.<name>", built from demo-set/wortschatz_<name>.md.
 report "a file of a word set in the app's resources that is not a demo set from demo-set/" "$(git ls-files 'DictKI/Resources/*.wortschatz' | \
-  while read -r f; do [[ $f =~ '^DictKI/Resources/demo\.[^/]+\.wortschatz$' && -n "$(git ls-files "demo-set/wortschatz_${${f:t:r}#demo.}.md")" ]] || echo "$f"; done)"
+  while read -r f; do [[ $f =~ '^DictKI/Resources/demo\.[A-Za-z0-9_-]+\.wortschatz$' && -n "$(git --literal-pathspecs ls-files -- "demo-set/wortschatz_${${f:t:r}#demo.}.md")" ]] || echo "$f"; done)"
 
 report "account data, a home path or a secret" "$(git grep -n -I -E \
   'DEVELOPMENT_TEAM = [A-Z0-9]{6,}|<key>teamID</key>|/Users/[A-Za-z0-9_]+/|api[_-]?key *[:=]|BEGIN [A-Z ]*PRIVATE KEY|password *[:=]' \

@@ -37,7 +37,9 @@ build, made from its file and its line.
 The script keeps revisions.txt in the folder of sets: the revision of each set, which grows by one whenever the file of
 the set comes out different. Of two copies of a set, the one the app ships with and one opened on the phone, the app
 keeps the one of the higher revision. Commit revisions.txt with the sets. A set that is no longer built loses its file
-but keeps its line, so that its revisions go on growing if it comes back.
+but keeps its line, so that its revisions go on growing if it comes back. A set with no line ready for the app, a new
+one not prepared yet, gets no file; when its file from before is still there, the build stops and writes nothing.
+Only demo-set is built into DictKI/, whose every file the app ships.
 
 The preposition exercise of a word of the prepositions set leaves the first preposition out of its sentence. Its wrong
 options come from prepared/gaps.tsv: one line per unit, "<unit id> <TAB> <word> <TAB> <right> <TAB> <wrong, wrong, wrong>",
@@ -111,6 +113,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import sys
 import tempfile
 import unicodedata
@@ -137,9 +140,27 @@ def app_folder_for(sets):
     """-> the folder the files of a folder of sets are written to: the app's resources for the demo sets, which the app
     ships with, and <sets>/build/app for any other folder, the owner's own sets among them. Those never go into the
     app: they follow a textbook, and the app takes them from a file opened on the phone."""
-    if os.path.abspath(sets) == DEMO_SETS:
+    if same_folder(sets, DEMO_SETS):
         return RESOURCES
     return os.path.join(sets, 'build', 'app')
+
+
+def same_folder(a, b):
+    """Whether two paths name one folder. The file system of a Mac does not tell "Resources" from "resources"."""
+    return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
+
+
+def inside(path, folder):
+    """Whether `path` is `folder` or stands inside it, compared folder by folder rather than by spelling, after the
+    links on the way are followed."""
+    path = os.path.realpath(path)
+    while True:
+        if same_folder(path, folder):
+            return True
+        parent = os.path.dirname(path)
+        if parent == path:
+            return False
+        path = parent
 
 
 APP = app_folder_for(SETS)
@@ -1570,9 +1591,9 @@ def one_unit_per_line(everywhere):
     return infos, first
 
 
-def write_app_file(groups, dictionary, namespace, sources):
-    """`sources`: the names of the files of sets in the folder, "themen" for wortschatz_themen.md.
-    -> (counts for the report, the file of each set for the app, without its revision)"""
+def write_app_file(groups, dictionary, namespace):
+    """-> (counts for the report, the file of each set for the app, without its revision). A set with no line ready
+    for the app gets no file; main() decides what that means."""
     assert {g['file'] for g in groups} <= set(SET_ORDER), 'a set file is named neither in order.txt nor in SET_ORDER: its units would be in no block'
     everywhere = app_units(groups)
     infos, first = one_unit_per_line(everywhere)
@@ -1670,7 +1691,6 @@ def write_app_file(groups, dictionary, namespace, sources):
 
     count['gap problems'] = gap_problems
     count['few options'] = []
-    count['not ready'] = []
     count['gap tasks'] = gap_tasks
     count['phrases'] = phrase_counts
     add_verb_gaps(infos, dictionary, count)
@@ -1683,10 +1703,6 @@ def write_app_file(groups, dictionary, namespace, sources):
         mine = [g for g in groups if g['file'] == name]
         units = [i['unit'] for i in infos if i['file'] == name]
         if not units:
-            # a file of a set with no line ready for the app: a new set not prepared yet, or one emptied by mistake. It
-            # gets no file now, and the file built before stays, with its revision.
-            if name in sources:
-                count['not ready'].append(name)
             continue
         # a set with a "# " title, and the topics, hold their groups; any other set is its one group
         titled = next((g['set_title'] for g in mine if g['set_title']), None) or SET_TITLES.get(name)
@@ -1759,6 +1775,8 @@ def app_refusal(document, text):
     break them: a title of thousands of letters, or one word in many blocks of a small set."""
     if len(text.encode('utf-8')) > 32 << 20:
         return 'the file has more than 32 MB'
+    if not isinstance(document.get('revision'), int) or not 1 <= document['revision'] <= 2 ** 63 - 1:
+        return 'revision %r, where the app reads 1 to 2^63 - 1' % document.get('revision')
 
     def within(value, longest, depth=0):
         if depth > 32:
@@ -1793,12 +1811,22 @@ def app_refusal(document, text):
 
 
 def write_whole(path, text):
-    """Writes a file whole or not at all. A link that stands under the name is replaced, not the file it points to."""
+    """Writes a file whole or not at all, with the permissions the file had, or those a new file gets. A link that
+    stands under the name is replaced, not the file it points to."""
+    try:
+        before = os.lstat(path)
+        mode = stat.S_IMODE(before.st_mode) if stat.S_ISREG(before.st_mode) else None
+    except FileNotFoundError:
+        mode = None
+    if mode is None:
+        mask = os.umask(0)
+        os.umask(mask)
+        mode = 0o666 & ~mask
     handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path) or '.', prefix='.' + os.path.basename(path) + '.')
     try:
         with os.fdopen(handle, 'w', encoding='utf-8') as file:
             file.write(text)
-        os.chmod(temporary, 0o644)
+        os.chmod(temporary, mode)
         os.replace(temporary, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -1819,10 +1847,10 @@ def written_digest(path):
     return hashlib.sha256(compact(document).encode('utf-8')).hexdigest()
 
 
-def write_set_files(sets, folder, out, keep=()):
+def write_set_files(sets, folder, out):
     """Writes the file of each set into `out`, with its revision from <folder>/revisions.txt, which it keeps up to date,
-    and takes away the files of sets of this folder that are no longer built, except the sets in `keep`. Nothing is
-    written when the app would refuse one of the files.
+    and takes away the files of sets of this folder that are no longer built. Nothing is written when the app would
+    refuse one of the files.
     -> (the units of the previous files that are gone or have a new id, the sets whose revision grew, the files taken
     away)"""
     path = os.path.join(folder, 'revisions.txt')
@@ -1832,8 +1860,9 @@ def write_set_files(sets, folder, out, keep=()):
             for number, line in enumerate(source, 1):
                 if line.strip() and not line.startswith('#'):
                     fields = line.split()
-                    if len(fields) != 3 or not fields[1].isdigit() or not SET_ID.fullmatch(fields[0]):
-                        source_error(path, number, 'not "<set id> <revision> <sha256>"')
+                    if (len(fields) != 3 or not (fields[1].isascii() and fields[1].isdigit()) or int(fields[1]) < 1
+                            or not SET_ID.fullmatch(fields[0])):
+                        source_error(path, number, 'not "<set id> <revision from 1> <sha256>"')
                     known[fields[0]] = (int(fields[1]), fields[2])
     assert len({d['id'] for d in sets}) == len(sets), 'two sets have the same id'
     gone, grown, files = [], [], []
@@ -1864,7 +1893,7 @@ def write_set_files(sets, folder, out, keep=()):
         gone += sorted(de for i, de in previous.items() if i not in built)
         write_whole(target, text)
     removed = []
-    for ident in sorted(set(known) - {d['id'] for d in sets} - set(keep)):
+    for ident in sorted(set(known) - {d['id'] for d in sets}):
         stale = os.path.join(out, ident + EXTENSION)
         if not os.path.lexists(stale):
             continue
@@ -2234,30 +2263,33 @@ def self_test(dictionary):
         expect(kept[2] == [] and os.path.exists(foreign), 'a file the script did not write stays: %s' % (kept,))
     with tempfile.TemporaryDirectory() as folder:
         out = os.path.join(folder, 'app')
-        other = set_document('demo', 'verben', 1, dict(top, id='verben', children=[]), [])
-        write_set_files([demo, other], folder, out)
-        # a set whose file has no line ready keeps the file built before
-        waiting = write_set_files([demo], folder, out, keep={'demo.verben'})
-        waits = waiting[2] == [] and os.path.exists(os.path.join(out, 'demo.verben' + EXTENSION))
+        target = os.path.join(out, 'demo.themen' + EXTENSION)
+        write_set_files([demo], folder, out)
+        os.chmod(target, 0o600)
+        write_set_files([changed], folder, out)
+        kept_mode = stat.S_IMODE(os.stat(target).st_mode) == 0o600
         victim = os.path.join(folder, 'victim')
         with open(victim, 'w', encoding='utf-8') as file:
             file.write('not a set\n')
-        os.remove(os.path.join(out, 'demo.themen' + EXTENSION))
-        os.symlink(victim, os.path.join(out, 'demo.themen' + EXTENSION))
-        write_set_files([changed], folder, out)
+        os.remove(target)
+        os.symlink(victim, target)
+        write_set_files([demo], folder, out)
         with open(victim, encoding='utf-8') as file:
             untouched = file.read() == 'not a set\n'
-        expect(waits and untouched
-               and not os.path.islink(os.path.join(out, 'demo.themen' + EXTENSION)),
-               'a set with nothing ready keeps its file, and a link under the name of a file is replaced, not followed')
+        inner = os.path.join(folder, 'app', 'deeper', 'not-yet')
+        expect(kept_mode and untouched and not os.path.islink(target) and inside(inner, out) and not inside(folder, out),
+               'a file written again keeps its permissions, a link under its name is replaced, not followed, and a '
+               'folder inside another is told by the folders themselves')
     # the limits of the app: the build stops before it writes a file the app would refuse
     one = [{'id': 'a1', 'de': 'der Tisch', 'near': [], 'wrong': []}]
     many = dict(top, children=[dict(top['children'][0], id='themen/01-%02d' % n, units=['a1']) for n in range(1, 6)])
     long_title = dict(top, de='T' * 2001, children=[dict(top['children'][0], units=['a1'])])
     fine = set_document('demo', 'themen', 1, dict(top, children=[dict(top['children'][0], units=['a1'])]), one)
-    refusals = [app_refusal(d, compact(d)) for d in (set_document('demo', 'themen', 1, many, one),
-                                                     set_document('demo', 'themen', 1, long_title, one), fine)]
-    expect(refusals[0].startswith('the blocks list 5 words') and refusals[1].startswith('a text') and refusals[2] == ''
+    refusals = [app_refusal(d, compact(d)) for d in (dict(set_document('demo', 'themen', 1, many, one), revision=1),
+                                                     dict(set_document('demo', 'themen', 1, long_title, one), revision=1),
+                                                     dict(fine, revision=0), dict(fine, revision=2 ** 63), dict(fine, revision=1))]
+    expect(refusals[0].startswith('the blocks list 5 words') and refusals[1].startswith('a text')
+           and refusals[2].startswith('revision 0') and refusals[3].startswith('revision') and refusals[4] == ''
            and block_nodes('themen', {'n': 1, 'blocks': [{'id': '01-01', 'de': 'B', 'ru': 'Б'}]},
                            {('themen', 1, '01-01'): ['a1', 'a1']})[0]['units'] == ['a1'],
            'the app\'s limits are checked before writing, and a line twice in a block is listed once: %s' % refusals)
@@ -2293,9 +2325,10 @@ def main():
         APP = app_folder_for(SETS)
     if out:
         APP = out
-    if os.path.realpath(APP) == os.path.realpath(RESOURCES) and os.path.realpath(SETS) != os.path.realpath(DEMO_SETS):
-        sys.exit('only the demo sets are built into %s: the app ships whatever stands there, and the public repository '
-                 'holds it' % os.path.relpath(RESOURCES, REPO))
+    # Xcode puts every file under DictKI/ into the app
+    if inside(APP, os.path.join(REPO, 'DictKI')) and not same_folder(SETS, DEMO_SETS):
+        sys.exit('only the demo sets are built into the app\'s folder, DictKI/: the app ships whatever stands there, and '
+                 'the public repository holds it')
     # a folder of sets can give its own order of the sets
     if os.path.exists(os.path.join(SETS, 'order.txt')):
         with open(os.path.join(SETS, 'order.txt'), encoding='utf-8') as order:
@@ -2322,9 +2355,22 @@ def main():
             print(line)
         print('%d files checked: %s' % (len(files), 'no problems' if not mine and not absent else '%d problems' % (len(mine) + len(absent))))
         sys.exit(1 if mine or absent else 0)
-    sources = {os.path.basename(p)[len('wortschatz_'):-len('.md')] for p in glob.glob(os.path.join(SETS, 'wortschatz_*.md'))}
-    app, documents = write_app_file(groups, dictionary, namespace, sources)
-    gone, grown, removed = write_set_files(documents, SETS, APP, keep={set_id(namespace, n) for n in app['not ready']})
+    app, documents = write_app_file(groups, dictionary, namespace)
+    built = {d['id'] for d in documents}
+    waiting = sorted(name for name in (os.path.basename(p)[len('wortschatz_'):-len('.md')]
+                                       for p in glob.glob(os.path.join(SETS, 'wortschatz_*.md')))
+                     if set_id(namespace, name) not in built)
+    # A set with no line ready whose file is still there was emptied by mistake, or lost its prepared lines. Built
+    # without it, the sets beside it would change (their sibling prepositions) while its old file stayed; and taking
+    # that file away would take the set off the phones. So the build stops before it writes anything.
+    stuck = [name for name in waiting if os.path.lexists(os.path.join(APP, set_id(namespace, name) + EXTENSION))]
+    if stuck:
+        if '--tasks' in sys.argv[1:]:
+            print('wrote %d task files to %s' % (write_tasks(groups), os.path.relpath(TASKS, REPO)))
+        sys.exit('%s: no line is ready for the app, but the file built before is still in %s. Fill the set again, or '
+                 'delete that file to take the set away. No file of a set was written.'
+                 % (', '.join('wortschatz_%s.md' % name for name in stuck), os.path.relpath(APP, REPO)))
+    gone, grown, removed = write_set_files(documents, SETS, APP)
     for group in groups:
         for block in group['blocks']:
             for item in block['items']:
@@ -2350,9 +2396,9 @@ def main():
              prepared['units marked unsure'], prepared['units that failed the check']))
     for problem in problems:
         print('   ', problem)
-    if app['not ready']:
-        print('\nno line of these sets is ready for the app yet, so they got no file now; a file built before stays: %s'
-              % ', '.join('wortschatz_%s.md' % name for name in app['not ready']))
+    if waiting:
+        print('\nno line of these sets is ready for the app yet, so they got no file: %s'
+              % ', '.join('wortschatz_%s.md' % name for name in waiting))
     if app['few options']:
         print('\nthe exercise of these words shows fewer than three wrong options, so fewer than four buttons:')
         for word in app['few options']:
