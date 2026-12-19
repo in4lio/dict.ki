@@ -7,6 +7,8 @@ struct SettingsScreen: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @AppStorage(TrainerSound.silentKey) private var silentStudy = false
+    /// What became of a file of a set, or why a set was not deleted (`WordSetsSection`).
+    @State private var setsNote: String?
 
     var body: some View {
         @Bindable var model = model
@@ -46,7 +48,7 @@ struct SettingsScreen: View {
                     }
                     .listRowBackground(theme.surface)
 
-                    WordSetsSection()
+                    WordSetsSection(note: $setsNote)
 
                     Section(model.t("Модель", "Model")) {
                         ForEach(model.listedModels) { choice in ModelRow(choice: choice) }
@@ -75,11 +77,17 @@ struct SettingsScreen: View {
                 .navigationTitle(model.t("Настройки", "Settings"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button(model.t("Готово", "Done")) { dismiss() } } }
+                // On the list, not on a row of the sets: a row scrolled away or gone could not show it.
+                .alert(model.t("Наборы слов", "Word sets"), isPresented: Binding(get: { setsNote != nil }, set: { if !$0 { setsNote = nil } })) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(setsNote ?? "")
+                }
                 .task { await model.refreshStatuses() }
                 // The sets are read here when the trainer has not read them yet, and again when their folder changed.
                 .onAppear {
                     trainer.load(lang: model.lang)
-                    WordSetsSection.applyArguments(trainer)
+                    WordSetsSection.applyArguments(trainer, app: model) { setsNote = $0 }
                     // `-autosettingssets` scrolls to the word sets, for a screenshot: their last row to the bottom.
                     // `-autosettingsfooter` scrolls a little further, to their footer.
                     if ProcessInfo.processInfo.arguments.contains("-autosettingssets") {

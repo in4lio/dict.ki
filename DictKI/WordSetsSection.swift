@@ -10,11 +10,18 @@ struct WordSetsSection: View {
     @Environment(AppModel.self) private var app
     @Environment(TrainerModel.self) private var trainer
     @Environment(\.theme) private var theme
+    /// What became of a file of a set, or why a set was not deleted. Settings shows it: a row that is scrolled away or
+    /// gone could not.
+    @Binding var note: String?
 
     var body: some View {
+        let sets = trainer.listedSets
+        // Rows that would look the same, with one title, kind and number of words, show the set's id too.
+        let alike = Set(Dictionary(grouping: sets) { [$0.title, String($0.words), String($0.builtIn)] }
+            .values.filter { $0.count > 1 }.flatMap { $0.map(\.id) })
         Section {
-            ForEach(trainer.listedSets) { set in WordSetRow(set: set) }
-            AddSetRow().id(Self.lastRow)
+            ForEach(sets) { set in WordSetRow(set: set, showsID: alike.contains(set.id), note: $note) }
+            AddSetRow(note: $note).id(Self.lastRow)
         } header: {
             Text(app.t("Наборы слов", "Word sets"))
         } footer: {
@@ -27,9 +34,22 @@ struct WordSetsSection: View {
     /// The id of the section's last row, to scroll to.
     static let lastRow = "addWordSet"
 
+    /// Deletes a set, as `name` names it, and says why when it was not deleted.
+    static func delete(_ set: TrainerModel.ListedSet, name: String, trainer: TrainerModel, app: AppModel) -> String? {
+        do {
+            try trainer.delete(set)
+            return nil
+        } catch is TrainerModel.SetChanged {
+            return app.t("Пока был открыт вопрос, набор «\(name)» изменился. Он не удалён.",
+                         "The set “\(name)” changed while the question was open, and was not deleted.")
+        } catch {
+            return app.t("Набор «\(name)» не удалился: ", "The set “\(name)” could not be deleted: ") + error.localizedDescription
+        }
+    }
+
     /// `-autosethide <set>`, `-autosetshow <set>` and `-autosetdeletenow <set>` change a set as its button would, where
     /// nothing can tap, once a launch; `-autosetdelete <set>` asks about deleting it, for a screenshot (`WordSetRow`).
-    static func applyArguments(_ trainer: TrainerModel) {
+    static func applyArguments(_ trainer: TrainerModel, app: AppModel, note: (String?) -> Void) {
         guard !argumentsApplied else { return }
         argumentsApplied = true
         func listed(_ flag: String) -> TrainerModel.ListedSet? {
@@ -37,7 +57,7 @@ struct WordSetsSection: View {
         }
         if let set = listed("-autosethide") { trainer.hide(set.id) }
         if let set = listed("-autosetshow") { trainer.show(set.id) }
-        if let set = listed("-autosetdeletenow") { try? trainer.delete(set) }
+        if let set = listed("-autosetdeletenow") { note(delete(set, name: set.title, trainer: trainer, app: app)) }
     }
 
     @MainActor private static var argumentsApplied = false
@@ -52,10 +72,12 @@ struct WordSetRow: View {
     @Environment(TrainerModel.self) private var trainer
     @Environment(\.theme) private var theme
     let set: TrainerModel.ListedSet
-    /// The set as it was when the question about deleting it was asked; only that is deleted.
+    /// Another row looks the same, so this one shows the set's id.
+    let showsID: Bool
+    /// Why the set was not deleted, for the alert of Settings.
+    @Binding var note: String?
+    /// The set as it was when the question about deleting it was asked; only its files are deleted.
     @State private var deleting: TrainerModel.ListedSet?
-    /// What went wrong when the set was deleted.
-    @State private var failure: String?
     /// 32 points at the standard text size, larger with it, so that a large symbol is not cut by the row's edge. It is
     /// never smaller, so the tap area stays 44.
     @ScaledMetric(relativeTo: .body) private var slot: CGFloat = 32
@@ -69,7 +91,7 @@ struct WordSetRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.title)
                     .foregroundStyle(hidden ? theme.placeholder : Color.primary)
-                Text(detail)
+                Text(showsID ? detail + " · " + set.id : detail)
                     .font(.caption)
                     .foregroundStyle(trouble ? Color.red : hidden ? theme.placeholder : theme.secondaryInk)
             }
@@ -92,31 +114,21 @@ struct WordSetRow: View {
                  ? app.t("Файл не открылся, тренажёр его не показывает.", "The file did not open, and the trainer does not show it.")
                  : app.t("Прогресс сохранится. Чтобы вернуть набор, снова добавьте его файл.", "The progress is kept. To bring the set back, add its file again."))
         }
-        .alert(app.t("Наборы слов", "Word sets"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(failure ?? "")
-        }
         .onAppear { if Automation.value("-autosetdelete") == set.id, action == .delete { deleting = set } }
     }
+
+    /// The set's title, with its id when another row looks the same, so that the question and VoiceOver tell them apart.
+    private func name(_ listed: TrainerModel.ListedSet) -> String { showsID ? "\(listed.title) · \(listed.id)" : listed.title }
 
     private func question(_ listed: TrainerModel.ListedSet) -> String {
         if listed.isBroken { return app.t("Удалить файл «\(listed.title)»?", "Delete the file “\(listed.title)”?") }
         // Two sets may have one title, a demo set and one of the learner's: the number of words tells them apart.
         let words = WordCount.text(listed.words, lang: app.lang)
-        return app.t("Удалить набор «\(listed.title)» (\(words))?", "Delete the set “\(listed.title)” (\(words))?")
+        return app.t("Удалить набор «\(name(listed))» (\(words))?", "Delete the set “\(name(listed))” (\(words))?")
     }
 
     private func delete(_ listed: TrainerModel.ListedSet) {
-        do {
-            try trainer.delete(listed)
-        } catch is TrainerModel.SetChanged {
-            failure = app.t("Пока был открыт вопрос, набор «\(listed.title)» изменился. Он не удалён.",
-                            "The set “\(listed.title)” changed while the question was open, and was not deleted.")
-        } catch {
-            failure = app.t("Набор «\(listed.title)» не удалился: ", "The set “\(listed.title)” could not be deleted: ")
-                + error.localizedDescription
-        }
+        note = WordSetsSection.delete(listed, name: name(listed), trainer: trainer, app: app)
     }
 
     /// A hidden set can be shown again; a set the app ships with can be hidden; any other set, or a file of the phone
@@ -158,9 +170,9 @@ struct WordSetRow: View {
 
     @ViewBuilder private func button(_ action: Action) -> some View {
         let (icon, label): (String, String) = switch action {
-        case .hide: ("eye.slash", app.t("Скрыть набор \(set.title)", "Hide the set \(set.title)"))
-        case .show: ("eye", app.t("Показать набор \(set.title)", "Show the set \(set.title)"))
-        case .delete: ("trash", app.t("Удалить \(set.title)", "Delete \(set.title)"))
+        case .hide: ("eye.slash", app.t("Скрыть набор \(name(set))", "Hide the set \(name(set))"))
+        case .show: ("eye", app.t("Показать набор \(name(set))", "Show the set \(name(set))"))
+        case .delete: ("trash", app.t("Удалить \(name(set))", "Delete \(name(set))"))
         }
         // Not red: the question that follows has the red button, as with the models.
         Button {
@@ -184,7 +196,8 @@ private struct AddSetRow: View {
     @Environment(AppModel.self) private var app
     @Environment(TrainerModel.self) private var trainer
     @State private var choosing = false
-    @State private var note: String?
+    /// What became of the file, for the alert of Settings.
+    @Binding var note: String?
 
     var body: some View {
         Button { choosing = true } label: {
@@ -195,11 +208,6 @@ private struct AddSetRow: View {
             case .success(let url): note = trainer.importSet(from: url).message(app)
             case .failure(let error): note = app.t("Файл не открылся: ", "The file did not open: ") + error.localizedDescription
             }
-        }
-        .alert(app.t("Наборы слов", "Word sets"), isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(note ?? "")
         }
         // `-autosetsadd` opens the choice of a file, for a screenshot.
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-autosetsadd") { choosing = true } }

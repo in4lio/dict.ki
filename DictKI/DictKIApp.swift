@@ -43,7 +43,7 @@ struct DictKIApp: App {
 ///   -autosettings         open the Settings sheet at start, to check it on a screenshot
 ///   -autostyle <look>     standard | munich: the look of the app (the choice is kept, like one made in Settings)
 ///   -autolang <lang>      ru | en: the language of the interface and of the meanings (kept, like -autostyle)
-///   -automode <mode>      modelAlways | hybrid | searchOnly: how a word is looked up (kept, like -autostyle)
+///   -automode <mode>      modelAlways | hybrid | searchOnly: how a word is looked up, for this launch only
 ///   -autonofocus          do not put the cursor into the word field at start, so the keyboard stays down
 ///   -autotrainer          open the word trainer at start
 ///   -autotrainernode <id> with -autotrainer: open that set, group or block ("demo.themen/01-01")
