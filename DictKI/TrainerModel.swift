@@ -155,13 +155,13 @@ final class TrainerModel {
         return (files + hiddenSets.sorted()).joined(separator: "\n")
     }
 
-    /// The number, size and date of a file, as they are now. A file put in place of another has another number.
+    /// The number, size, date and status time of a file, as they are now. A file put in place of another has another
+    /// number, and a file written in place another status time, which no tool sets back.
     private static func stamp(of url: URL) -> String {
-        let attributes = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
-        let number = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
-        let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
-        let date = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        return "\(number) \(size) \(date)"
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return "-" }
+        func time(_ spec: timespec) -> String { "\(spec.tv_sec).\(spec.tv_nsec)" }
+        return "\(info.st_ino) \(info.st_size) \(time(info.st_mtimespec)) \(time(info.st_ctimespec))"
     }
 
     /// The bytes of a file as far as a set may reach and one more, as `TrainerSetFile.bytes(at:)` reads them, but of a
