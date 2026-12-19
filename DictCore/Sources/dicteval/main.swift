@@ -88,6 +88,8 @@ if args.first == "--check-model-delete" {
     try leftover("hf-download-0F8E2D9A-6B1C-4E3F-9A7D-2C5B8E1F4A6D.tmp", bytes: 1_000_000, old: true)
     try leftover("CFNetworkDownload_now.tmp", bytes: 1_000_000, old: false)
     try leftover("hf-download-now.tmp", bytes: 1_000, old: false)
+    // The library names its files with a UUID; another name in that form is not the library's.
+    try leftover("hf-download-notes.tmp", bytes: 1_000, old: true)
     try leftover("CFNetworkDownload_a1B2c3.bin", bytes: 1_000, old: true)
     try leftover("other.tmp", bytes: 1_000, old: true)
     try fm.createDirectory(at: tmp.appendingPathComponent("CFNetworkDownload_dir.tmp"), withIntermediateDirectories: true)
@@ -99,7 +101,8 @@ if args.first == "--check-model-delete" {
     expect(!fm.fileExists(atPath: tmp.appendingPathComponent("hf-download-0F8E2D9A-6B1C-4E3F-9A7D-2C5B8E1F4A6D.tmp").path),
            "an old finished file that did not reach the model's folder is removed")
     expect(freedTmp >= 3_000_000 && freedTmp < 3_300_000, "removing them reports the freed size: \(freedTmp) bytes")
-    for kept in ["CFNetworkDownload_now.tmp", "hf-download-now.tmp", "CFNetworkDownload_a1B2c3.bin", "other.tmp", "CFNetworkDownload_dir.tmp"] {
+    for kept in ["CFNetworkDownload_now.tmp", "hf-download-now.tmp", "hf-download-notes.tmp", "CFNetworkDownload_a1B2c3.bin", "other.tmp",
+                 "CFNetworkDownload_dir.tmp"] {
         expect(fm.fileExists(atPath: tmp.appendingPathComponent(kept).path), "kept in the temporary folder: \(kept)")
     }
     expect((try? fm.destinationOfSymbolicLink(atPath: tmp.appendingPathComponent("CFNetworkDownload_link.tmp").path)) != nil
@@ -215,14 +218,21 @@ if let i = args.firstIndex(of: "--lookup"), i + 1 < args.count {
     exit(0)
 }
 // A phrase as the app sends it, then questions about it in the same dialogue: the phrase should get its translation
-// alone, and the questions their answers. Usage: ... --phrase-ask "<phrase>" ["<question>"...]
+// alone, and the questions their answers. A question written "new:<question>" goes to a dialogue started anew, as in
+// the app after another model was chosen. Usage: ... --phrase-ask "<phrase>" ["<question>"...]
 if let i = args.firstIndex(of: "--phrase-ask"), i + 1 < args.count {
     guard let model else { print("--phrase-ask needs a model"); exit(2) }
     let phrase = args[i + 1]
-    let session = engine.chatSession(for: .phrase(phrase, engine.retriever.retrieve(phrase).wordHits), lang: lang, model: model, useTools: false)
+    let context = ChatContext.phrase(phrase, engine.retriever.retrieve(phrase).wordHits)
+    var session = engine.chatSession(for: context, lang: lang, model: model, useTools: false)
     let questions = Array(args[(i + 2)...].prefix(while: { !$0.hasPrefix("--") }))
-    for (n, prompt) in ([phrase] + questions).enumerated() {
+    for (n, asked) in ([phrase] + questions).enumerated() {
         var last = ""
+        var prompt = asked
+        if n > 0, asked.hasPrefix("new:") {
+            session = engine.chatSession(for: context, lang: lang, model: model, useTools: false)
+            prompt = engine.followUpPrompt(String(asked.dropFirst("new:".count)), context: context, lang: lang)
+        }
         let stream = n == 0 ? engine.stream(session, prompt: engine.phrasePrompt(phrase, lang: lang), lang: lang, remindLanguage: false)
                             : engine.stream(session, prompt: prompt, lang: lang)
         do { for try await text in stream { last = text } } catch { last = "ERROR: \(error)" }

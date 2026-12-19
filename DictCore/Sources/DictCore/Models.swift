@@ -93,6 +93,11 @@ public final class ModelProvider: @unchecked Sendable {
     public static let shared = ModelProvider()
     private let lock = NSLock()
     private var mlxModels: [ModelChoice: MLXLanguageModel] = [:]
+    /// The open models that passed the memory check and loaded since they were last unloaded. Preparing one of them
+    /// again checks nothing: its own memory would count as taken. The library unloads a model only when asked.
+    private var loaded: Set<ModelChoice> = []
+    /// Raised for a model each time it is unloaded, so that a load that was under way then does not count as loaded.
+    private var unloads: [ModelChoice: Int] = [:]
 
     public static var isSimulator: Bool {
         #if targetEnvironment(simulator)
@@ -163,12 +168,18 @@ public final class ModelProvider: @unchecked Sendable {
         return await MainActor.run { MLXDownloadProgress.shared.download(forModelID: id)?.fractionCompleted }
     }
 
-    /// Downloads (if needed) and loads an open model. Needs the network once.
-    public func prepare(_ choice: ModelChoice) async throws {
-        guard let m = mlx(choice), !Self.isSimulator else { return }
+    /// Downloads (if needed) and loads an open model, after the memory check. Needs the network once. True when it
+    /// loaded the model now; false when the model was loaded already, or is not an open model.
+    @discardableResult
+    public func prepare(_ choice: ModelChoice) async throws -> Bool {
+        guard let m = mlx(choice), !Self.isSimulator else { return false }
+        let generation: Int? = lock.withLock { loaded.contains(choice) ? nil : unloads[choice, default: 0] }
+        guard let generation else { return false }
         try Self.checkMemory(for: choice)
         try Self.checkSpace(for: choice, stored: storedBytes(of: choice))
         try await m.preload()
+        lock.withLock { if unloads[choice, default: 0] == generation { _ = loaded.insert(choice) } }
+        return true
     }
 
     /// Downloads the files of an open model without loading it into memory; it is loaded when it is chosen
@@ -177,14 +188,18 @@ public final class ModelProvider: @unchecked Sendable {
     /// ones the library's own loader fetches, into the same folder. Needs the network.
     ///
     /// `makingRoom` runs after the memory check and before the space check. It deletes the models the learner agreed
-    /// to delete before the download, so they go only for a model that can run on the phone.
+    /// to delete before the download, so they go only for a model that can run on the phone. `checked` runs when the
+    /// checks have passed and the files are about to be fetched: the model in use may be loaded again then, since
+    /// the download itself takes no memory.
     public func download(_ choice: ModelChoice, makingRoom: (@Sendable () async throws -> Void)? = nil,
+                         checked: (@Sendable () async -> Void)? = nil,
                          progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let configuration = choice.mlxConfiguration, !Self.isSimulator else { return }
         await unloadAll()
         try Self.checkMemory(for: choice)
         try await makingRoom?()
         try Self.checkSpace(for: choice, stored: storedBytes(of: choice))
+        await checked?()
         _ = try await MLXLMCommon.resolve(configuration: configuration, from: #hubDownloader(), useLatest: false) { p in
             progress(p.fractionCompleted)
         }
@@ -203,13 +218,13 @@ public final class ModelProvider: @unchecked Sendable {
         return max(0, Int64(gb * 1_000_000_000) - stored - free)
     }
 
-    /// Free space for the app's files, in bytes; nil where the system does not say.
+    /// Free space for the app's files, in bytes; nil where the system does not say. A full phone says 0.
     static var freeSpaceBytes: Int64? {
         #if os(iOS)
         guard let free = try? URL(fileURLWithPath: NSHomeDirectory())
-            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-              free > 0 else { return nil }
-        return free
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+        else { return nil }
+        return max(0, free)
         #else
         return nil
         #endif
@@ -226,14 +241,22 @@ public final class ModelProvider: @unchecked Sendable {
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .totalFileAllocatedSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return 0 }
         var freed: Int64 = 0
-        for file in files where file.pathExtension == "tmp"
-            && (file.lastPathComponent.hasPrefix("CFNetworkDownload_") || file.lastPathComponent.hasPrefix("hf-download-")) {
+        for file in files where isLeftoverDownload(file.lastPathComponent) {
             guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   let changed = values.contentModificationDate, changed < date,
                   (try? FileManager.default.removeItem(at: file)) != nil else { continue }
             freed += Int64(values.totalFileAllocatedSize ?? 0)
         }
         return freed
+    }
+
+    /// The names the downloads give their files: `CFNetworkDownload_<letters>.tmp` from URLSession, and
+    /// `hf-download-<UUID>.tmp` from the library.
+    static func isLeftoverDownload(_ name: String) -> Bool {
+        guard name.hasSuffix(".tmp") else { return false }
+        if name.hasPrefix("CFNetworkDownload_") { return true }
+        guard name.hasPrefix("hf-download-") else { return false }
+        return UUID(uuidString: String(name.dropFirst("hf-download-".count).dropLast(".tmp".count))) != nil
     }
 
     public struct NotEnoughSpace: LocalizedError {
@@ -305,9 +328,10 @@ public final class ModelProvider: @unchecked Sendable {
     static func checkMemory(for choice: ModelChoice) throws {
         #if os(iOS)
         guard let gb = choice.downloadGB else { return }
+        // 0 means the app is at its limit already.
         let available = Double(os_proc_available_memory())
         let needed = memoryNeeded(downloadGB: gb)
-        if available > 0, needed > available {
+        if needed > available {
             throw NotEnoughMemory(neededGB: needed / 1_000_000_000, availableGB: available / 1_000_000_000)
         }
         #endif
@@ -317,6 +341,10 @@ public final class ModelProvider: @unchecked Sendable {
     /// freed buffers for reuse, and the memory check would count them as taken, so they are freed too. An answer that
     /// is being written keeps its model until it ends; the app stops it first.
     public func unloadAll() async {
+        lock.withLock {
+            for choice in ModelChoice.allCases { unloads[choice, default: 0] += 1 }
+            loaded.removeAll()
+        }
         await MLXLanguageModel.evictAll()
         if !Self.isSimulator { MLX.Memory.clearCache() }
     }
@@ -339,6 +367,10 @@ public final class ModelProvider: @unchecked Sendable {
     /// Unloads an open model and deletes its downloaded files. The model can be downloaded again later.
     public func delete(_ choice: ModelChoice) async throws {
         guard let m = mlx(choice) else { return }
+        lock.withLock {
+            unloads[choice, default: 0] += 1
+            loaded.remove(choice)
+        }
         await m.evict()
         try Self.removeStorage(forModelID: m.modelID)
     }

@@ -128,6 +128,7 @@ struct ModelRow: View {
                 }
                 let text = detail(status)
                 if !text.isEmpty { Text(text).font(.caption).foregroundStyle(theme.secondaryInk) }
+                if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if let note = choice.note { Text(model.lang == .ru ? note.ru : note.en).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if case .downloading(let f)? = status { ProgressView(value: f) }
             }

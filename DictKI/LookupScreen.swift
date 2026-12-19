@@ -429,6 +429,7 @@ struct LookupScreen: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 10) {
             ModelStatusLine()
+            if let failed = model.modelNotes[model.modelChoice] { Text(failed).font(.footnote) }
             if model.statuses[model.modelChoice] == .needsDownload, let gb = model.modelChoice.downloadGB {
                 // The same button as in Settings: it asks about the other open models on the phone.
                 ModelDownloadButton(choice: model.modelChoice) {

@@ -29,13 +29,29 @@ extension DictEngine {
         lang == .ru ? "Переведи эту фразу: «\(phrase)»" : "Translate this phrase: “\(phrase)”"
     }
 
+    /// A question about a phrase or about a word the dictionary lacks, sent to a dialogue that starts anew: after
+    /// another model was chosen, after an error, or when the phrase was looked up without a model. That dialogue has
+    /// not seen the first turn, so the question names what it is about (the second review, 19 December 2026). A word
+    /// of the dictionary needs nothing: its record is in the instructions.
+    public func followUpPrompt(_ question: String, context: ChatContext, lang: ExplainLang) -> String {
+        switch context {
+        case .entry: return question
+        case .phrase(let phrase, _):
+            return lang == .ru ? "Вопрос о фразе «\(phrase)»: \(question)" : "A question about the phrase “\(phrase)”: \(question)"
+        case .unknown(let word):
+            return lang == .ru ? "Вопрос о слове «\(word)»: \(question)" : "A question about the word “\(word)”: \(question)"
+        }
+    }
+
     /// Streams cumulative text for one turn of a session.
     public func stream(_ session: LanguageModelSession, prompt: String, lang: ExplainLang, maxTokens: Int = 260,
                        remindLanguage: Bool = true) -> AsyncThrowingStream<String, Error> {
         // Smaller models drift into German when the record and the word are German; a closing reminder keeps the language.
         let prompt = remindLanguage ? prompt + (lang == .ru ? "\n(Ответь по-русски.)" : "\n(Answer in English.)") : prompt
         return AsyncThrowingStream { continuation in
+            let id = UUID()
             let task = Task {
+                defer { Generations.shared.remove(id) }
                 do {
                     let stream = session.streamResponse(to: prompt, options: GenerationOptions(temperature: 0.3, maximumResponseTokens: maxTokens))
                     for try await snapshot in stream { continuation.yield(snapshot.content) }
@@ -44,12 +60,43 @@ extension DictEngine {
                     continuation.finish(throwing: error)
                 }
             }
+            Generations.shared.add(id, task)
             continuation.onTermination = { _ in task.cancel() }
         }
     }
 
-    /// Loads the model's weights and compiles its kernels ahead of the first query.
+    /// Compiles the model's kernels ahead of the first query. Apple's model gets the system's prewarm. An open model
+    /// writes one word to a short prompt instead: the library's own prewarm runs out of reach to its end, and it loads
+    /// the model again if the model was unloaded meanwhile (the second review, 19 December 2026). The word is written
+    /// as an answer (`Generations`), so choosing another model stops it and waits for it. Call it once the model has
+    /// loaded.
     public func prewarm(model: any LanguageModel) {
-        LanguageModelSession(model: model, instructions: Self.resolverInstructions).prewarm()
+        let session = LanguageModelSession(model: model, instructions: Self.resolverInstructions)
+        guard !(model is SystemLanguageModel) else { session.prewarm(); return }
+        let word = stream(session, prompt: "Hallo", lang: .en, maxTokens: 1, remindLanguage: false)
+        Task {
+            do { for try await _ in word {} } catch {}
+        }
+    }
+}
+
+/// The answers the models are writing now, from `stream` and `answer`. A model stays in memory until its answer has
+/// ended, also after it is unloaded, so the app stops them and waits before it checks the memory for another model
+/// (19 December 2026).
+public final class Generations: @unchecked Sendable {
+    public static let shared = Generations()
+    private let lock = NSLock()
+    private var running: [UUID: Task<Void, Never>] = [:]
+
+    func add(_ id: UUID, _ task: Task<Void, Never>) { lock.withLock { running[id] = task } }
+    func remove(_ id: UUID) { _ = lock.withLock { running.removeValue(forKey: id) } }
+
+    /// Cancels every answer being written and waits until all of them have ended. An answer that ended before it was
+    /// added stays listed until this runs; waiting for it costs nothing.
+    public func stopAll() async {
+        let tasks = lock.withLock { running }
+        for task in tasks.values { task.cancel() }
+        for task in tasks.values { await task.value }
+        lock.withLock { for id in tasks.keys { running[id] = nil } }
     }
 }

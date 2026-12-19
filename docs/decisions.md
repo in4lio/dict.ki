@@ -120,7 +120,10 @@ the runs are in `experiments/answer-experiment/`.
 A phrase gets its translation only (19 December 2026). The prompt asked for one short note on grammar after it, and
 the small models made such notes up. Judged again together with the old answers, the whole answer rose from 45 to 54
 points of 60 with Gemma 4 E2B and from 48 to 55 with E4B, and the translation alone did not get worse. A question
-about the phrase still gets an answer.
+about the phrase still gets an answer. The instructions still say to answer in the app's language, although a
+Russian phrase is translated into German: a role without that line, or one that names the direction of the
+translation, made the answers worse (E2B dropped the full stop, echoed the German or listed other wordings), and so
+did the phrase in the instructions. A dialogue started anew gets the phrase with the question instead.
 
 Gemma 4 E2B is the recommended model: it is fast and knows German grammar well, and it fits on more phones than E4B.
 Settings leaves out a model only when it surely cannot run on the phone: its files, loaded into memory whole, are
@@ -130,12 +133,18 @@ that is being written and unloads the models, so that their memory counts as fre
 refused when the estimate (files × 1.08 + 0.3 GB, in decimal gigabytes like the memory) is more than the memory left,
 and the download also when the phone lacks the space. A model that did not load says why in Settings and is not used
 until it is chosen again: an answer would load it without the check. Only the iPhone 17 Pro has been measured.
+Loads run one after another, and an answer waits for the load under way: an open model answers only once its
+load has passed the check. The app also waits until the answers being written have ended, not only stops them,
+since an answer holds its model in memory after the model is unloaded.
 
 When other open models are on the phone, Download asks whether to delete them (19 December 2026), in Settings and on
 the empty word screen alike. They go after the new model has loaded, so a failed download leaves them working, and
 when the new model does not load, the model chosen before comes back. When the phone has no room for both, they go
 before the download, once the memory check has passed. A download cut short leaves files of up to several gigabytes
-in the app's temporary folder; the app removes those of earlier runs when it starts.
+in the app's temporary folder; the app removes those of earlier runs when it starts. A model chosen while a
+download runs stays chosen, and then nothing is deleted for that download. Downloading a model again takes it off
+the deletions agreed for other downloads. A failed download says why on the model's row and keeps its Download
+button.
 
 A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
 0 of 4 cases.

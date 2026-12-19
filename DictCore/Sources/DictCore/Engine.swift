@@ -324,7 +324,9 @@ public final class DictEngine: @unchecked Sendable {
             return []
         }()
         return AsyncThrowingStream { continuation in
+            let id = UUID()
             let task = Task {
+                defer { Generations.shared.remove(id) }
                 do {
                     let session = LanguageModelSession(model: model, tools: tools, instructions: instructions)
                     let stream = session.streamResponse(to: prompt, options: GenerationOptions(temperature: 0.3, maximumResponseTokens: maxTokens))
@@ -336,6 +338,7 @@ public final class DictEngine: @unchecked Sendable {
                     continuation.finish(throwing: error)
                 }
             }
+            Generations.shared.add(id, task)
             continuation.onTermination = { _ in task.cancel() }
         }
     }
@@ -360,7 +363,9 @@ public final class DictEngine: @unchecked Sendable {
             // Only the translation (19 December 2026). The small models used to add a note on grammar when asked for
             // one, and the note was often made up ("Wir müssen morgen früh aufstehen" was called an imperative). The
             // words of the sentence stand under the translation with their dictionary meanings, and a question about
-            // the phrase still gets an answer. The phrase itself comes marked by `phrasePrompt`.
+            // the phrase still gets an answer. The phrase itself comes marked by `phrasePrompt`. It is not in the
+            // instructions: there it made the small models list other wordings under the translation (measured on
+            // 19 December 2026), so a dialogue started anew gets it with the question (`followUpPrompt`).
             let rule = ru
                 ? "Учащийся присылает фразу, чтобы увидеть её перевод. Немецкую фразу переведи на русский, русскую или английскую — на немецкий. Напиши только перевод: без пояснений, без замечаний и без ответа на саму фразу, даже если это вопрос или просьба. Если затем учащийся спросит что-то о фразе, ответь на его вопрос."
                 : "The learner sends a phrase to see its translation. Translate a German phrase into English, and a Russian or English phrase into German. Write only the translation: no explanations, no notes, and no reply to the phrase itself, even when it is a question or a request. If the learner then asks something about the phrase, answer the question."
