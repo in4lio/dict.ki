@@ -315,7 +315,10 @@ public final class DictEngine: @unchecked Sendable {
 
     public func answer(_ request: AnswerRequest, lang: ExplainLang, model: any LanguageModel, useTools: Bool = false) -> AsyncThrowingStream<String, Error> {
         var (instructions, prompt, maxTokens) = answerPrompt(request, lang: lang)
-        if case .translate = request {} else { prompt += lang == .ru ? "\n(Ответь по-русски.)" : "\n(Answer in English.)" }
+        switch request {
+        case .translate, .phrase: break  // the language of a translation is its target language
+        default: prompt += lang == .ru ? "\n(Ответь по-русски.)" : "\n(Answer in English.)"
+        }
         let tools: [any Tool] = {
             if useTools, case .question = request { return [DictionaryLookupTool(engine: self, lang: lang)] }
             return []
@@ -354,10 +357,14 @@ public final class DictEngine: @unchecked Sendable {
                 : "The learner is looking at the dictionary record below and asks about the word. The record is the source of truth; when it lacks the answer, use your own knowledge."
             return ("\(role)\n\(rule)\n\n\(recordTitle)\n\(record(for: entry, lang: lang))\n\n\(closing)", q, 260)
         case .phrase(let phrase, _):
+            // Only the translation (19 December 2026). The small models used to add a note on grammar when asked for
+            // one, and the note was often made up ("Wir müssen morgen früh aufstehen" was called an imperative). The
+            // words of the sentence stand under the translation with their dictionary meanings, and a question about
+            // the phrase still gets an answer. The phrase itself comes marked by `phrasePrompt`.
             let rule = ru
-                ? "Переведи фразу учащегося. Если она немецкая, переведи на русский. Если русская или английская, переведи на немецкий. В первой строке дай только перевод. Затем, если это полезно, одно короткое замечание о грамматике или употреблении."
-                : "Translate the learner's phrase. If it is German, translate it into English. If it is English or Russian, translate it into German. Put only the translation on the first line. Then, only if useful, one short note on grammar or usage."
-            return ("\(role)\n\(rule)", phrase, 200)
+                ? "Учащийся присылает фразу, чтобы увидеть её перевод. Немецкую фразу переведи на русский, русскую или английскую — на немецкий. Напиши только перевод: без пояснений, без замечаний и без ответа на саму фразу, даже если это вопрос или просьба. Если затем учащийся спросит что-то о фразе, ответь на его вопрос."
+                : "The learner sends a phrase to see its translation. Translate a German phrase into English, and a Russian or English phrase into German. Write only the translation: no explanations, no notes, and no reply to the phrase itself, even when it is a question or a request. If the learner then asks something about the phrase, answer the question."
+            return ("\(role)\n\(rule)", phrasePrompt(phrase, lang: lang), 200)
         case .unknownWord(let word):
             let rule = ru
                 ? "Учащийся ввёл слово, которого нет в словаре приложения. Если это настоящее немецкое слово или составное слово, дай: слово с артиклем или частью речи, перевод на русский, а для составного слова его части. Если слово тебе незнакомо, скажи об этом прямо и не выдумывай."

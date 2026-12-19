@@ -410,11 +410,12 @@ final class AppModel {
                     }
                     if !rows.isEmpty { blocks.append(Block(kind: .words(rows), timing: timing)) }
                 }
+                let prompt = engine.phrasePrompt(text, lang: lang)
                 if activeModel != nil || demoText != nil {
-                    runChat(prompt: text, title: t("Перевод", "Translation"), unverified: false) { addWords($0) }
+                    runChat(prompt: prompt, title: t("Перевод", "Translation"), unverified: false, remindLanguage: false) { addWords($0) }
                 } else {
                     // Without a model there is no translation; the words are shown with their first meanings.
-                    runChat(prompt: text, title: t("Перевод", "Translation"), unverified: false)
+                    runChat(prompt: prompt, title: t("Перевод", "Translation"), unverified: false, remindLanguage: false)
                     addWords(nil)
                 }
             case .unknown:
@@ -693,7 +694,7 @@ final class AppModel {
     }
 
     /// `then` gets the finished answer, unless the feed was cleared while the model wrote.
-    private func runChat(prompt: String, title: String?, unverified: Bool, then: ((String) -> Void)? = nil) {
+    private func runChat(prompt: String, title: String?, unverified: Bool, remindLanguage: Bool = true, then: ((String) -> Void)? = nil) {
         if let demoText { runStream(demoStream(demoText), title: title, unverified: unverified, then: then); return }
         guard let engine, let context = chatContext else { return }
         guard let model = activeModel else {
@@ -702,7 +703,7 @@ final class AppModel {
         }
         if chatSession == nil { chatSession = engine.chatSession(for: context, lang: lang, model: model, useTools: false) }
         guard let session = chatSession else { return }
-        runStream(engine.stream(session, prompt: prompt, lang: lang), title: title, unverified: unverified, then: then)
+        runStream(engine.stream(session, prompt: prompt, lang: lang, remindLanguage: remindLanguage), title: title, unverified: unverified, then: then)
     }
 
     private func runStream(_ stream: AsyncThrowingStream<String, Error>, title: String?, unverified: Bool, then: ((String) -> Void)? = nil) {

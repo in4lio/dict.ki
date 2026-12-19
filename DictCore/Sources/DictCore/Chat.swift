@@ -21,10 +21,19 @@ extension DictEngine {
         return LanguageModelSession(model: model, tools: tools, instructions: instructions)
     }
 
+    /// The first turn of a dialogue about a phrase. The phrase is marked as text to translate, so that a question or a
+    /// request in it is translated, not answered ("Kannst du mir bitte helfen?" got "Конечно, помогу."); with a bare
+    /// "Переведи:" Gemma 4 E2B returned "Wie spät ist es?" untranslated. The turn goes to `stream` without the reminder
+    /// of the answer language: a Russian or English phrase is put into German.
+    public func phrasePrompt(_ phrase: String, lang: ExplainLang) -> String {
+        lang == .ru ? "Переведи эту фразу: «\(phrase)»" : "Translate this phrase: “\(phrase)”"
+    }
+
     /// Streams cumulative text for one turn of a session.
-    public func stream(_ session: LanguageModelSession, prompt: String, lang: ExplainLang, maxTokens: Int = 260) -> AsyncThrowingStream<String, Error> {
+    public func stream(_ session: LanguageModelSession, prompt: String, lang: ExplainLang, maxTokens: Int = 260,
+                       remindLanguage: Bool = true) -> AsyncThrowingStream<String, Error> {
         // Smaller models drift into German when the record and the word are German; a closing reminder keeps the language.
-        let prompt = prompt + (lang == .ru ? "\n(Ответь по-русски.)" : "\n(Answer in English.)")
+        let prompt = remindLanguage ? prompt + (lang == .ru ? "\n(Ответь по-русски.)" : "\n(Answer in English.)") : prompt
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {

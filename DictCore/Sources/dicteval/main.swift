@@ -3,6 +3,7 @@ import Foundation
 import FoundationModels
 
 // Usage: dicteval <dict.sqlite> <model|none> [ru|en] [--verbose] [--always] [--ask "<word>" "<question>"] [--lookup "<input>"]
+//                 [--phrase-ask "<phrase>" ["<question>"...]]
 //        dicteval --check-model-delete
 //        dicteval --check-trainer <file or folder of sets>...
 //        dicteval --model-status
@@ -200,6 +201,22 @@ if let i = args.firstIndex(of: "--lookup"), i + 1 < args.count {
     print(String(format: "search %.1f ms, model %.0f ms", r.retrieval.elapsedMs, r.modelMs ?? 0), r.modelNote ?? "")
     if case .phrase = r.outcome { await printStream(.phrase(args[i + 1], wordHits: r.retrieval.wordHits)) }
     if case .unknown = r.outcome { await printStream(.unknownWord(args[i + 1])) }
+    exit(0)
+}
+// A phrase as the app sends it, then questions about it in the same dialogue: the phrase should get its translation
+// alone, and the questions their answers. Usage: ... --phrase-ask "<phrase>" ["<question>"...]
+if let i = args.firstIndex(of: "--phrase-ask"), i + 1 < args.count {
+    guard let model else { print("--phrase-ask needs a model"); exit(2) }
+    let phrase = args[i + 1]
+    let session = engine.chatSession(for: .phrase(phrase, engine.retriever.retrieve(phrase).wordHits), lang: lang, model: model, useTools: false)
+    let questions = Array(args[(i + 2)...].prefix(while: { !$0.hasPrefix("--") }))
+    for (n, prompt) in ([phrase] + questions).enumerated() {
+        var last = ""
+        let stream = n == 0 ? engine.stream(session, prompt: engine.phrasePrompt(phrase, lang: lang), lang: lang, remindLanguage: false)
+                            : engine.stream(session, prompt: prompt, lang: lang)
+        do { for try await text in stream { last = text } } catch { last = "ERROR: \(error)" }
+        print("> \(prompt)\n\(last)\n")
+    }
     exit(0)
 }
 if let i = args.firstIndex(of: "--ask"), i + 2 < args.count {
