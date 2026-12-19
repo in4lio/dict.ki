@@ -1035,6 +1035,10 @@ final class AppModel {
     /// how much of the model is on the phone.
     private func downloadStopped(_ choice: ModelChoice) async {
         ModelLog.note("download \(choice.rawValue): stopped")
+        // The stop of the weights ends first, joined if it is under way: until what the system kept is saved, a download
+        // of them is still under way, and the row must not hand it on as one no one stopped (the sixth review,
+        // 19 December 2026).
+        if let repo = ModelProvider.shared.repoID(of: choice) { await ModelDownloads.shared.pause(repo: repo) }
         await downloadEnded(choice, note: nil)
     }
 
@@ -1440,6 +1444,8 @@ final class AppModel {
                 if !ended, let open {
                     setRows({ $0.translation = nil; $0.live = false }, where: [batch[open - 1].id])
                 }
+                // What came back is whole: Clear and Undo during the retries that follow keep it (the sixth review).
+                setRows({ if $0.translation != nil { $0.pending = false } }, where: Set(batch.map(\.id)))
             }
             await ask(missing)
             // A number that did not come back: that sentence alone, once.
