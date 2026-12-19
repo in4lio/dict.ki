@@ -168,6 +168,7 @@ final class AppModel {
 
     init() {
         let d = UserDefaults.standard
+        d.removeObject(forKey: "modelDownloadAnswers")
         // English is the default since 15 December 2026 (the owner's decision); a language chosen in Settings is kept.
         lang = ExplainLang(rawValue: d.string(forKey: "lang") ?? "") ?? .en
         modelChoice = ModelChoice(rawValue: d.string(forKey: "model") ?? "") ?? .gemma4_e2b
@@ -275,13 +276,15 @@ final class AppModel {
     /// 2026: Continue asked it every time). What lapses for the agreements lapses here too: choosing a model drops the
     /// deletions of the other answers, and a model kept, downloaded or deleted since is taken off them, so Continue
     /// asks about it (the review of 19 December 2026). A consent to delete before the download, given for want of
-    /// room, is not kept. The answer goes once nothing is left to go on with: the model is in place, or nothing of it
-    /// is on the phone.
+    /// room, is not kept. The newest answer wins: the models it deletes are taken off the keeps of the earlier ones, as
+    /// the ones it keeps are taken off their deletions. The answer goes once nothing is left to go on with: the model is
+    /// in place, or nothing of it is on the phone.
     struct DownloadAnswer: Codable, Equatable {
         var replacing: [ModelChoice]
         var keeping: [ModelChoice]
     }
-    private static let answersKey = "modelDownloadAnswers"
+    /// The second form: what a build of that evening without the rules above kept is not read (`init`).
+    private static let answersKey = "modelDownloadAnswers.2"
     private var downloadAnswers: [ModelChoice: DownloadAnswer] {
         get {
             guard let data = UserDefaults.standard.data(forKey: Self.answersKey) else { return [:] }
@@ -542,6 +545,7 @@ final class AppModel {
         // The checks may have let go of the last record kept from an earlier run (the fourth review).
         chooseAtFirstLaunch()
         removeLeftoverDownloads()
+        pruneAnswers()
         warmUp()
     }
 
@@ -586,12 +590,22 @@ final class AppModel {
     }
 
     /// Takes `models` off every answer kept for a download, the ones to keep too: a model deleted or downloaded since an
-    /// answer was given is not covered by it.
-    private func forgetInAnswers(_ models: Set<ModelChoice>) {
+    /// answer was given is not covered by it. `keepsOnly`: off the keeps alone, for a newer answer that deletes them.
+    private func forgetInAnswers(_ models: Set<ModelChoice>, keepsOnly: Bool = false) {
         var answers = downloadAnswers
         for key in answers.keys {
-            answers[key]?.replacing.removeAll { models.contains($0) }
+            if !keepsOnly { answers[key]?.replacing.removeAll { models.contains($0) } }
             answers[key]?.keeping.removeAll { models.contains($0) }
+        }
+        if answers != downloadAnswers { downloadAnswers = answers }
+    }
+
+    /// At launch, once the downloads of earlier runs are settled: the answers of downloads that have nothing left to go
+    /// on with go.
+    private func pruneAnswers() {
+        var answers = downloadAnswers
+        for key in answers.keys where !downloads.contains(key) && (statuses[key] == .ready || haveBytes(key) <= 1_000_000) {
+            answers[key] = nil
         }
         if answers != downloadAnswers { downloadAnswers = answers }
     }
@@ -962,6 +976,7 @@ final class AppModel {
         // Downloading a model, or keeping it in the question, means the learner wants it.
         revokeDeletions(of: Set(kept + [choice]))
         forgetInAnswers([choice])
+        if !old.isEmpty { forgetInAnswers(Set(old), keepsOnly: true) }
         // A download without a question, when there was nothing to ask or no room even for it alone, keeps the answer
         // there was.
         if deleteFirst {
@@ -1107,8 +1122,8 @@ final class AppModel {
         downloads.remove(choice)
         await refreshStatuses()
         // Nothing left to go on with: the model is in place (stopped just as its files were complete), or nothing of it
-        // is on the phone.
-        if statuses[choice] == .ready || haveBytes(choice) <= 1_000_000 { downloadAnswers[choice] = nil }
+        // is on the phone. Not when a new download of it began meanwhile: its answer is its own.
+        if !downloads.contains(choice), statuses[choice] == .ready || haveBytes(choice) <= 1_000_000 { downloadAnswers[choice] = nil }
         reconcile(choice)
     }
 

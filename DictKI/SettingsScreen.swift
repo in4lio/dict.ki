@@ -181,7 +181,12 @@ struct ModelRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { if model.canChoose(choice) { model.modelChoice = choice } }
+        // A tap on the model in use changes nothing: choosing it again called off what was agreed for the downloads of
+        // the other models. One that did not load is tried again.
+        .onTapGesture {
+            guard model.canChoose(choice) else { return }
+            if model.modelChoice != choice || ![.ready, .notNeeded].contains(model.statuses[choice]) { model.modelChoice = choice }
+        }
         .accessibilityAddTraits(model.modelChoice == choice ? .isSelected : [])
     }
 
