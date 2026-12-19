@@ -57,6 +57,13 @@ struct Toast: Equatable {
     var undo = false
 }
 
+/// A model task that stopped for a reason the app words itself.
+struct ModelTaskError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
 @MainActor
 @Observable
 final class AppModel {
@@ -147,9 +154,22 @@ final class AppModel {
     /// Downloads started with the Download button. `download` keeps their status itself, as the download reports
     /// progress, so a status read in between must not replace it with a snapshot that nobody updates afterwards.
     private var downloads: Set<ModelChoice> = []
-    /// Open models the learner agreed to delete, by the model that replaces them. They go once that model has loaded,
-    /// so a download that fails or a model that does not fit leaves them working.
-    private var replaced: [ModelChoice: [ModelChoice]] = [:]
+    /// Why an open model did not load in this run. Its row says so, and the model is not used: an answer or a prewarm
+    /// would load it without the memory check, and iOS ends an app that takes more memory than it may. Choosing the
+    /// model again tries again; deleting or downloading it clears the note.
+    private var loadFailures: [ModelChoice: String] = [:]
+    /// What the first load of a model that has just downloaded settles. When it loads, the open models the learner
+    /// agreed to delete for it go. When it does not, they stay, and the model chosen before the download comes back.
+    /// Choosing another model, deleting this one or downloading it again drops the entry: the agreement was for this
+    /// download only.
+    private struct AfterDownload {
+        let delete: [ModelChoice]
+        let previous: ModelChoice
+    }
+    private var afterDownload: [ModelChoice: AfterDownload] = [:]
+    /// Counts the loads `warmUp` starts. Only the newest one settles anything: an older one was cancelled when the
+    /// models were unloaded, or belongs to a model that is no longer chosen.
+    private var loadSerial = 0
     /// When this run of the app started: temporary files older than that are left over from earlier runs.
     private let launched = Date()
 
@@ -173,9 +193,32 @@ final class AppModel {
     func refreshStatuses() async {
         for choice in ModelChoice.allCases {
             let status = await ModelProvider.shared.status(of: choice)
-            if !downloads.contains(choice) { statuses[choice] = status }
+            guard !downloads.contains(choice) else { continue }
+            // The library takes a model whose files are on the phone for ready, also when it did not load.
+            if status == .ready, let why = loadFailures[choice] { statuses[choice] = .unavailable(why) } else { statuses[choice] = status }
         }
         await refreshStorage()
+    }
+
+    /// Whether a tap on a model's row chooses it: it is ready or needs nothing, or it did not load and may be tried
+    /// again.
+    func canChoose(_ choice: ModelChoice) -> Bool {
+        statuses[choice] == .ready || statuses[choice] == .notNeeded || loadFailures[choice] != nil
+    }
+
+    /// An error of the models, in the language of the app.
+    nonisolated static func describe(_ error: Error, lang: ExplainLang) -> String {
+        if let e = error as? ModelProvider.NotEnoughMemory { return e.message(lang) }
+        if let e = error as? ModelProvider.NotEnoughSpace { return e.message(lang) }
+        return error.localizedDescription
+    }
+
+    /// Stops the answer being written, if there is one, and waits until it has ended. An answer holds its model in
+    /// memory, so it ends before the models are unloaded and the memory left is checked for another one.
+    private func stopAnswer() async {
+        guard let task = streamTask else { return }
+        task.cancel()
+        await task.value
     }
 
     private func refreshStorage() async {
@@ -199,6 +242,8 @@ final class AppModel {
             streamTask?.cancel()
             chatSession = nil
         }
+        loadFailures[choice] = nil
+        afterDownload[choice] = nil
         do {
             try await ModelProvider.shared.delete(choice)
             await refreshStatuses()
@@ -239,7 +284,13 @@ final class AppModel {
     private func modelChanged() {
         UserDefaults.standard.set(true, forKey: "modelPicked")
         chatSession = nil
+        // The chosen model is tried again even if it did not load before. What was agreed for the first load of
+        // another model lapses: the models the learner agreed to delete for it stay.
+        loadFailures[modelChoice] = nil
+        afterDownload = afterDownload.filter { $0.key == modelChoice }
+        loadSerial += 1
         Task {
+            await stopAnswer()
             await ModelProvider.shared.unloadAll()
             await refreshStatuses()
             warmUp()
@@ -249,21 +300,39 @@ final class AppModel {
     private func warmUp() {
         guard let engine, let model = activeModel else { return }
         let choice = modelChoice
+        let lang = lang
+        loadSerial += 1
+        let serial = loadSerial
         Task.detached {
             if choice.isMLX {
-                let loaded = (try? await ModelProvider.shared.prepare(choice)) != nil
-                await self.replacementSettled(choice, loaded: loaded)
+                var failure: String?
+                do { try await ModelProvider.shared.prepare(choice) } catch { failure = AppModel.describe(error, lang: lang) }
+                await self.loaded(choice, serial: serial, failure: failure)
+                // A model that did not load is not loaded anyway: the prewarm would load it without the memory check.
+                if failure != nil { return }
             }
             engine.prewarm(model: model)
         }
     }
 
-    /// The first load of a model after its download is over. When it loaded, the models the learner agreed to delete
-    /// for it go now; one that has been chosen again or is downloading meanwhile stays. When it did not load, they
-    /// all stay, and no later load deletes them.
-    private func replacementSettled(_ choice: ModelChoice, loaded: Bool) async {
-        guard let old = replaced.removeValue(forKey: choice), loaded else { return }
-        for other in old where other != modelChoice && !downloads.contains(other) { await deleteNow(other) }
+    /// The end of a load that `warmUp` started. A failure stays on the model's row, and the model is not used until
+    /// it is chosen again. The first load after a download settles what was agreed for it (`AfterDownload`).
+    private func loaded(_ choice: ModelChoice, serial: Int, failure: String?) async {
+        guard serial == loadSerial, choice == modelChoice else { return }
+        if let failure {
+            loadFailures[choice] = failure
+            if !downloads.contains(choice) { statuses[choice] = .unavailable(failure) }
+        } else if loadFailures.removeValue(forKey: choice) != nil {
+            await refreshStatuses()
+        }
+        guard let agreed = afterDownload.removeValue(forKey: choice) else { return }
+        if failure == nil {
+            for other in agreed.delete where other != modelChoice && !downloads.contains(other) && (storedBytes[other] ?? 0) > 1_000_000 {
+                await deleteNow(other)
+            }
+        } else if agreed.previous != choice, statuses[agreed.previous] == .ready || statuses[agreed.previous] == .notNeeded {
+            modelChoice = agreed.previous
+        }
     }
 
     /// Downloads cut short in earlier runs leave files of up to several gigabytes in the temporary folder
@@ -275,28 +344,36 @@ final class AppModel {
         }
     }
 
+    /// Deletes the models the learner agreed to delete before a download (`ModelProvider.download`'s `makingRoom`). A
+    /// deletion that fails stops the download; the deleted model's row says why.
+    private func roomMaker(deleting old: [ModelChoice]) -> @Sendable () async throws -> Void {
+        { @MainActor in
+            for other in old where !self.downloads.contains(other) {
+                guard await self.deleteNow(other) else {
+                    throw ModelTaskError(self.t("не удалось удалить \(other.displayName).", "could not delete \(other.displayName)."))
+                }
+            }
+        }
+    }
+
     /// Downloads an open model and then chooses it. `old` are the open models the learner agreed to delete for it:
-    /// they go once the new model has loaded (`replacementSettled`), or before the download when the phone has no room
-    /// for both (`deleteFirst`).
+    /// they go once the new model has loaded (`AfterDownload`), or before the download when the phone has no room for
+    /// both (`deleteFirst`), and then only after the memory check has passed.
     func download(_ choice: ModelChoice, replacing old: [ModelChoice] = [], deleteFirst: Bool = false) {
         guard !downloads.contains(choice) else { return }
         downloads.insert(choice)
         statuses[choice] = .downloading(0)
+        loadFailures[choice] = nil
+        afterDownload[choice] = nil
+        let previous = modelChoice
         // The download stops if the screen locks or the app goes to the background.
         UIApplication.shared.isIdleTimerDisabled = true
         Task {
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
-            if deleteFirst {
-                for other in old where !downloads.contains(other) {
-                    guard await deleteNow(other) else {
-                        downloads.remove(choice)
-                        await refreshStatuses()
-                        return
-                    }
-                }
-            }
+            defer { UIApplication.shared.isIdleTimerDisabled = !downloads.isEmpty }
+            // The download unloads the models, and an answer being written would keep its model in memory.
+            await stopAnswer()
             do {
-                try await ModelProvider.shared.download(choice) { fraction in
+                try await ModelProvider.shared.download(choice, makingRoom: deleteFirst ? roomMaker(deleting: old) : nil) { fraction in
                     Task { @MainActor in
                         // A late report must not write "downloading" over the final status. The library reports ten
                         // times a second; the row shows whole percent, so the list is redrawn only when they change.
@@ -307,15 +384,21 @@ final class AppModel {
                 }
             } catch {
                 downloads.remove(choice)
-                statuses[choice] = .unavailable(t("Загрузка не удалась: ", "Download failed: ") + error.localizedDescription)
+                statuses[choice] = .unavailable(t("Загрузка не удалась: ", "Download failed: ") + Self.describe(error, lang: lang))
                 // The download unloaded the chosen model; it is loaded again.
                 warmUp()
                 return
             }
             downloads.remove(choice)
             await refreshStatuses()
-            guard statuses[choice] == .ready else { warmUp(); return }
-            if !deleteFirst, !old.isEmpty { replaced[choice] = old }
+            guard statuses[choice] == .ready else {
+                // Without a connection the library can end without an error when part of the files was there before.
+                statuses[choice] = .unavailable(t("Загрузка не закончилась: модель скачалась не целиком. Проверьте интернет и попробуйте снова.",
+                                                  "The download did not finish: part of the model is missing. Check the internet and try again."))
+                warmUp()
+                return
+            }
+            afterDownload[choice] = AfterDownload(delete: deleteFirst ? [] : old, previous: previous)
             if modelChoice != choice { modelChoice = choice } else { warmUp() }
         }
     }

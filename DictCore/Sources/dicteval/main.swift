@@ -20,7 +20,8 @@ if args.first == "--model-status" {
 }
 
 // Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory, and of the space
-// a download lacks and the removal of downloads left over in the temporary folder. It touches no real model.
+// a download lacks, the memory estimate and the removal of downloads left over in the temporary folder. It touches no
+// real model.
 // Usage: dicteval --check-model-delete
 if args.first == "--check-model-delete" {
     let fm = FileManager.default
@@ -68,6 +69,12 @@ if args.first == "--check-model-delete" {
     expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 4 * gb, free: 2 * gb) == 0, "the files already there count")
     expect(ModelProvider.spaceShortfall(downloadGB: nil, stored: 0, free: 0) == 0, "a model that is not downloaded lacks nothing")
 
+    // The memory estimate counts the files and the memory in the same decimal gigabytes. Gemma 4 E4B answered 42
+    // questions on an iPhone 17 Pro, which gives the app 6.0 binary gigabytes; the estimate must let it load there.
+    expect(abs(ModelProvider.memoryNeeded(downloadGB: 5.2) - 5_916_000_000) < 1, "the estimate is files × 1.08 + 0.3 GB")
+    expect(ModelProvider.memoryNeeded(downloadGB: 5.2) < 6.0 * 1_073_741_824, "Gemma 4 E4B fits the 6.0 GiB of an iPhone 17 Pro")
+    expect(ModelProvider.memoryNeeded(downloadGB: 3.6) > 3.3 * 1_073_741_824, "Gemma 4 E2B does not fit the 3.3 GiB a phone gives without the entitlement")
+
     // Leftovers of downloads cut short in earlier runs: only old regular files named as URLSession names them go.
     let tmp = root.appendingPathComponent("tmp")
     try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -78,7 +85,9 @@ if args.first == "--check-model-delete" {
         try fm.setAttributes([.modificationDate: launched.addingTimeInterval(old ? -3600 : 60)], ofItemAtPath: url.path)
     }
     try leftover("CFNetworkDownload_a1B2c3.tmp", bytes: 2_000_000, old: true)
+    try leftover("hf-download-0F8E2D9A-6B1C-4E3F-9A7D-2C5B8E1F4A6D.tmp", bytes: 1_000_000, old: true)
     try leftover("CFNetworkDownload_now.tmp", bytes: 1_000_000, old: false)
+    try leftover("hf-download-now.tmp", bytes: 1_000, old: false)
     try leftover("CFNetworkDownload_a1B2c3.bin", bytes: 1_000, old: true)
     try leftover("other.tmp", bytes: 1_000, old: true)
     try fm.createDirectory(at: tmp.appendingPathComponent("CFNetworkDownload_dir.tmp"), withIntermediateDirectories: true)
@@ -87,8 +96,10 @@ if args.first == "--check-model-delete" {
                               withDestinationPath: root.appendingPathComponent("outside/target").path)
     let freedTmp = ModelProvider.removeLeftoverDownloads(in: tmp, olderThan: launched)
     expect(!fm.fileExists(atPath: tmp.appendingPathComponent("CFNetworkDownload_a1B2c3.tmp").path), "an old download left over is removed")
-    expect(freedTmp >= 2_000_000 && freedTmp < 2_200_000, "removing it reports the freed size: \(freedTmp) bytes")
-    for kept in ["CFNetworkDownload_now.tmp", "CFNetworkDownload_a1B2c3.bin", "other.tmp", "CFNetworkDownload_dir.tmp"] {
+    expect(!fm.fileExists(atPath: tmp.appendingPathComponent("hf-download-0F8E2D9A-6B1C-4E3F-9A7D-2C5B8E1F4A6D.tmp").path),
+           "an old finished file that did not reach the model's folder is removed")
+    expect(freedTmp >= 3_000_000 && freedTmp < 3_300_000, "removing them reports the freed size: \(freedTmp) bytes")
+    for kept in ["CFNetworkDownload_now.tmp", "hf-download-now.tmp", "CFNetworkDownload_a1B2c3.bin", "other.tmp", "CFNetworkDownload_dir.tmp"] {
         expect(fm.fileExists(atPath: tmp.appendingPathComponent(kept).path), "kept in the temporary folder: \(kept)")
     }
     expect((try? fm.destinationOfSymbolicLink(atPath: tmp.appendingPathComponent("CFNetworkDownload_link.tmp").path)) != nil

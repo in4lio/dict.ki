@@ -119,15 +119,18 @@ the runs are in `experiments/answer-experiment/`.
 
 Gemma 4 E2B is the recommended model: it is fast and knows German grammar well, and it fits on more phones than E4B.
 Settings leaves out a model only when it surely cannot run on the phone: its files, loaded into memory whole, are
-larger than all the memory iOS gives the app there. A model that may fit can be tried. A download fetches the files only, and the model is loaded when it is chosen.
-Before it downloads, the app unloads the model in use, so that its memory counts as free, and it refuses the download
-when the estimate (files × 1.08 + 0.3 GB) is more than the memory left or the phone lacks the space. Only the iPhone 17
-Pro has been measured.
+larger than all the memory iOS gives the app there. A model that may fit can be tried. A download fetches the files
+only, and the model is loaded when it is chosen. Before a download and before a model loads, the app stops an answer
+that is being written and unloads the models, so that their memory counts as free. The download and the loading are
+refused when the estimate (files × 1.08 + 0.3 GB, in decimal gigabytes like the memory) is more than the memory left,
+and the download also when the phone lacks the space. A model that did not load says why in Settings and is not used
+until it is chosen again: an answer would load it without the check. Only the iPhone 17 Pro has been measured.
 
-When other open models are on the phone, Download asks whether to delete them (19 December 2026). They go after the
-new model has loaded, so a failed download leaves them working, or before the download when the phone has no room
-for both. A download cut short leaves a file of up to several gigabytes in the app's temporary folder; the app
-removes those of earlier runs when it starts.
+When other open models are on the phone, Download asks whether to delete them (19 December 2026), in Settings and on
+the empty word screen alike. They go after the new model has loaded, so a failed download leaves them working, and
+when the new model does not load, the model chosen before comes back. When the phone has no room for both, they go
+before the download, once the memory check has passed. A download cut short leaves files of up to several gigabytes
+in the app's temporary folder; the app removes those of earlier runs when it starts.
 
 A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
 0 of 4 cases.

@@ -2,6 +2,7 @@ import Foundation
 import os
 import FoundationModels
 import HuggingFace
+import MLX
 import MLXFoundationModels
 import MLXHuggingFace
 import MLXLLM
@@ -174,10 +175,15 @@ public final class ModelProvider: @unchecked Sendable {
     /// (`prepare`). The open models loaded now are unloaded first, so that the memory check counts their memory as
     /// free: with Gemma 4 E2B loaded, Gemma 4 E4B was refused although it fits once E2B is gone. The files are the
     /// ones the library's own loader fetches, into the same folder. Needs the network.
-    public func download(_ choice: ModelChoice, progress: @escaping @Sendable (Double) -> Void) async throws {
+    ///
+    /// `makingRoom` runs after the memory check and before the space check. It deletes the models the learner agreed
+    /// to delete before the download, so they go only for a model that can run on the phone.
+    public func download(_ choice: ModelChoice, makingRoom: (@Sendable () async throws -> Void)? = nil,
+                         progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let configuration = choice.mlxConfiguration, !Self.isSimulator else { return }
         await unloadAll()
         try Self.checkMemory(for: choice)
+        try await makingRoom?()
         try Self.checkSpace(for: choice, stored: storedBytes(of: choice))
         _ = try await MLXLMCommon.resolve(configuration: configuration, from: #hubDownloader(), useLatest: false) { p in
             progress(p.fractionCompleted)
@@ -212,14 +218,16 @@ public final class ModelProvider: @unchecked Sendable {
     /// Removes what downloads cut short in earlier runs left in `directory`, the app's temporary folder. A download
     /// is written to a `CFNetworkDownload_*.tmp` file there, and when iOS ends the app in the middle the file stays:
     /// the library starts such a download over and never reads it again, and iOS clears the folder only when space
-    /// runs short (on 18 December 2026 the owner's phone held 3.3 GB of them). Only regular files changed before
-    /// `date` go, so a download of this run is not touched. Returns the bytes freed.
+    /// runs short (on 18 December 2026 the owner's phone held 3.3 GB of them). A finished file is renamed
+    /// `hf-download-<UUID>.tmp` before it moves into the model's folder, and stays too if the app ends in between.
+    /// Only regular files changed before `date` go, so a download of this run is not touched. Returns the bytes freed.
     @discardableResult
     public static func removeLeftoverDownloads(in directory: URL, olderThan date: Date) -> Int64 {
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .totalFileAllocatedSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return 0 }
         var freed: Int64 = 0
-        for file in files where file.lastPathComponent.hasPrefix("CFNetworkDownload_") && file.pathExtension == "tmp" {
+        for file in files where file.pathExtension == "tmp"
+            && (file.lastPathComponent.hasPrefix("CFNetworkDownload_") || file.lastPathComponent.hasPrefix("hf-download-")) {
             guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   let changed = values.contentModificationDate, changed < date,
                   (try? FileManager.default.removeItem(at: file)) != nil else { continue }
@@ -231,9 +239,12 @@ public final class ModelProvider: @unchecked Sendable {
     public struct NotEnoughSpace: LocalizedError {
         public let neededGB: Double
         public let freeGB: Double
-        public var errorDescription: String? {
-            String(format: "Для загрузки нужно около %.1f ГБ свободного места, на телефоне свободно %.1f ГБ.", neededGB, freeGB)
+        public func message(_ lang: ExplainLang) -> String {
+            lang == .ru
+                ? String(format: "Для загрузки нужно около %.1f ГБ свободного места, на телефоне свободно %.1f ГБ.", neededGB, freeGB)
+                : String(format: "The download needs about %.1f GB of free space; the phone has %.1f GB free.", neededGB, freeGB)
         }
+        public var errorDescription: String? { message(.ru) }
     }
 
     /// A download that cannot fit on the phone is refused before it starts, not after gigabytes of it.
@@ -246,9 +257,19 @@ public final class ModelProvider: @unchecked Sendable {
     public struct NotEnoughMemory: LocalizedError {
         public let neededGB: Double
         public let availableGB: Double
-        public var errorDescription: String? {
-            String(format: "Модели нужно около %.1f ГБ памяти, приложению доступно %.1f ГБ. Выберите модель поменьше.", neededGB, availableGB)
+        public func message(_ lang: ExplainLang) -> String {
+            lang == .ru
+                ? String(format: "Модели нужно около %.1f ГБ памяти, приложению доступно %.1f ГБ. Выберите модель поменьше.", neededGB, availableGB)
+                : String(format: "The model needs about %.1f GB of memory; the app has %.1f GB. Choose a smaller model.", neededGB, availableGB)
         }
+        public var errorDescription: String? { message(.ru) }
+    }
+
+    /// The memory an open model needs by the estimate of 18 December 2026, in bytes: its files × 1.08 + 0.3 GB. The
+    /// files are counted in decimal gigabytes, and so is the memory: until 19 December the memory was counted in
+    /// binary gigabytes, and the check asked for 7% more of it than the estimate says.
+    public static func memoryNeeded(downloadGB gb: Double) -> Double {
+        (gb * 1.08 + 0.3) * 1_000_000_000
     }
 
     /// Memory the app may still use before iOS ends it, in GB; nil where the system does not say (macOS).
@@ -284,15 +305,20 @@ public final class ModelProvider: @unchecked Sendable {
     static func checkMemory(for choice: ModelChoice) throws {
         #if os(iOS)
         guard let gb = choice.downloadGB else { return }
-        let available = Double(os_proc_available_memory()) / 1_073_741_824
-        let needed = gb * 1.08 + 0.3
-        if available > 0, needed > available { throw NotEnoughMemory(neededGB: needed, availableGB: available) }
+        let available = Double(os_proc_available_memory())
+        let needed = memoryNeeded(downloadGB: gb)
+        if available > 0, needed > available {
+            throw NotEnoughMemory(neededGB: needed / 1_000_000_000, availableGB: available / 1_000_000_000)
+        }
         #endif
     }
 
-    /// Frees the memory of all loaded open models; call before switching models.
+    /// Frees the memory of all loaded open models; call before switching models. The library keeps up to 256 MB of
+    /// freed buffers for reuse, and the memory check would count them as taken, so they are freed too. An answer that
+    /// is being written keeps its model until it ends; the app stops it first.
     public func unloadAll() async {
         await MLXLanguageModel.evictAll()
+        if !Self.isSimulator { MLX.Memory.clearCache() }
     }
 
     // MARK: Downloaded files

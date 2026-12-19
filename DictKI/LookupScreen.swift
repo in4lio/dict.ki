@@ -430,8 +430,9 @@ struct LookupScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             ModelStatusLine()
             if model.statuses[model.modelChoice] == .needsDownload, let gb = model.modelChoice.downloadGB {
-                Button(String(format: model.t("Скачать модель %@ (%.1f ГБ)", "Download model %@ (%.1f GB)"), model.modelChoice.displayName, gb)) {
-                    model.download(model.modelChoice)
+                // The same button as in Settings: it asks about the other open models on the phone.
+                ModelDownloadButton(choice: model.modelChoice) {
+                    Text(String(format: model.t("Скачать модель %@ (%.1f ГБ)", "Download model %@ (%.1f GB)"), model.modelChoice.displayName, gb))
                 }
                 .buttonStyle(.borderedProminent).tint(model.theme.buttonFill)
                 Text(model.t("Нужен интернет один раз. До загрузки работает мгновенный поиск по словарю без модели.", "Needs the internet once. Until then, instant dictionary search works without a model."))
