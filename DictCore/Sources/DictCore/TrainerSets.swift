@@ -191,8 +191,19 @@ public enum TrainerLibrary {
     /// -> the sets shown, and the sets left out because their units are those of a set shown before them.
     public static func shown(builtIn: [TrainerSetFile], imported: [TrainerSetFile], hidden: Set<String>)
         -> (shown: [Entry], clashing: [TrainerSetFile]) {
+        var shown: [Entry] = []
+        var clashing: [TrainerSetFile] = []
+        for entry in all(builtIn: builtIn, imported: imported) where !hidden.contains(entry.id) {
+            if conflict(of: entry.file, with: shown.map(\.file)) == nil { shown.append(entry) } else { clashing.append(entry.file) }
+        }
+        return (shown, clashing)
+    }
+
+    /// -> every set, those the learner took away too, each as the copy the trainer would show, in the trainer's
+    /// order. Settings lists them so, and a set keeps its place there when it is hidden.
+    public static func all(builtIn: [TrainerSetFile], imported: [TrainerSetFile]) -> [Entry] {
         var entries: [Entry] = []
-        for id in Set((builtIn + imported).map(\.id)).subtracting(hidden) {
+        for id in Set((builtIn + imported).map(\.id)) {
             let shipped = builtIn.filter { $0.id == id }.max { $0.revision < $1.revision }
             let own = imported.filter { $0.id == id }.max { $0.revision < $1.revision }
             if let own, own.revision >= (shipped?.revision ?? 0) {
@@ -204,12 +215,7 @@ public enum TrainerLibrary {
         entries.sort { a, b in
             (a.hasBuiltIn ? 1 : 0, a.file.namespace, a.file.order, a.id) < (b.hasBuiltIn ? 1 : 0, b.file.namespace, b.file.order, b.id)
         }
-        var shown: [Entry] = []
-        var clashing: [TrainerSetFile] = []
-        for entry in entries {
-            if conflict(of: entry.file, with: shown.map(\.file)) == nil { shown.append(entry) } else { clashing.append(entry.file) }
-        }
-        return (shown, clashing)
+        return entries
     }
 
     /// The first of the other sets that shares a unit with this one.

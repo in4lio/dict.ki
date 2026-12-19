@@ -157,8 +157,9 @@ The sets and runs are in `experiments/word-senses/`.
   checks each prepared line.
 - Every set is a file of its own, `<set id>.wortschatz`, with a revision that the build raises when the content
   changes (18 December 2026). The app ships with the demo sets and adds any other set from a file opened in Files or
-  sent by AirDrop. Of two copies of a set the app shows the higher revision. A set taken away with a swipe keeps the
-  progress of its words. A set the app ships with is only hidden and comes back from the "…" menu. The first part of
+  sent by AirDrop, or chosen in Settings. Of two copies of a set the app shows the higher revision. Settings lists
+  every set (19 December 2026, in place of a swipe on the trainer's page): a set the app ships with is only hidden
+  and shown again there, a set from a file is deleted, and the progress of its words stays. The first part of
   a set's id, `demo` for the demo sets, keeps the ids of sets from different folders apart. Progress belongs to the id
   of a unit, whichever set brings it, so a set made by hand must not reuse the unit ids of another set.
 - Each set holds one type of lines so far: topics, irregular verbs, verbs with prepositions or set phrases. A set may

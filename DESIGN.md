@@ -276,8 +276,9 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 - A sheet with a system form on the look's `ground`, rows on `surface`, "Done" in the toolbar.
 - Language and look are two segmented pickers in one section, each with a `footnote` line under it that names it.
 - Trainer: one switch, "Study without sound", with a section footer that says what it does.
-- Model list: a radio icon (`tint` when chosen), the name with a `tint` tick when the model is ready, details in `caption`, and download and delete icons in 32-by-32 slots at the right edge so they line up from row to row.
-- Rule: every icon of the model list has the colour of the look. Delete is not red; the confirmation dialog that follows has the red button.
+- Model list: a radio icon (`tint` when chosen), the name with a `tint` tick when the model is ready, details in `caption`, and download and delete icons in 32-by-32 slots at the right edge so they line up from row to row. The slot grows with the text size (`@ScaledMetric`), and its tap area is 44 by 44 (`tapArea(6)`).
+- Word sets, between the trainer's switch and the model list, built like the model list (19 December 2026). A row: the set's German title, a `caption` line that says "built-in", "from a file" or "hidden" and the number of words, and one icon in the same slot: `eye.slash` hides a built-in set, `eye` shows a hidden one again, `trash` deletes a set from a file after a confirmation that names its number of words and says the progress is kept. A hidden set stays in its place, title and caption in `placeholder`. A set left out because its words are another set's, or a file that did not open, has its reason in red in the caption. Two rows that would read the same show the set's id in the caption; two sets of one kind with one title name it in the question and for VoiceOver. The last row, "+ Add a set from a file", opens the system's choice of a file; an alert says what became of it. A footer says that a built-in set can only be hidden and that a deleted set comes back with its progress when its file is added again.
+- Rule: every icon of the model list and of the word sets has the colour of the look. Delete is not red; the confirmation dialog that follows has the red button. The actions are icons, not words: words broke at the largest text sizes and squeezed the titles.
 
 ### Trainer tree, progress squares and repetition mark
 
@@ -287,6 +288,7 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 - When 30 or more checks are due across sets, new words wait and the button says Repeat. No note explains it: one did, and it puzzled more than it helped.
 - Repetition mark: a small filled dot, `circle.fill` at the small image scale, in `due`; `subheadline` in a tree row and on the first page's block, `footnote` in a word row.
 - A "…" menu on every page holds one action, the reset of the progress below that page, confirmed by a system dialog.
+- Sets are not taken away on the trainer's pages: no swipe, no menu item. Settings adds, hides and deletes them (the owner, 19 December 2026). With no set shown the first page says so and points to Settings.
 - Rule: progress is always drawn as these squares, on every level and during a session. The study button has no status line under it.
 
 ### Trainer word card
@@ -379,6 +381,5 @@ Facts about the build that are not rules of the system:
 - The trainer's government line and its highlight use the system orange. On a light block it stands at about 2.2:1; the repetition mark had the same problem when it was orange.
 - The highlight of the studied word is written as `Color.accentColor` at 18 % opacity, not `Theme.tint`. How it resolves in Munich 72 was not determined from the code.
 - The two fills of Sapporo's clear button are literals in `LookupScreen.swift`, not `Theme` tokens.
-- The download and delete icons of the model list sit in 32-by-32 slots with no added tap area.
 - No contrast figure is recorded for `placeholder`, `secondaryInk`, `startedFill` or the system green, red and orange in their places.
 - The point sizes of the system text styles and the metrics of system lists, forms and prominent buttons are not in the code.

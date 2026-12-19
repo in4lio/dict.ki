@@ -28,5 +28,6 @@ and build it:
     /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets
 
 The files of your sets appear in `my-sets/build/app/`. Open one on the iPhone from Files or send it there by AirDrop,
-and dict.ki adds the set to the trainer. A newer revision of a set replaces the older one, and the progress stays.
-A set is taken away with a swipe. A demo set only hides then and comes back from the "…" menu.
+and dict.ki adds the set to the trainer; Settings can add one from a file too. A newer revision of a set replaces the
+older one, and the progress stays. Settings lists every set: a demo set is hidden and shown again there, a set of
+yours is deleted, and the progress of its words stays.

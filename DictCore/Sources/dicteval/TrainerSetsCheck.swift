@@ -104,14 +104,24 @@ enum TrainerSetsCheck {
                && sameOwn?.isBuiltIn == false,
                "of two copies of a set the trainer shows the higher revision, and on a tie the one opened on the phone")
         expect(TrainerLibrary.shown(builtIn: [shipped], imported: [], hidden: ["demo.a"]).shown.isEmpty
+               && TrainerLibrary.shown(builtIn: [shipped], imported: [set("demo.a", revision: 3, units: ["a1"])], hidden: ["demo.a"]).shown.isEmpty
                && only(builtIn: [shipped], imported: [set("demo.a", revision: 3, units: ["a1"])], hidden: ["demo.b"]) != nil,
-               "a set taken away is not shown, whichever copy it has")
+               "a hidden set is not shown, whichever copy it has, and hiding another set leaves it")
         let order = TrainerLibrary.shown(builtIn: [set("demo.b", order: 2, units: ["b1"]), set("demo.a", order: 3, units: ["a1"])],
                                          imported: [set("x.c", order: 1, units: ["c1"]), set("themen", order: 5, units: ["t1"]),
                                                     set("x.d", order: 0, units: ["d1"])],
                                          hidden: []).shown.map(\.id)
         expect(order == ["themen", "x.d", "x.c", "demo.b", "demo.a"],
                "the learner's own sets come first and those the app ships with last; the sets of a folder stand together in their order: \(order)")
+        // demo.a has a newer copy on the phone and is hidden; demo.b has the words of x.d and is left out.
+        let builtInSets = [set("demo.b", order: 2, units: ["b1"]), shipped]
+        let phoneSets = [set("x.c", order: 1, units: ["c1"]), set("demo.a", revision: 3, units: ["a1"]), set("x.d", units: ["b1", "d2"])]
+        let listed = TrainerLibrary.all(builtIn: builtInSets, imported: phoneSets)
+        let library = TrainerLibrary.shown(builtIn: builtInSets, imported: phoneSets, hidden: ["demo.a"])
+        let own = listed.first { $0.id == "demo.a" }
+        expect(listed.map(\.id) == ["x.c", "x.d", "demo.a", "demo.b"] && own?.file.revision == 3 && own?.hasBuiltIn == true
+               && library.shown.map(\.id) == ["x.c", "x.d"] && library.clashing.map(\.id) == ["demo.b"],
+               "Settings lists every set as the copy the trainer would show, a hidden one and one left out in their places: \(listed.map(\.id))")
         let clash = TrainerLibrary.shown(builtIn: [shipped], imported: [set("x.d", units: ["a1", "d2"])], hidden: [])
         expect(clash.shown.map(\.id) == ["x.d"] && clash.clashing.map(\.id) == ["demo.a"]
                && TrainerLibrary.conflict(of: shipped, with: [set("x.e", units: ["e1"]), set("x.d", units: ["a1"])])?.id == "x.d"

@@ -37,18 +37,26 @@ struct DictKIApp: App {
 ///   -autodownload <model> download an open model; progress goes to Documents/download.txt
 ///   -autoanswers          experiment: phrase translation and free questions; writes Documents/answers.tsv
 ///   -autohomonyms [words] experiment: the model chooses among same-spelling words; writes Documents/homonyms.tsv
+///   -autofewshot          with -autohomonyms: give the model worked examples first
 ///   -autodemo <text>      simulator only: canned text instead of a model, to check how model content looks
 ///   -autodemomodel <name> with -autodemo: the model that really wrote that text; the status line names it
 ///   -autosettings         open the Settings sheet at start, to check it on a screenshot
 ///   -autostyle <look>     standard | munich: the look of the app (the choice is kept, like one made in Settings)
+///   -autolang <lang>      ru | en: the language of the interface and of the meanings (kept, like -autostyle)
+///   -automode <mode>      modelAlways | hybrid | searchOnly: how a word is looked up, for this launch only
 ///   -autonofocus          do not put the cursor into the word field at start, so the keyboard stays down
 ///   -autotrainer          open the word trainer at start
 ///   -autotrainernode <id> with -autotrainer: open that set, group or block ("demo.themen/01-01")
-///   -autotrainerremove <set> with -autotrainer: ask to take that set away ("demo.themen")
-///   -autotrainerremovenow <set> with -autotrainer: take that set away without asking
+///   -autosethide <set>    with -autosettings: hide that built-in set ("demo.themen"), as its button in Settings would
+///   -autosetshow <set>    with -autosettings: show that hidden set again
+///   -autosetdelete <set>  with -autosettings: ask about deleting that set from a file, for a screenshot
+///   -autosetdeletenow <set> with -autosettings: delete that set from a file without asking
+///   -autosetsadd          with -autosettings: open the choice of a file of a set
+///   -autosettingssets     with -autosettings: scroll to the word sets
+///   -autosettingsfooter   with -autosettings: scroll to the footer of the word sets
 ///   -autoimport <file>    open a file of a word set, as Files or AirDrop would; an alert says what became of it
 ///   -autoimportok         close the alert about an opened file of a set after two seconds, as a tap on OK would
-///   -autotrainerstudy     with the two above: start a session in that block
+///   -autotrainerstudy     with -autotrainer and -autotrainernode: start a session in that block
 ///   -autotrainerskipview  in a session: skip the viewing pass and go to the exercises
 ///   -autotrainerchoose <n> in a session: choose option n (0 to 3) of the first exercise
 ///   -autotrainerword      in a session: show the second exercise (choose the German word) first
