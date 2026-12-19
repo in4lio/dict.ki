@@ -391,6 +391,14 @@ final class AppModel {
     /// The chosen model when it may answer: the load under way is awaited first, and an open model answers only after
     /// its load has passed the memory check. Before that, an answer would load it unchecked. Nil when the model did not
     /// load, or when the answer was stopped while it waited.
+    /// A tap on the row of the model in use: it loads the model when it is not loaded, without choosing it again, which
+    /// would call off what was agreed for the downloads of the other models. A download stopped just as its files were
+    /// complete leaves the chosen model so (the third review of Continue, 19 December 2026).
+    func loadChosenIfNeeded() {
+        guard modelChoice.isMLX, prepared != modelChoice else { return }
+        warmUp()
+    }
+
     func usableModel() async -> (any LanguageModel)? {
         await loadsEnded()
         guard !Task.isCancelled, let model = activeModel else { return nil }

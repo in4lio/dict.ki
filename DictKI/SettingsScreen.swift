@@ -181,11 +181,15 @@ struct ModelRow: View {
             }
         }
         .contentShape(Rectangle())
-        // A tap on the model in use changes nothing: choosing it again called off what was agreed for the downloads of
-        // the other models. One that did not load is tried again.
+        // A tap on the model in use does not choose it again: that called off what was agreed for the downloads of the
+        // other models. It loads the model when it is not loaded, and one that did not load is tried again.
         .onTapGesture {
             guard model.canChoose(choice) else { return }
-            if model.modelChoice != choice || ![.ready, .notNeeded].contains(model.statuses[choice]) { model.modelChoice = choice }
+            if model.modelChoice != choice || ![.ready, .notNeeded].contains(model.statuses[choice]) {
+                model.modelChoice = choice
+            } else {
+                model.loadChosenIfNeeded()
+            }
         }
         .accessibilityAddTraits(model.modelChoice == choice ? .isSelected : [])
     }
