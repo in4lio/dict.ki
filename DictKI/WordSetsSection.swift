@@ -16,8 +16,8 @@ struct WordSetsSection: View {
 
     var body: some View {
         let sets = trainer.listedSets
-        // Rows that would look the same, with one title, kind and number of words, show the set's id too.
-        let alike = Set(Dictionary(grouping: sets) { [$0.title, String($0.words), String($0.builtIn)] }
+        // Rows that would read the same, title and caption, show the set's id too.
+        let alike = Set(Dictionary(grouping: sets) { [$0.title, WordSetRow.caption($0, app: app)] }
             .values.filter { $0.count > 1 }.flatMap { $0.map(\.id) })
         Section {
             ForEach(sets) { set in WordSetRow(set: set, showsID: alike.contains(set.id), note: $note) }
@@ -91,7 +91,7 @@ struct WordSetRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.title)
                     .foregroundStyle(hidden ? theme.placeholder : Color.primary)
-                Text(showsID ? detail + " · " + set.id : detail)
+                Text(showsID ? Self.caption(set, app: app) + " · " + set.id : Self.caption(set, app: app))
                     .font(.caption)
                     .foregroundStyle(trouble ? Color.red : hidden ? theme.placeholder : theme.secondaryInk)
             }
@@ -146,7 +146,8 @@ struct WordSetRow: View {
         }
     }
 
-    private var detail: String {
+    /// What the set is and how many words it has, or why the trainer does not show it.
+    static func caption(_ set: TrainerModel.ListedSet, app: AppModel) -> String {
         let words = WordCount.text(set.words, lang: app.lang)
         switch set.state {
         case .shown:

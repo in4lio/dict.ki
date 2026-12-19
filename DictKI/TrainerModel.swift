@@ -1,3 +1,4 @@
+import CryptoKit
 import DictCore
 import Foundation
 import Observation
@@ -42,8 +43,9 @@ final class TrainerModel {
     private var imported: [(url: URL, file: TrainerSetFile)] = []
     /// The files in the folder of sets that did not open when the sets were read last, with the reason when it is known.
     private var brokenFiles: [(url: URL, error: TrainerSetError?)] = []
-    /// The size and date of each file of a set on the phone when the sets were read last, to tell a file that changed.
-    private var stamps: [URL: String] = [:]
+    /// The size, date and content of each file of a set on the phone when the sets were read last: a set is deleted
+    /// only while its files are still these.
+    private var fingerprints: [URL: String] = [:]
     /// The sets left out when the sets were read last, because their words are those of a set shown before them.
     private var clashing: [TrainerSetFile] = []
     /// The folder of sets and the hidden sets as they were when the sets were read last.
@@ -82,11 +84,16 @@ final class TrainerModel {
         var unreadable = shipped.broken
         imported = []
         brokenFiles = []
-        let files = importedFiles()
-        stamps = Dictionary(files.map { ($0, Self.stamp(of: $0)) }, uniquingKeysWith: { first, _ in first })
-        for url in files {
+        fingerprints = [:]
+        var seen: [String] = []
+        for url in importedFiles() {
+            // Size and date first, then the bytes: a file that changes in between reads as changed the next time.
+            let stamp = Self.stamp(of: url)
+            seen.append("\(url.lastPathComponent) \(stamp)")
+            let bytes = Result { try TrainerSetFile.bytes(at: url) }
+            fingerprints[url] = Self.fingerprint(stamp: stamp, bytes: try? bytes.get())
             do {
-                imported.append((url, try TrainerSetFile(contentsOf: url)))
+                imported.append((url, try TrainerSetFile(data: bytes.get())))
             } catch {
                 unreadable.append(url.deletingPathExtension().lastPathComponent)
                 brokenFiles.append((url, error as? TrainerSetError))
@@ -110,7 +117,8 @@ final class TrainerModel {
         // of their own existed get it from tomorrow. The words of a hidden or deleted set keep everything.
         progress.pauseChecks(except: extraChecks, shown: { data.units[$0] != nil })
         if progress.openChecks(extraChecks, now: Date()) { save() }
-        readState = state()
+        // The folder as it was read, not as it is now: a file replaced meanwhile makes the next look read again.
+        readState = (seen + hiddenSets.sorted()).joined(separator: "\n")
     }
 
     /// The sets the app ships with, read once. A file of them that does not open is a mistake of the build: the
@@ -150,6 +158,17 @@ final class TrainerModel {
     private static func stamp(of url: URL) -> String {
         let values = try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         return "\(values?.fileSize ?? 0) \(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// The size, date and content of a file. A file too large or closed to the app has no content here; its size and
+    /// date stand for it.
+    private static func fingerprint(stamp: String, bytes: Data?) -> String {
+        stamp + " " + (bytes.map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() } ?? "-")
+    }
+
+    /// The fingerprint of a file as it is on the disk now.
+    private static func fingerprint(of url: URL) -> String {
+        fingerprint(stamp: stamp(of: url), bytes: try? TrainerSetFile.bytes(at: url))
     }
 
     // MARK: Adding, hiding and deleting sets
@@ -283,13 +302,13 @@ final class TrainerModel {
         let state: State
         /// The file of the phone that did not open, to be deleted.
         let brokenFile: URL?
-        /// The files of the phone that deleting the set removes, older revisions first and the one the trainer shows
-        /// last, each with its size and date when the sets were read.
+        /// The files of the phone that deleting the set removes, the one the trainer shows last, each with its
+        /// fingerprint when the sets were read.
         let copies: [Copy]
 
         struct Copy: Equatable {
             let url: URL
-            let stamp: String
+            let fingerprint: String
         }
 
         var isBroken: Bool {
@@ -303,7 +322,7 @@ final class TrainerModel {
     var listedSets: [ListedSet] {
         guard let builtIn else { return [] }
         let shownFiles = shelf.map(\.file)
-        func copy(_ url: URL) -> ListedSet.Copy { ListedSet.Copy(url: url, stamp: stamps[url] ?? "") }
+        func copy(_ url: URL) -> ListedSet.Copy { ListedSet.Copy(url: url, fingerprint: fingerprints[url] ?? "") }
         let sets = TrainerLibrary.all(builtIn: builtIn.files, imported: imported.map(\.file)).map { entry in
             var state = ListedSet.State.shown
             if hiddenSets.contains(entry.id) {
@@ -311,9 +330,11 @@ final class TrainerModel {
             } else if clashing.contains(where: { $0.id == entry.id }), let other = TrainerLibrary.conflict(of: entry.file, with: shownFiles) {
                 state = .clashing(other.node.de)
             }
-            let copies = imported.filter { $0.file.id == entry.id }
-                .sorted { ($0.file.revision, $0.url.lastPathComponent) < ($1.file.revision, $1.url.lastPathComponent) }
-                .map { copy($0.url) }
+            // Older copies first and the one the trainer shows last, so that a file which is not deleted leaves the set
+            // as the trainer showed it.
+            var mine = imported.filter { $0.file.id == entry.id }.sorted { $0.file.revision < $1.file.revision }
+            if let shown = mine.firstIndex(where: { $0.file == entry.file }) { mine.append(mine.remove(at: shown)) }
+            let copies = mine.map { copy($0.url) }
             return ListedSet(id: entry.id, title: entry.file.node.de, words: entry.file.units.count,
                              builtIn: entry.hasBuiltIn, state: state, brokenFile: nil, copies: entry.hasBuiltIn ? [] : copies)
         }
@@ -353,13 +374,13 @@ final class TrainerModel {
         guard !set.copies.isEmpty else { return }
         // A newer revision opened by AirDrop while the question was open, or a file put in place of another, is not
         // what the learner agreed to delete. What the row says may change meanwhile (a clash that ended): the files
-        // decide.
+        // decide, as they are on the disk now.
         if readState != state() { read() }
         guard listedSets.first(where: { $0.id == set.id })?.copies == set.copies,
-              set.copies.allSatisfy({ Self.isFile($0.url) }) else { throw SetChanged() }
+              set.copies.allSatisfy({ Self.isFile($0.url) && Self.fingerprint(of: $0.url) == $0.fingerprint }) else {
+            throw SetChanged()
+        }
         defer { read() }
-        // The older copies go first and the one the trainer shows last, so a file that is not deleted leaves the set
-        // as the trainer showed it.
         for copy in set.copies { try FileManager.default.removeItem(at: copy.url) }
         if set.brokenFile == nil { hiddenSets.remove(set.id) }
     }
