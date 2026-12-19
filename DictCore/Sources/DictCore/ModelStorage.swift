@@ -17,6 +17,17 @@ public enum ModelStorage {
             .appendingPathComponent("huggingface").appendingPathComponent("hub")
     }
 
+    /// On the phone, the folder of models the library does not use now. A copy of a model left there would join the
+    /// library's folder at the next launch, so deleting a model deletes it there too (`removeStorage`). Nil elsewhere.
+    public static var otherFolder: URL? {
+        #if os(iOS)
+        let active = HuggingFace.HubCache.default.cacheDirectory.standardizedFileURL.path
+        return active == appFolder.standardizedFileURL.path ? cachesFolder : appFolder
+        #else
+        return nil
+        #endif
+    }
+
     /// Points the library at the folder `settle` chooses. Called first thing at launch, before anything asks the
     /// library for its folder: the library reads it once (`HubCache.default`), and the app's own downloads place their
     /// files through it too. On the phone only; on the Mac the library keeps its own folder.
@@ -47,7 +58,9 @@ public enum ModelStorage {
         switch list(old) {
         case .unreadable(let error):
             ModelLog.note("models: the caches cannot be read now, nothing moves: \(error.localizedDescription)")
-            return present.isEmpty ? old : new
+            if present.isEmpty { return old }
+            _ = keepOutOfBackup(new.deletingLastPathComponent())
+            return new
         case .absent: waiting = []
         case .names(let names): waiting = names
         }
@@ -56,8 +69,9 @@ public enum ModelStorage {
             if kept && !waiting.isEmpty {
                 let joined = merge(old, into: new)
                 ModelLog.note("models: joined the caches to the app's folder" + (joined ? "" : ", but some of it stays there"))
-                if joined { removeIfEmpty(old.deletingLastPathComponent()) }
             }
+            removeIfEmpty(old)
+            removeIfEmpty(old.deletingLastPathComponent())
             return new
         }
         guard kept else { return old }
@@ -96,13 +110,38 @@ public enum ModelStorage {
         return false
     }
 
-    /// Moves into `new` what `old` holds and `new` lacks, folder by folder, and removes from `old` what both hold: the
-    /// library names a file in `blobs/` after its content and a link in `snapshots/` after its file, so one name is one
-    /// file. An item whose kind differs from the one of that name in `new` stays, and so does what cannot move, for the
-    /// next launch. Returns whether `old` is gone.
+    /// Joins `old` to `new` when both hold something. A model only `old` has moves. Of a model both have, `new` keeps
+    /// a copy that is whole (`whole`), its own or else the one from `old`, and the other copy goes; when neither is
+    /// whole, both stay as they are (the second review, 19 December 2026: one revision cut short must not push out
+    /// another that is whole). The lock files and the library's notes on each commit (`.metadata`) join the same way
+    /// one level down: they are named after the model and the commit they belong to. Anything else both hold stays,
+    /// and so does what cannot move, for the next launch. Returns whether `old` is gone.
     static func merge(_ old: URL, into new: URL) -> Bool {
         let fm = FileManager.default
         guard case .names(let names) = list(old) else { return false }
+        for name in names {
+            let from = old.appendingPathComponent(name)
+            let to = new.appendingPathComponent(name)
+            if kind(to) == nil {
+                try? fm.moveItem(at: from, to: to)
+            } else if name.hasPrefix("models--") {
+                if whole(to) {
+                    try? fm.removeItem(at: from)
+                } else if whole(from), (try? fm.removeItem(at: to)) != nil {
+                    try? fm.moveItem(at: from, to: to)
+                }
+            } else if name == ".locks" || name == ".metadata" {
+                join(from, into: to)
+            }
+        }
+        removeIfEmpty(old)
+        return kind(old) == nil
+    }
+
+    /// Moves into `new` what `old` holds and `new` lacks, a level at a time, and removes from `old` what both hold.
+    private static func join(_ old: URL, into new: URL) {
+        let fm = FileManager.default
+        guard case .names(let names) = list(old) else { return }
         for name in names {
             let from = old.appendingPathComponent(name)
             let to = new.appendingPathComponent(name)
@@ -111,13 +150,21 @@ public enum ModelStorage {
             if theirs == nil {
                 try? fm.moveItem(at: from, to: to)
             } else if mine == .typeDirectory && theirs == .typeDirectory {
-                _ = merge(from, into: to)
+                join(from, into: to)
             } else if mine == theirs {
                 try? fm.removeItem(at: from)
             }
         }
         removeIfEmpty(old)
-        return kind(old) == nil
+    }
+
+    /// Whether the folder of a model can be loaded as it is: the snapshot that `refs/main` names holds its weights in
+    /// full. The library loads that snapshot and no other.
+    static func whole(_ repo: URL) -> Bool {
+        guard let data = try? Data(contentsOf: repo.appendingPathComponent("refs").appendingPathComponent("main")),
+              let commit = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !commit.isEmpty, commit.allSatisfy(\.isHexDigit) else { return false }
+        return ModelProvider.weightsWhole(in: repo.appendingPathComponent("snapshots").appendingPathComponent(commit))
     }
 
     private enum Listing {

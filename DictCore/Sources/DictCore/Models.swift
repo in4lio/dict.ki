@@ -456,18 +456,22 @@ public final class ModelProvider: @unchecked Sendable {
         let cache = cacheRoot.map { HuggingFace.HubCache(cacheDirectory: $0) } ?? HuggingFace.HubCache.default
         let snapshots = cache.repoDirectory(repo: repo, kind: .model).appendingPathComponent("snapshots")
         guard let folders = try? FileManager.default.contentsOfDirectory(at: snapshots, includingPropertiesForKeys: nil) else { return false }
-        return folders.contains { folder in
-            var names: Set<String> = ["model.safetensors"]
-            if let data = try? Data(contentsOf: folder.appendingPathComponent("model.safetensors.index.json")),
-               let index = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let map = index["weight_map"] as? [String: String], !map.isEmpty {
-                names = Set(map.values)
-            }
-            return names.allSatisfy { name in
-                let values = try? folder.appendingPathComponent(name).resolvingSymlinksInPath()
-                    .resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-                return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
-            }
+        return folders.contains { weightsWhole(in: $0) }
+    }
+
+    /// Whether one snapshot folder holds every file that its `model.safetensors.index.json` names, or
+    /// `model.safetensors` when there is no index (`weightsStored(forModelID:)`).
+    static func weightsWhole(in folder: URL) -> Bool {
+        var names: Set<String> = ["model.safetensors"]
+        if let data = try? Data(contentsOf: folder.appendingPathComponent("model.safetensors.index.json")),
+           let index = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let map = index["weight_map"] as? [String: String], !map.isEmpty {
+            names = Set(map.values)
+        }
+        return names.allSatisfy { name in
+            let values = try? folder.appendingPathComponent(name).resolvingSymlinksInPath()
+                .resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
         }
     }
 
@@ -511,27 +515,40 @@ public final class ModelProvider: @unchecked Sendable {
     }
 
     public static func storedBytes(forModelID id: String, cacheRoot: URL? = nil) -> Int64 {
+        storageDirectories(forModelID: id, cacheRoot: cacheRoot).reduce(0) { $0 + storedBytes(in: $1) }
+    }
+
+    /// The bytes the regular files in one folder take. Each file is stored once and linked from the snapshot folder;
+    /// links are not regular files, so nothing is counted twice.
+    static func storedBytes(in directory: URL) -> Int64 {
         let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey]
+        guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: keys) else { return 0 }
         var total: Int64 = 0
-        for directory in storageDirectories(forModelID: id, cacheRoot: cacheRoot) {
-            guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: keys) else { continue }
-            // Each file is stored once and linked from the snapshot folder; links are not regular files, so nothing
-            // is counted twice.
-            for case let file as URL in files {
-                guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-                total += Int64(values.totalFileAllocatedSize ?? 0)
-            }
+        for case let file as URL in files {
+            guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            total += Int64(values.totalFileAllocatedSize ?? 0)
         }
         return total
     }
 
-    /// Deletes the folders of one model and returns the bytes that were freed.
+    /// Deletes the folders of one model and returns the bytes that were freed. A copy of the model in `otherRoot`, the
+    /// folder of models the library does not use now (`ModelStorage.otherFolder`), goes too as far as it can: it would
+    /// join the library's folder at the next launch and bring the model back (the second review, 19 December 2026).
+    /// Its size is not counted anywhere else: the library cannot load it, so it must not make a model look stored.
     @discardableResult
-    public static func removeStorage(forModelID id: String, cacheRoot: URL? = nil) throws -> Int64 {
-        let freed = storedBytes(forModelID: id, cacheRoot: cacheRoot)
+    public static func removeStorage(forModelID id: String, cacheRoot: URL? = nil,
+                                     otherRoot: URL? = ModelStorage.otherFolder) throws -> Int64 {
+        var freed = storedBytes(forModelID: id, cacheRoot: cacheRoot)
         for directory in storageDirectories(forModelID: id, cacheRoot: cacheRoot)
         where FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
+        }
+        if let otherRoot {
+            for directory in storageDirectories(forModelID: id, cacheRoot: otherRoot)
+            where FileManager.default.fileExists(atPath: directory.path) {
+                let bytes = storedBytes(in: directory)
+                if (try? FileManager.default.removeItem(at: directory)) != nil { freed += bytes }
+            }
         }
         return freed
     }

@@ -193,73 +193,118 @@ if args.first == "--check-model-delete" {
 
     // The models move from the library's folder in the caches to the app's permanent folder, and the library is
     // pointed at the folder that holds them: a model is never half in one and half in the other.
-    func plant(_ hub: URL, _ name: String, blobs: [(String, Int)], links: [(String, String)]) throws {
+    func plant(_ hub: URL, _ name: String, commit: String = "c0ffee", blobs: [(String, Int)], links: [(String, String)]) throws {
         let folder = hub.appendingPathComponent("models--org--\(name)")
-        for sub in ["blobs", "snapshots/c0ffee", "refs"] {
+        for sub in ["blobs", "snapshots/\(commit)", "refs"] {
             try fm.createDirectory(at: folder.appendingPathComponent(sub), withIntermediateDirectories: true)
         }
-        try Data("c0ffee".utf8).write(to: folder.appendingPathComponent("refs/main"))
+        try Data(commit.utf8).write(to: folder.appendingPathComponent("refs/main"))
         for (blob, bytes) in blobs { try Data(count: bytes).write(to: folder.appendingPathComponent("blobs/\(blob)")) }
         for (file, blob) in links {
-            try fm.createSymbolicLink(atPath: folder.appendingPathComponent("snapshots/c0ffee/\(file)").path,
+            try fm.createSymbolicLink(atPath: folder.appendingPathComponent("snapshots/\(commit)/\(file)").path,
                                       withDestinationPath: "../../blobs/\(blob)")
         }
+    }
+    // The commit `refs/main` names, when that snapshot's weights lead to a file: what the library would load.
+    func loadable(_ name: String, in hub: URL) -> String? {
+        let folder = hub.appendingPathComponent("models--org--\(name)")
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("refs/main")),
+              let commit = String(data: data, encoding: .utf8) else { return nil }
+        let weights = try? folder.appendingPathComponent("snapshots/\(commit)/model.safetensors").resolvingSymlinksInPath()
+            .resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        return weights?.isRegularFile == true && (weights?.fileSize ?? 0) > 0 ? commit : nil
     }
     func hubs(_ n: Int) -> (caches: URL, support: URL) {
         (root.appendingPathComponent("storage\(n)/Caches/huggingface/hub"), root.appendingPathComponent("storage\(n)/Support/huggingface/hub"))
     }
-    func whole(_ name: String, in hub: URL) -> Bool { ModelProvider.weightsStored(forModelID: "org/\(name)", cacheRoot: hub) }
     func there(_ url: URL) -> Bool { (try? fm.attributesOfItem(atPath: url.path)) != nil }
-    let full: [(String, Int)] = [("w1", 1_000), ("c1", 10)]
-    let fullLinks = [("model.safetensors", "w1"), ("config.json", "c1")]
+    func chmod(_ url: URL, _ mode: Int) throws { try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
+    let whole: [(String, Int)] = [("w1", 1_000), ("c1", 10)]
+    let wholeLinks = [("model.safetensors", "w1"), ("config.json", "c1")]
+    let cut: [(String, Int)] = [("c1", 10)]
+    let cutLinks = [("config.json", "c1")]
 
     var (caches, support) = hubs(1)
-    try plant(caches, "x", blobs: full, links: fullLinks)
+    try plant(caches, "x", blobs: whole, links: wholeLinks)
     try fm.createDirectory(at: caches.appendingPathComponent(".locks/models--org--x"), withIntermediateDirectories: true)
     expect(ModelStorage.settle(old: caches, new: support) == support, "a model in the caches moves, and the library goes with it")
-    expect(whole("x", in: support), "the moved model is whole: its links still lead to its files")
+    expect(loadable("x", in: support) == "c0ffee", "the moved model loads: its links still lead to its files")
     expect(there(support.appendingPathComponent(".locks")), "the lock files move with it")
     expect(!there(caches) && !there(caches.deletingLastPathComponent()), "the caches keep nothing of it")
     expect((try? URL(fileURLWithPath: support.deletingLastPathComponent().path).resourceValues(forKeys: [.isExcludedFromBackupKey]))?
         .isExcludedFromBackup == true, "the app's folder is kept out of the backup")
-    expect(ModelStorage.settle(old: caches, new: support) == support && whole("x", in: support), "the next launch keeps it so")
+    expect(ModelStorage.settle(old: caches, new: support) == support && loadable("x", in: support) == "c0ffee", "the next launch keeps it so")
 
     (caches, support) = hubs(2)
-    try plant(caches, "x", blobs: full, links: fullLinks)
+    try plant(caches, "x", blobs: whole, links: wholeLinks)
     try fm.createDirectory(at: support, withIntermediateDirectories: true)
-    expect(ModelStorage.settle(old: caches, new: support) == support && whole("x", in: support) && !there(caches),
+    expect(ModelStorage.settle(old: caches, new: support) == support && loadable("x", in: support) == "c0ffee" && !there(caches),
            "an empty app's folder takes the models all the same")
 
     (caches, support) = hubs(3)
-    try plant(caches, "x", blobs: full, links: fullLinks)
-    try plant(support, "x", blobs: [("c1", 10)], links: [("config.json", "c1")])
+    try plant(caches, "x", commit: "aaaa", blobs: whole, links: wholeLinks)
+    try plant(support, "x", commit: "bbbb", blobs: cut, links: cutLinks)
     try plant(support, "y", blobs: [("w2", 500)], links: [("model.safetensors", "w2")])
+    try plant(caches, "z", blobs: whole, links: wholeLinks)
+    for (hub, commit) in [(caches, "aaaa"), (support, "bbbb")] {
+        try fm.createDirectory(at: hub.appendingPathComponent(".metadata/models--org--x"), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: hub.appendingPathComponent(".metadata/models--org--x/\(commit).json"))
+        try fm.createDirectory(at: hub.appendingPathComponent(".locks/models--org--x"), withIntermediateDirectories: true)
+        try Data().write(to: hub.appendingPathComponent(".locks/models--org--x/w1.lock"))
+    }
     expect(ModelStorage.settle(old: caches, new: support) == support, "an app's folder that holds models stays the library's")
-    expect(whole("x", in: support), "a model cut short there is made whole from the caches")
-    expect(whole("y", in: support), "a model only the app's folder has stays")
-    expect(!there(caches), "what both had goes from the caches, so they keep nothing")
+    expect(loadable("x", in: support) == "aaaa", "a model cut short there gives way to the whole one from the caches, its revision with it")
+    expect(loadable("y", in: support) == "c0ffee", "a model only the app's folder has stays")
+    expect(loadable("z", in: support) == "c0ffee", "a model only the caches have joins it")
+    expect(there(support.appendingPathComponent(".metadata/models--org--x/aaaa.json"))
+           && there(support.appendingPathComponent(".metadata/models--org--x/bbbb.json")), "the notes on each commit join")
+    expect(!there(caches) && !there(caches.deletingLastPathComponent()), "then the caches keep nothing")
 
     (caches, support) = hubs(4)
-    try plant(caches, "x", blobs: full, links: fullLinks)
-    expect(ModelStorage.settle(old: caches, new: support, keepOutOfBackup: { _ in false }) == caches
-           && whole("x", in: caches) && !there(support),
-           "while the app's folder cannot be kept out of the backup, the models and the library stay in the caches")
-    try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: caches.path)
-    let unreadable = ModelStorage.settle(old: caches, new: support)
-    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: caches.path)
-    expect(unreadable == caches && whole("x", in: caches) && !there(support.appendingPathComponent("models--org--x")),
-           "caches that cannot be read keep the library and the models")
-    expect(ModelStorage.settle(old: caches, new: support) == support && whole("x", in: support), "once they can, the models move")
+    try plant(caches, "x", commit: "aaaa", blobs: whole, links: wholeLinks)
+    try plant(support, "x", commit: "bbbb", blobs: whole, links: wholeLinks)
+    expect(ModelStorage.settle(old: caches, new: support) == support && loadable("x", in: support) == "bbbb",
+           "of two whole copies the app's folder keeps its own")
+    expect(!there(caches), "and the copy in the caches goes")
 
     (caches, support) = hubs(5)
-    try plant(caches, "x", blobs: full, links: fullLinks)
-    try plant(support, "y", blobs: [("w2", 500)], links: [("model.safetensors", "w2")])
-    try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: support.path)
-    let lockedOut = ModelStorage.settle(old: caches, new: support)
-    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: support.path)
-    expect(lockedOut == caches && whole("x", in: caches), "an app's folder that cannot be read leaves the library with the caches")
+    try plant(caches, "x", commit: "aaaa", blobs: cut, links: cutLinks)
+    try plant(support, "x", commit: "bbbb", blobs: cut, links: cutLinks)
+    expect(ModelStorage.settle(old: caches, new: support) == support, "two copies cut short leave the library with the app's folder")
+    expect(there(caches.appendingPathComponent("models--org--x/refs/main"))
+           && (try? String(contentsOf: support.appendingPathComponent("models--org--x/refs/main"), encoding: .utf8)) == "bbbb",
+           "and both copies stay as they are")
+    let freedBoth = try ModelProvider.removeStorage(forModelID: "org/x", cacheRoot: support, otherRoot: caches)
+    expect(!there(support.appendingPathComponent("models--org--x")) && !there(caches.appendingPathComponent("models--org--x")) && freedBoth > 0,
+           "deleting the model deletes the copy left in the other folder too")
 
     (caches, support) = hubs(6)
+    try plant(caches, "x", blobs: whole, links: wholeLinks)
+    expect(ModelStorage.settle(old: caches, new: support, keepOutOfBackup: { _ in false }) == caches
+           && loadable("x", in: caches) == "c0ffee" && !there(support),
+           "while the app's folder cannot be kept out of the backup, the models and the library stay in the caches")
+    try chmod(caches, 0o000)
+    let unreadable = ModelStorage.settle(old: caches, new: support)
+    try chmod(caches, 0o755)
+    expect(unreadable == caches && loadable("x", in: caches) == "c0ffee" && !there(support.appendingPathComponent("models--org--x")),
+           "caches that cannot be read keep the library and the models")
+    try fm.createDirectory(at: support.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try chmod(support.deletingLastPathComponent(), 0o555)
+    let unmoved = ModelStorage.settle(old: caches, new: support, keepOutOfBackup: { _ in true })
+    try chmod(support.deletingLastPathComponent(), 0o755)
+    expect(unmoved == caches && loadable("x", in: caches) == "c0ffee" && !there(support),
+           "a move that fails leaves the models and the library in the caches")
+    expect(ModelStorage.settle(old: caches, new: support) == support && loadable("x", in: support) == "c0ffee", "once it can, the models move")
+
+    (caches, support) = hubs(7)
+    try plant(caches, "x", blobs: whole, links: wholeLinks)
+    try plant(support, "y", blobs: [("w2", 500)], links: [("model.safetensors", "w2")])
+    try chmod(support, 0o000)
+    let lockedOut = ModelStorage.settle(old: caches, new: support)
+    try chmod(support, 0o755)
+    expect(lockedOut == caches && loadable("x", in: caches) == "c0ffee", "an app's folder that cannot be read leaves the library with the caches")
+
+    (caches, support) = hubs(8)
     try fm.createDirectory(at: caches, withIntermediateDirectories: true)
     expect(ModelStorage.settle(old: caches, new: support) == support && !there(caches) && !there(caches.deletingLastPathComponent()),
            "with no models anywhere the library takes the app's folder, and an empty folder in the caches goes")
