@@ -66,7 +66,7 @@ extension DictEngine {
     }
 
     /// Compiles the model's kernels ahead of the first query. Apple's model gets the system's prewarm. An open model
-    /// writes one word to a short prompt instead: the library's own prewarm runs out of reach to its end, and it loads
+    /// writes a word to a short prompt instead: the library's own prewarm runs out of reach to its end, and it loads
     /// the model again if the model was unloaded meanwhile (the second review, 19 December 2026). The word is written
     /// as an answer (`Generations`), so choosing another model stops it and waits for it. Call it once the model has
     /// loaded. The task tells whether the model answered. A model that has just downloaded must answer before the
@@ -78,11 +78,15 @@ extension DictEngine {
             session.prewarm()
             return Task { .answered }
         }
-        let word = stream(session, prompt: "Hallo", lang: .en, maxTokens: 1, remindLanguage: false)
+        let probe = LanguageModelSession(model: model, instructions: "Reply with one word.")
+        let word = stream(probe, prompt: "Hallo", lang: .en, maxTokens: 8, remindLanguage: false)
         return Task {
             do {
-                for try await _ in word {}
-                return Task.isCancelled ? .stopped : .answered
+                var text = ""
+                for try await snapshot in word { text = snapshot }
+                if Task.isCancelled { return .stopped }
+                // A model can end its answer at once, without a word: that is no answer.
+                return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .failed("no text") : .answered
             } catch is CancellationError {
                 return .stopped
             } catch {

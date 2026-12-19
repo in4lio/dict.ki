@@ -179,14 +179,16 @@ public final class ModelProvider: @unchecked Sendable {
     }
 
     /// Downloads (if needed) and loads an open model, after the memory check. Needs the network once. A model whose
-    /// files are all there needs no free space: a full phone refused one that its files fill but for a rounding of the
-    /// catalogue size (the third review, 19 December 2026).
+    /// files take nearly all of its catalogue size needs no free space: a full phone refused one that its files fill
+    /// but for a rounding of that size (the third review, 19 December 2026). A complete download takes 97–99% of it,
+    /// so 95% is the bar; a download cut short still gets the space check.
     public func prepare(_ choice: ModelChoice) async throws -> Preparation {
         guard let m = mlx(choice), !Self.isSimulator else { return .wasLoaded }
         let generation: Int? = lock.withLock { loaded.contains(choice) ? nil : unloads[choice, default: 0] }
         guard let generation else { return .wasLoaded }
         try Self.checkMemory(for: choice)
-        if !isStoredInFull(choice) { try Self.checkSpace(for: choice, stored: storedBytes(of: choice)) }
+        let stored = storedBytes(of: choice)
+        if Double(stored) < (choice.downloadGB ?? 0) * 0.95 * 1_000_000_000 { try Self.checkSpace(for: choice, stored: stored) }
         try await m.preload()
         return lock.withLock {
             guard unloads[choice, default: 0] == generation else { return .unloadedMeanwhile }
@@ -376,15 +378,28 @@ public final class ModelProvider: @unchecked Sendable {
         return Double(storedBytes(of: choice)) >= gb * 0.9 * 1_000_000_000
     }
 
-    /// Unloads an open model and deletes its downloaded files. The model can be downloaded again later.
-    public func delete(_ choice: ModelChoice) async throws {
+    /// Unloads an open model: it is not loaded until it is prepared again.
+    public func unload(_ choice: ModelChoice) async {
         guard let m = mlx(choice) else { return }
         lock.withLock {
             unloads[choice, default: 0] += 1
             loaded.remove(choice)
         }
         await m.evict()
+    }
+
+    /// Deletes the downloaded files of an open model, once it is unloaded (`unload`). The model can be downloaded
+    /// again later. The app calls it right after its last check that the deletion is still wanted, with no wait in
+    /// between.
+    public func removeFiles(of choice: ModelChoice) throws {
+        guard let m = mlx(choice) else { return }
         try Self.removeStorage(forModelID: m.modelID)
+    }
+
+    /// Unloads an open model and deletes its downloaded files.
+    public func delete(_ choice: ModelChoice) async throws {
+        await unload(choice)
+        try removeFiles(of: choice)
     }
 
     /// The folders that hold one downloaded model: its files, the download metadata and the lock files.

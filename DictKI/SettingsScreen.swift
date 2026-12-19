@@ -146,7 +146,7 @@ struct ModelRow: View {
                 Button { confirmingDelete = true } label: { Image(systemName: "trash").frame(width: slot, height: slot).tapArea(6) }
                     .buttonStyle(.borderless)
                     .tint(theme.tint)
-                    .disabled(model.busy)
+                    .disabled(model.busy || model.deleting.contains(choice))
                     .accessibilityLabel(model.t("Удалить модель \(choice.displayName)", "Delete model \(choice.displayName)"))
             }
         }

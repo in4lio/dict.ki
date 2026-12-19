@@ -213,7 +213,15 @@ final class AppModel {
     /// deleted or the agreement lapses. Downloading one of them, keeping it in a later question about another download,
     /// or deleting it takes it off every list, and choosing another model drops the lists. Each deletion reads the
     /// list anew just before it (the third review, 19 December 2026).
-    private var agreedDeletions: [ModelChoice: [ModelChoice]] = [:]
+    private var agreedDeletions: [ModelChoice: Agreement] = [:]
+    /// What the learner agreed to delete for one download. `id` tells two downloads of the same model apart, so that
+    /// the deletions of an earlier one cannot take what was agreed for a later one (the fourth review).
+    private struct Agreement {
+        let id = UUID()
+        var models: [ModelChoice]
+    }
+    /// The open models being deleted now. They cannot be chosen, downloaded or offered in a question meanwhile.
+    private(set) var deleting: Set<ModelChoice> = []
     /// The model chosen before a download, kept for the first load of the downloaded model. When that load fails, or
     /// the model loads but does not answer, the earlier model comes back and nothing agreed is deleted. Choosing
     /// another model, deleting this one or downloading it again drops the entry.
@@ -266,6 +274,7 @@ final class AppModel {
     /// Whether a tap on a model's row chooses it: it is ready or needs nothing, or it did not load, has all its files
     /// and is not downloading, and may be tried again.
     func canChoose(_ choice: ModelChoice) -> Bool {
+        guard !deleting.contains(choice) else { return false }
         switch statuses[choice] {
         case .ready?, .notNeeded?: return true
         case .unavailable?: return loadFailures[choice] != nil && !downloads.contains(choice)
@@ -339,35 +348,43 @@ final class AppModel {
 
     /// Deletes the downloaded files of an open model. The choice in Settings stays; the model then shows as not
     /// downloaded, and the word screen works without a model until it is downloaded again or another one is chosen.
-    /// The chosen model goes in the chain of model operations, after its answers have ended, so that nothing loads it
-    /// or holds it meanwhile.
+    /// The deletion goes in the chain of model operations, so that no load of the model is under way while its files
+    /// go (the fourth review), and for the chosen model after its answers have ended.
     func deleteModel(_ choice: ModelChoice) {
-        guard choice == modelChoice else {
-            Task { await deleteNow(choice) }
-            return
-        }
-        closeAdmission()
+        guard !deleting.contains(choice) else { return }
+        deleting.insert(choice)
+        if choice == modelChoice { closeAdmission() }
         serially { [self] in
-            await Generations.shared.stopAll()
+            if choice == modelChoice { await Generations.shared.stopAll() }
             await deleteNow(choice)
         }
     }
 
-    /// What `deleteModel` does, awaited. False when it failed; the model's row then says why. A note that the model
-    /// did not load goes only with its files: while they are there, the model is not used.
+    /// What `deleteModel` does, awaited. False when the model was not deleted; when that was a failure, its row says
+    /// why. `stillAgreed` is asked once the model is unloaded, right before its files go, with no wait in between: a
+    /// deletion agreed for a download may have been called off meanwhile. A note that the model did not load goes
+    /// only with its files: while they are there, the model is not used.
     @discardableResult
-    private func deleteNow(_ choice: ModelChoice) async -> Bool {
+    private func deleteNow(_ choice: ModelChoice, stillAgreed: (() -> Bool)? = nil) async -> Bool {
         if choice == modelChoice {
             chatSession = nil
             closeAdmission()
         }
+        deleting.insert(choice)
+        defer { deleting.remove(choice) }
         modelNotes[choice] = nil
-        chosenBefore[choice] = nil
+        await ModelProvider.shared.unload(choice)
+        if let stillAgreed, !stillAgreed() {
+            // The model stays. It was unloaded: the chosen one is loaded again.
+            if choice == modelChoice { warmUp() }
+            return false
+        }
         do {
-            try await ModelProvider.shared.delete(choice)
+            try ModelProvider.shared.removeFiles(of: choice)
+            chosenBefore[choice] = nil
             loadFailures[choice] = nil
             agreedDeletions[choice] = nil
-            for key in agreedDeletions.keys { agreedDeletions[key]?.removeAll { $0 == choice } }
+            for key in agreedDeletions.keys { agreedDeletions[key]?.models.removeAll { $0 == choice } }
             await refreshStatuses()
             return true
         } catch {
@@ -383,7 +400,7 @@ final class AppModel {
     /// (the owner, 19 December 2026). Leftovers of a failed download count too. A model that is downloading does not.
     func replaceableModels(for choice: ModelChoice) -> [ModelChoice] {
         ModelChoice.byQuality.filter { other in
-            guard other != choice, other.isMLX, (storedBytes[other] ?? 0) > 1_000_000 else { return false }
+            guard other != choice, other.isMLX, (storedBytes[other] ?? 0) > 1_000_000, !deleting.contains(other) else { return false }
             if case .downloading? = statuses[other] { return false }
             return true
         }
@@ -465,7 +482,9 @@ final class AppModel {
             prepared = choice
             let settling = chosenBefore[choice] != nil
             let firstWord = prewarm || settling ? engine?.prewarm(model: model) : nil
-            if settling, let firstWord {
+            if settling {
+                // Without the first answer nothing is settled, and nothing is deleted.
+                guard let firstWord else { return }
                 let answer = await firstWord.value
                 guard serial == loadSerial, choice == modelChoice else { return }
                 switch answer {
@@ -485,22 +504,27 @@ final class AppModel {
         guard let previous = chosenBefore.removeValue(forKey: choice) else { return }
         if failure == nil {
             // Answers do not wait for the deletions.
-            Task { await deleteAgreed(for: choice) }
+            if let id = agreedDeletions[choice]?.id { Task { await deleteAgreed(for: choice, id: id) } }
         } else {
             agreedDeletions[choice] = nil
             if previous != choice, statuses[previous] == .ready || statuses[previous] == .notNeeded { modelChoice = previous }
         }
     }
 
-    /// Deletes the open models agreed for the download of `choice`, once that model has answered. Each goes only if it
-    /// is still agreed when its turn comes, and is neither chosen nor downloading.
-    private func deleteAgreed(for choice: ModelChoice) async {
-        while let other = agreedDeletions[choice]?.first {
-            agreedDeletions[choice]?.removeFirst()
-            guard other != modelChoice, !downloads.contains(other), (storedBytes[other] ?? 0) > 1_000_000 else { continue }
-            await deleteNow(other)
+    /// Deletes the open models agreed for the download of `choice` (the agreement `id`), once that model has answered.
+    /// Each goes only if it is still agreed, neither chosen nor downloading, also when its files are about to go.
+    private func deleteAgreed(for choice: ModelChoice, id: UUID) async {
+        @MainActor func agreed(_ other: ModelChoice) -> Bool {
+            agreedDeletions[choice]?.id == id && agreedDeletions[choice]?.models.contains(other) == true
+                && other != modelChoice && !downloads.contains(other)
         }
-        agreedDeletions[choice] = nil
+        while agreedDeletions[choice]?.id == id, let other = agreedDeletions[choice]?.models.first {
+            if agreed(other), (storedBytes[other] ?? 0) > 1_000_000 {
+                await deleteNow(other, stillAgreed: { agreed(other) })
+            }
+            if agreedDeletions[choice]?.id == id { agreedDeletions[choice]?.models.removeAll { $0 == other } }
+        }
+        if agreedDeletions[choice]?.id == id { agreedDeletions[choice] = nil }
     }
 
     /// Downloads cut short in earlier runs leave files of up to several gigabytes in the temporary folder
@@ -519,11 +543,11 @@ final class AppModel {
     /// needs. Before each deletion the agreement is read anew: when another model was chosen since the download began,
     /// or the model is wanted again, the download stops there. A deletion that fails stops it too; the deleted
     /// model's row says why.
-    private func roomMaker(for choice: ModelChoice, since choiceAtStart: Int) -> @Sendable () async throws -> Void {
+    private func roomMaker(for choice: ModelChoice, agreement id: UUID, since choiceAtStart: Int) -> @Sendable () async throws -> Void {
         { @MainActor in
             @MainActor func agreed() -> [ModelChoice] {
-                guard self.choiceSerial == choiceAtStart else { return [] }
-                return (self.agreedDeletions[choice] ?? []).filter { !self.downloads.contains($0) && (self.storedBytes[$0] ?? 0) > 1_000_000 }
+                guard self.choiceSerial == choiceAtStart, let agreement = self.agreedDeletions[choice], agreement.id == id else { return [] }
+                return agreement.models.filter { !self.downloads.contains($0) && (self.storedBytes[$0] ?? 0) > 1_000_000 }
             }
             let calledOff = ModelTaskError(self.t("удаление отменено: с тех пор выбрана или скачивается другая модель.",
                                                   "the deletion was called off: another model was chosen or is downloading since."))
@@ -534,7 +558,8 @@ final class AppModel {
             guard others.reduce(Int64(0), { $0 + (self.storedBytes[$1] ?? 0) }) >= lacking else { return }
             for other in others {
                 guard agreed().contains(other) else { throw calledOff }
-                guard await self.deleteNow(other) else {
+                guard await self.deleteNow(other, stillAgreed: { agreed().contains(other) }) else {
+                    if !agreed().contains(other) { throw calledOff }
                     throw ModelTaskError(self.t("не удалось удалить \(other.displayName).", "could not delete \(other.displayName)."))
                 }
             }
@@ -547,7 +572,7 @@ final class AppModel {
     /// learner chose to keep in the question: no earlier agreement deletes them now. When another model is chosen
     /// while the download runs, that choice stays, and nothing is deleted for this download.
     func download(_ choice: ModelChoice, replacing old: [ModelChoice] = [], keeping kept: [ModelChoice] = [], deleteFirst: Bool = false) {
-        guard !downloads.contains(choice) else { return }
+        guard !downloads.contains(choice), !deleting.contains(choice) else { return }
         downloads.insert(choice)
         statuses[choice] = .downloading(0)
         loadFailures[choice] = nil
@@ -555,8 +580,9 @@ final class AppModel {
         chosenBefore[choice] = nil
         // Downloading a model, or keeping it in the question, means the learner wants it.
         let wanted = Set(kept + [choice])
-        for key in agreedDeletions.keys { agreedDeletions[key]?.removeAll { wanted.contains($0) } }
-        agreedDeletions[choice] = old
+        for key in agreedDeletions.keys { agreedDeletions[key]?.models.removeAll { wanted.contains($0) } }
+        let agreement = Agreement(models: old)
+        agreedDeletions[choice] = agreement
         let choiceAtStart = choiceSerial
         let previous = modelChoice
         let lang = lang
@@ -574,7 +600,8 @@ final class AppModel {
                 closeAdmission()
                 await Generations.shared.stopAll()
                 do {
-                    try await ModelProvider.shared.checkDownload(choice, makingRoom: deleteFirst ? roomMaker(for: choice, since: choiceAtStart) : nil)
+                    try await ModelProvider.shared.checkDownload(
+                        choice, makingRoom: deleteFirst ? roomMaker(for: choice, agreement: agreement.id, since: choiceAtStart) : nil)
                     return nil
                 } catch {
                     return Self.describe(error, lang: lang)
@@ -638,14 +665,20 @@ final class AppModel {
     /// and one wrong tap must not cost what was collected.
     func next() {
         streamTask?.cancel()
-        // A model answer that was still being written is kept as far as it got.
-        let kept = blocks.map { block -> Block in
-            guard case .model(let title, let text, true, let unverified) = block.kind else { return block }
+        // A model answer that was still being written is kept as far as it got; one without a word yet is not kept.
+        var kept: [Block] = []
+        var start = groupStart
+        for (i, block) in blocks.enumerated() {
+            guard case .model(let title, let text, true, let unverified) = block.kind else { kept.append(block); continue }
+            if text.isEmpty {
+                if i < groupStart { start -= 1 }
+                continue
+            }
             var done = block
             done.kind = .model(title: title, text: text, streaming: false, unverified: unverified)
-            return done
+            kept.append(done)
         }
-        cleared = kept.isEmpty ? nil : (kept, groupStart, input, currentEntry, chatContext)
+        cleared = kept.isEmpty ? nil : (kept, start, input, currentEntry, chatContext)
         input = ""; question = ""; blocks = []; currentEntry = nil; chatContext = nil; chatSession = nil
         groupStart = 0
         groupSerial += 1

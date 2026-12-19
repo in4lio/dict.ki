@@ -3,7 +3,7 @@ import Foundation
 import FoundationModels
 
 // Usage: dicteval <dict.sqlite> <model|none> [ru|en] [--verbose] [--always] [--ask "<word>" "<question>"] [--lookup "<input>"]
-//                 [--phrase-ask "<phrase>" ["<question>"...]]
+//                 [--phrase-ask "<phrase>" ["<question>"...]] [--first-answer]
 //        dicteval --check-model-delete
 //        dicteval --check-trainer <file or folder of sets>...
 //        dicteval --model-status
@@ -216,6 +216,16 @@ if let i = args.firstIndex(of: "--lookup"), i + 1 < args.count {
     if case .phrase = r.outcome { await printStream(.phrase(args[i + 1], wordHits: r.retrieval.wordHits)) }
     if case .unknown = r.outcome { await printStream(.unknownWord(args[i + 1])) }
     exit(0)
+}
+// The first answer the app asks of a model that has just downloaded, before it deletes the models it replaces.
+// Usage: ... --first-answer
+if args.contains("--first-answer") {
+    guard let model else { print("--first-answer needs a model"); exit(2) }
+    let t = Date()
+    let answer = await engine.prewarm(model: model).value
+    print(String(format: "first answer: %@ in %.1f s", String(describing: answer), Date().timeIntervalSince(t)))
+    if case .answered = answer { exit(0) }
+    exit(1)
 }
 // A phrase as the app sends it, then questions about it in the same dialogue: the phrase should get its translation
 // alone, and the questions their answers. A question written "new:<question>" goes to a dialogue started anew, as in
