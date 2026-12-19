@@ -119,9 +119,15 @@ the runs are in `experiments/answer-experiment/`.
 
 Gemma 4 E2B is the recommended model: it is fast and knows German grammar well, and it fits on more phones than E4B.
 Settings leaves out a model only when it surely cannot run on the phone: its files, loaded into memory whole, are
-larger than all the memory iOS gives the app there. A model that may fit can be tried. Loading refuses it, before the
-download, when its estimate (files × 1.08 + 0.3 GB) is more than the memory left, and a download is refused when the
-phone lacks the space for it. Only the iPhone 17 Pro has been measured.
+larger than all the memory iOS gives the app there. A model that may fit can be tried. A download fetches the files only, and the model is loaded when it is chosen.
+Before it downloads, the app unloads the model in use, so that its memory counts as free, and it refuses the download
+when the estimate (files × 1.08 + 0.3 GB) is more than the memory left or the phone lacks the space. Only the iPhone 17
+Pro has been measured.
+
+When other open models are on the phone, Download asks whether to delete them (19 December 2026). They go after the
+new model has loaded, so a failed download leaves them working, or before the download when the phone has no room
+for both. A download cut short leaves a file of up to several gigabytes in the app's temporary folder; the app
+removes those of earlier runs when it starts.
 
 A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
 0 of 4 cases.

@@ -144,9 +144,14 @@ final class AppModel {
         return ModelProvider.shared.languageModel(for: modelChoice)
     }
 
-    /// Downloads started with the Download button. `download` keeps their status itself, twice a second, so a status
-    /// read in between must not replace it with a snapshot that nobody updates afterwards.
+    /// Downloads started with the Download button. `download` keeps their status itself, as the download reports
+    /// progress, so a status read in between must not replace it with a snapshot that nobody updates afterwards.
     private var downloads: Set<ModelChoice> = []
+    /// Open models the learner agreed to delete, by the model that replaces them. They go once that model has loaded,
+    /// so a download that fails or a model that does not fit leaves them working.
+    private var replaced: [ModelChoice: [ModelChoice]] = [:]
+    /// When this run of the app started: temporary files older than that are left over from earlier runs.
+    private let launched = Date()
 
     /// The models Settings lists, best first. The lightest open model answers worse than Apple's own (39 against 50
     /// points of 84), so it is offered only on a phone that cannot run Apple Intelligence: there it may be the only
@@ -184,22 +189,39 @@ final class AppModel {
     /// Deletes the downloaded files of an open model. The choice in Settings stays; the model then shows as not
     /// downloaded, and the word screen works without a model until it is downloaded again or another one is chosen.
     func deleteModel(_ choice: ModelChoice) {
+        Task { await deleteNow(choice) }
+    }
+
+    /// What `deleteModel` does, awaited. False when it failed; the model's row then says why.
+    @discardableResult
+    private func deleteNow(_ choice: ModelChoice) async -> Bool {
         if choice == modelChoice {
             streamTask?.cancel()
             chatSession = nil
         }
-        Task {
-            do {
-                try await ModelProvider.shared.delete(choice)
-                await refreshStatuses()
-            } catch {
-                await refreshStatuses()
-                statuses[choice] = .unavailable(t("Не удалось удалить: ", "Could not delete: ") + error.localizedDescription)
-            }
+        do {
+            try await ModelProvider.shared.delete(choice)
+            await refreshStatuses()
+            return true
+        } catch {
+            await refreshStatuses()
+            statuses[choice] = .unavailable(t("Не удалось удалить: ", "Could not delete: ") + error.localizedDescription)
+            return false
+        }
+    }
+
+    /// The other open models whose files are on the phone, best first: downloading `choice` offers to delete them
+    /// (the owner, 19 December 2026). Leftovers of a failed download count too. A model that is downloading does not.
+    func replaceableModels(for choice: ModelChoice) -> [ModelChoice] {
+        ModelChoice.byQuality.filter { other in
+            guard other != choice, other.isMLX, (storedBytes[other] ?? 0) > 1_000_000 else { return false }
+            if case .downloading? = statuses[other] { return false }
+            return true
         }
     }
 
     func start() async {
+        removeLeftoverDownloads()
         await refreshStatuses()
         // First launch: prefer a model that is already usable over the default that still needs a download, and do not
         // start with a default that surely cannot run on this phone.
@@ -228,12 +250,35 @@ final class AppModel {
         guard let engine, let model = activeModel else { return }
         let choice = modelChoice
         Task.detached {
-            if choice.isMLX { try? await ModelProvider.shared.prepare(choice) }
+            if choice.isMLX {
+                let loaded = (try? await ModelProvider.shared.prepare(choice)) != nil
+                await self.replacementSettled(choice, loaded: loaded)
+            }
             engine.prewarm(model: model)
         }
     }
 
-    func download(_ choice: ModelChoice) {
+    /// The first load of a model after its download is over. When it loaded, the models the learner agreed to delete
+    /// for it go now; one that has been chosen again or is downloading meanwhile stays. When it did not load, they
+    /// all stay, and no later load deletes them.
+    private func replacementSettled(_ choice: ModelChoice, loaded: Bool) async {
+        guard let old = replaced.removeValue(forKey: choice), loaded else { return }
+        for other in old where other != modelChoice && !downloads.contains(other) { await deleteNow(other) }
+    }
+
+    /// Downloads cut short in earlier runs leave files of up to several gigabytes in the temporary folder
+    /// (`ModelProvider.removeLeftoverDownloads`). This run's downloads are newer and stay.
+    private func removeLeftoverDownloads() {
+        let launched = launched
+        Task.detached(priority: .utility) {
+            ModelProvider.removeLeftoverDownloads(in: FileManager.default.temporaryDirectory, olderThan: launched)
+        }
+    }
+
+    /// Downloads an open model and then chooses it. `old` are the open models the learner agreed to delete for it:
+    /// they go once the new model has loaded (`replacementSettled`), or before the download when the phone has no room
+    /// for both (`deleteFirst`).
+    func download(_ choice: ModelChoice, replacing old: [ModelChoice] = [], deleteFirst: Bool = false) {
         guard !downloads.contains(choice) else { return }
         downloads.insert(choice)
         statuses[choice] = .downloading(0)
@@ -241,23 +286,37 @@ final class AppModel {
         UIApplication.shared.isIdleTimerDisabled = true
         Task {
             defer { UIApplication.shared.isIdleTimerDisabled = false }
-            let poll = Task {
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(500))
-                    // The check after the wait keeps a late answer from writing "downloading" over the final status.
-                    if let f = await ModelProvider.shared.downloadFraction(of: choice), !Task.isCancelled { statuses[choice] = .downloading(f) }
+            if deleteFirst {
+                for other in old where !downloads.contains(other) {
+                    guard await deleteNow(other) else {
+                        downloads.remove(choice)
+                        await refreshStatuses()
+                        return
+                    }
                 }
             }
-            do { try await ModelProvider.shared.prepare(choice) } catch {
-                poll.cancel()
+            do {
+                try await ModelProvider.shared.download(choice) { fraction in
+                    Task { @MainActor in
+                        // A late report must not write "downloading" over the final status. The library reports ten
+                        // times a second; the row shows whole percent, so the list is redrawn only when they change.
+                        guard self.downloads.contains(choice) else { return }
+                        if case .downloading(let shown)? = self.statuses[choice], Int(shown * 100) == Int(fraction * 100) { return }
+                        self.statuses[choice] = .downloading(fraction)
+                    }
+                }
+            } catch {
                 downloads.remove(choice)
                 statuses[choice] = .unavailable(t("Загрузка не удалась: ", "Download failed: ") + error.localizedDescription)
+                // The download unloaded the chosen model; it is loaded again.
+                warmUp()
                 return
             }
-            poll.cancel()
             downloads.remove(choice)
             await refreshStatuses()
-            if statuses[choice] == .ready, modelChoice != choice { modelChoice = choice } else { warmUp() }
+            guard statuses[choice] == .ready else { warmUp(); return }
+            if !deleteFirst, !old.isEmpty { replaced[choice] = old }
+            if modelChoice != choice { modelChoice = choice } else { warmUp() }
         }
     }
 

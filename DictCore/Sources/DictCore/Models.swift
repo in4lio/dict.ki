@@ -170,6 +170,64 @@ public final class ModelProvider: @unchecked Sendable {
         try await m.preload()
     }
 
+    /// Downloads the files of an open model without loading it into memory; it is loaded when it is chosen
+    /// (`prepare`). The open models loaded now are unloaded first, so that the memory check counts their memory as
+    /// free: with Gemma 4 E2B loaded, Gemma 4 E4B was refused although it fits once E2B is gone. The files are the
+    /// ones the library's own loader fetches, into the same folder. Needs the network.
+    public func download(_ choice: ModelChoice, progress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let configuration = choice.mlxConfiguration, !Self.isSimulator else { return }
+        await unloadAll()
+        try Self.checkMemory(for: choice)
+        try Self.checkSpace(for: choice, stored: storedBytes(of: choice))
+        _ = try await MLXLMCommon.resolve(configuration: configuration, from: #hubDownloader(), useLatest: false) { p in
+            progress(p.fractionCompleted)
+        }
+    }
+
+    /// How many bytes the download of an open model lacks on this phone: what is still to fetch, less the free
+    /// space. 0 when it fits, and where the system does not say (macOS, the simulator).
+    public static func spaceShortfall(for choice: ModelChoice, stored: Int64) -> Int64 {
+        guard let free = freeSpaceBytes else { return 0 }
+        return spaceShortfall(downloadGB: choice.downloadGB, stored: stored, free: free)
+    }
+
+    /// The arithmetic of `spaceShortfall(for:stored:)`, apart so that the self-check can test it.
+    public static func spaceShortfall(downloadGB: Double?, stored: Int64, free: Int64) -> Int64 {
+        guard let gb = downloadGB else { return 0 }
+        return max(0, Int64(gb * 1_000_000_000) - stored - free)
+    }
+
+    /// Free space for the app's files, in bytes; nil where the system does not say.
+    static var freeSpaceBytes: Int64? {
+        #if os(iOS)
+        guard let free = try? URL(fileURLWithPath: NSHomeDirectory())
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
+              free > 0 else { return nil }
+        return free
+        #else
+        return nil
+        #endif
+    }
+
+    /// Removes what downloads cut short in earlier runs left in `directory`, the app's temporary folder. A download
+    /// is written to a `CFNetworkDownload_*.tmp` file there, and when iOS ends the app in the middle the file stays:
+    /// the library starts such a download over and never reads it again, and iOS clears the folder only when space
+    /// runs short (on 18 December 2026 the owner's phone held 3.3 GB of them). Only regular files changed before
+    /// `date` go, so a download of this run is not touched. Returns the bytes freed.
+    @discardableResult
+    public static func removeLeftoverDownloads(in directory: URL, olderThan date: Date) -> Int64 {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .totalFileAllocatedSizeKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return 0 }
+        var freed: Int64 = 0
+        for file in files where file.lastPathComponent.hasPrefix("CFNetworkDownload_") && file.pathExtension == "tmp" {
+            guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
+                  let changed = values.contentModificationDate, changed < date,
+                  (try? FileManager.default.removeItem(at: file)) != nil else { continue }
+            freed += Int64(values.totalFileAllocatedSize ?? 0)
+        }
+        return freed
+    }
+
     public struct NotEnoughSpace: LocalizedError {
         public let neededGB: Double
         public let freeGB: Double
@@ -180,15 +238,9 @@ public final class ModelProvider: @unchecked Sendable {
 
     /// A download that cannot fit on the phone is refused before it starts, not after gigabytes of it.
     static func checkSpace(for choice: ModelChoice, stored: Int64) throws {
-        #if os(iOS)
-        guard let gb = choice.downloadGB else { return }
-        let missing = gb * 1_000_000_000 - Double(stored)
-        guard missing > 0,
-              let free = try? URL(fileURLWithPath: NSHomeDirectory())
-                .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-              free > 0 else { return }
-        if Double(free) < missing { throw NotEnoughSpace(neededGB: missing / 1_000_000_000, freeGB: Double(free) / 1_000_000_000) }
-        #endif
+        guard let gb = choice.downloadGB, let free = freeSpaceBytes,
+              spaceShortfall(downloadGB: gb, stored: stored, free: free) > 0 else { return }
+        throw NotEnoughSpace(neededGB: gb - Double(stored) / 1_000_000_000, freeGB: Double(free) / 1_000_000_000)
     }
 
     public struct NotEnoughMemory: LocalizedError {

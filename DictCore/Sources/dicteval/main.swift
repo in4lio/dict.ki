@@ -18,8 +18,9 @@ if args.first == "--model-status" {
     exit(0)
 }
 
-// Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory. It touches no
-// real model. Usage: dicteval --check-model-delete
+// Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory, and of the space
+// a download lacks and the removal of downloads left over in the temporary folder. It touches no real model.
+// Usage: dicteval --check-model-delete
 if args.first == "--check-model-delete" {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("dicteval-delete-check-\(UUID().uuidString)")
@@ -58,6 +59,41 @@ if args.first == "--check-model-delete" {
     }
     expect(ModelProvider.storedBytes(forModelID: id, cacheRoot: root) == 0, "nothing is stored after deleting")
     expect((try? ModelProvider.removeStorage(forModelID: id, cacheRoot: root)) == 0, "deleting again is harmless")
+
+    // The space a download lacks, which decides whether Download offers to delete the other models first.
+    let gb: Int64 = 1_000_000_000
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 0, free: 6 * gb) == 0, "a download that fits lacks nothing")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 0, free: 2 * gb) == 3_200_000_000, "a download lacks what is to fetch less the free space")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 4 * gb, free: 2 * gb) == 0, "the files already there count")
+    expect(ModelProvider.spaceShortfall(downloadGB: nil, stored: 0, free: 0) == 0, "a model that is not downloaded lacks nothing")
+
+    // Leftovers of downloads cut short in earlier runs: only old regular files named as URLSession names them go.
+    let tmp = root.appendingPathComponent("tmp")
+    try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+    let launched = Date()
+    func leftover(_ name: String, bytes: Int, old: Bool) throws {
+        let url = tmp.appendingPathComponent(name)
+        try Data(count: bytes).write(to: url)
+        try fm.setAttributes([.modificationDate: launched.addingTimeInterval(old ? -3600 : 60)], ofItemAtPath: url.path)
+    }
+    try leftover("CFNetworkDownload_a1B2c3.tmp", bytes: 2_000_000, old: true)
+    try leftover("CFNetworkDownload_now.tmp", bytes: 1_000_000, old: false)
+    try leftover("CFNetworkDownload_a1B2c3.bin", bytes: 1_000, old: true)
+    try leftover("other.tmp", bytes: 1_000, old: true)
+    try fm.createDirectory(at: tmp.appendingPathComponent("CFNetworkDownload_dir.tmp"), withIntermediateDirectories: true)
+    try put("outside/target", bytes: 1_000)
+    try fm.createSymbolicLink(atPath: tmp.appendingPathComponent("CFNetworkDownload_link.tmp").path,
+                              withDestinationPath: root.appendingPathComponent("outside/target").path)
+    let freedTmp = ModelProvider.removeLeftoverDownloads(in: tmp, olderThan: launched)
+    expect(!fm.fileExists(atPath: tmp.appendingPathComponent("CFNetworkDownload_a1B2c3.tmp").path), "an old download left over is removed")
+    expect(freedTmp >= 2_000_000 && freedTmp < 2_200_000, "removing it reports the freed size: \(freedTmp) bytes")
+    for kept in ["CFNetworkDownload_now.tmp", "CFNetworkDownload_a1B2c3.bin", "other.tmp", "CFNetworkDownload_dir.tmp"] {
+        expect(fm.fileExists(atPath: tmp.appendingPathComponent(kept).path), "kept in the temporary folder: \(kept)")
+    }
+    expect((try? fm.destinationOfSymbolicLink(atPath: tmp.appendingPathComponent("CFNetworkDownload_link.tmp").path)) != nil
+           && fm.fileExists(atPath: root.appendingPathComponent("outside/target").path), "a link is not a download: it and its target stay")
+    expect(ModelProvider.removeLeftoverDownloads(in: root.appendingPathComponent("no such folder"), olderThan: launched) == 0,
+           "a folder that is not there frees nothing")
     print(failures == 0 ? "model delete check: all passed" : "model delete check: \(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
 }
