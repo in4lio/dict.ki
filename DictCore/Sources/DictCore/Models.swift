@@ -205,17 +205,81 @@ public final class ModelProvider: @unchecked Sendable {
         await unloadAll()
         try Self.checkMemory(for: choice)
         try await makingRoom?()
-        try Self.checkSpace(for: choice, stored: storedBytes(of: choice))
+        // What a stopped download kept of the weights is on the phone already: the download goes on from it.
+        try Self.checkSpace(for: choice, stored: storedBytes(of: choice) + pausedBytes(of: choice))
     }
 
     /// Downloads the files of an open model without loading it into memory, after `checkDownload`; the model is loaded
     /// when it is chosen (`prepare`). The files are the ones the library's own loader fetches, into the same folder.
     /// The download takes no memory. Needs the network.
+    ///
+    /// The small files (settings, tokenizer: a few megabytes) come through the library, in the foreground. The weights
+    /// come through the system's background downloads (`ModelDownloads`), which go on with the screen locked and the
+    /// app in the background (19 December 2026). The weights are those of the commit the small files came from, so
+    /// that loading finds them all in one snapshot folder.
     public func fetch(_ choice: ModelChoice, progress: @escaping @Sendable (Double) -> Void) async throws {
-        guard let configuration = choice.mlxConfiguration, !Self.isSimulator else { return }
-        _ = try await MLXLMCommon.resolve(configuration: configuration, from: #hubDownloader(), useLatest: false) { p in
-            progress(p.fractionCompleted)
+        guard let configuration = choice.mlxConfiguration, !Self.isSimulator,
+              case .id(let id, let revision) = configuration.id, let repo = HuggingFace.Repo.ID(rawValue: id) else { return }
+        let hub = HuggingFace.HubClient.default
+        ModelLog.note("fetch \(choice.rawValue): the small files")
+        let snapshot = try await hub.downloadSnapshot(of: repo, revision: revision, matching: Self.smallFilePatterns) { p in
+            progress(Self.smallFilesShare * p.fractionCompleted)
         }
+        let commit = snapshot.lastPathComponent
+        try Task.checkCancellation()
+        let entries = try await hub.listFiles(in: repo, revision: commit, recursive: true)
+        let jobs = Self.weightJobs(repo: id, commit: commit, entries: entries)
+        guard !jobs.isEmpty else { throw ModelDownloads.Failure("the model lists no weights") }
+        ModelLog.note("fetch \(choice.rawValue): commit \(commit), weights \(jobs.map(\.path)), \(jobs.reduce(0) { $0 + $1.size }) bytes")
+        try await downloadWeights(jobs, progress: progress)
+    }
+
+    /// The rest of a download that the system went on with while the app was not running: its weights, joined where
+    /// they are under way. Needs no network for the small files, which came before the weights.
+    public func fetchUnderWay(_ choice: ModelChoice, progress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let id = repoID(of: choice) else { return }
+        let jobs = await ModelDownloads.shared.jobsUnderWay(repo: id)
+        ModelLog.note("fetch \(choice.rawValue): joining \(jobs.map(\.path))")
+        try await downloadWeights(jobs, progress: progress)
+    }
+
+    private func downloadWeights(_ jobs: [ModelDownloads.Job], progress: @escaping @Sendable (Double) -> Void) async throws {
+        let total = Double(max(jobs.reduce(0) { $0 + $1.size }, 1))
+        var before: Int64 = 0
+        for job in jobs {
+            try Task.checkCancellation()
+            let done = before
+            try await ModelDownloads.shared.download(job) { bytes in
+                progress(Self.smallFilesShare + (1 - Self.smallFilesShare) * min(Double(done + bytes) / total, 1))
+            }
+            before += job.size
+        }
+    }
+
+    /// The files the library's loader takes but the weights (`modelDownloadPatterns` of MLXLMCommon, less
+    /// `*.safetensors`), and the share of the progress bar they get.
+    static let smallFilePatterns = ["*.json", "*.jinja"]
+    static let smallFilesShare = 0.02
+
+    /// The weight files of a model at a commit, as the library's loader would take them (`*.safetensors`), with the
+    /// etag the library names their stored copy by: the SHA-256 of a large file, the git hash of a small one.
+    public static func weightJobs(repo: String, commit: String, entries: [HuggingFace.Git.TreeEntry]) -> [ModelDownloads.Job] {
+        entries.compactMap { entry in
+            guard entry.type == .file, fnmatch("*.safetensors", entry.path, 0) == 0,
+                  let etag = entry.lfs?.oid ?? entry.oid else { return nil }
+            return ModelDownloads.Job(repo: repo, commit: commit, path: entry.path, etag: etag, size: Int64(entry.effectiveSize ?? 0))
+        }.sorted { $0.path < $1.path }
+    }
+
+    /// The repository of an open model, as `mlx-community/gemma-4-e2b-it-4bit`.
+    public func repoID(of choice: ModelChoice) -> String? {
+        guard case .id(let id, _)? = choice.mlxConfiguration?.id else { return nil }
+        return id
+    }
+
+    /// The bytes of a model's weights that stopped downloads have and can go on from (`ModelDownloads`).
+    public func pausedBytes(of choice: ModelChoice) -> Int64 {
+        repoID(of: choice).map { ModelDownloads.shared.pausedBytes(repo: $0) } ?? 0
     }
 
     /// How many bytes the download of an open model lacks on this phone: what is still to fetch, less the free

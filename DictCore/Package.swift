@@ -28,6 +28,7 @@ let package = Package(
     targets: [
         .target(name: "DictCore", dependencies: mlx, swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "modelsmoke", dependencies: mlx, swiftSettings: [.swiftLanguageMode(.v5)]),
-        .executableTarget(name: "dicteval", dependencies: ["DictCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "dicteval", dependencies: ["DictCore", .product(name: "HuggingFace", package: "swift-huggingface")],
+                          swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

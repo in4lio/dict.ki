@@ -140,13 +140,24 @@ stops them, since an answer holds its model in memory after the model is unloade
 
 When other open models are on the phone, Download asks whether to delete them (19 December 2026), in Settings and on
 the empty word screen alike. They go after the new model has loaded and written its first word, so a failed download
-leaves them working, and when the new model does not load or does not answer, the model chosen before comes back.
+leaves them working, and when the new model does not load or gives no answer within two minutes, the model chosen
+before comes back.
 When the phone has no room for both, they go before the download, once the memory check has passed. A download cut
 short leaves files of up to several gigabytes in the app's temporary folder; the app removes those of earlier runs
-when it starts. A model chosen while a download runs stays chosen, and then nothing is deleted for that download.
-Downloading a model again, or keeping it in the question of another download, takes it off the deletions agreed
-before, and each deletion checks the agreement again just before it. A failed download says why on the model's row
-and keeps its Download button.
+when it starts, unless a download is under way or kept to go on from. A model chosen while a download runs stays
+chosen, and then nothing is deleted for that download. Downloading a model again, or keeping it in the question of
+another download, takes it off the deletions agreed before, and each deletion checks the agreement again just before
+it. A failed download says why on the model's row and keeps its Download button.
+
+The weights download in the background (19 December 2026): a download used to stop when the phone went to sleep. The
+library still fetches the small files of a model first, a few megabytes, and the system then downloads the weights
+with the screen locked, with the app in the background, and after iOS has ended the app. The file goes into the
+library's download folder the way the library stores a file, so loading finds it there. The model is loaded, and what
+was agreed for it deleted, only once the app is in front again. Closing the app in the app switcher stops the
+download, since iOS ends it then. A downloading row can stop the download, and the next download goes on from what the
+system kept of it. A model whose download stopped says how much of it is on the phone and offers Continue and Cancel,
+and Cancel deletes what is there. The app writes what its model operations do to a short file in its caches, so a
+fault on a phone can be traced: the system log of a phone needs administrator rights to read.
 
 A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
 0 of 4 cases.

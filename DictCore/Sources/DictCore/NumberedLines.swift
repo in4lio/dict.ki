@@ -6,7 +6,12 @@ public enum NumberedLines {
     /// The text after each number from 1 to `count`. A line without a number continues the numbered line before it.
     /// A number outside 1...count is dropped with its text; when a number comes twice, the first one counts.
     /// One line asked and no number in the answer: the whole answer is that line.
-    public static func parse(_ text: String, count: Int) -> [Int: String] {
+    public static func parse(_ text: String, count: Int) -> [Int: String] { read(text, count: count).lines }
+
+    /// `parse`, and the number the answer was writing at its end: a line after it would continue it. An answer stopped
+    /// before its end leaves that line unfinished, whatever the order of the numbers. Nil when the text after the last
+    /// number belongs to none (a number not asked, or one that came twice).
+    public static func read(_ text: String, count: Int) -> (lines: [Int: String], open: Int?) {
         var found: [Int: String] = [:]
         var current: Int?
         var sawNumber = false
@@ -27,9 +32,9 @@ public enum NumberedLines {
         }
         if count == 1, !sawNumber {
             let whole = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return whole.isEmpty ? [:] : [1: whole]
+            return (whole.isEmpty ? [:] : [1: whole], 1)
         }
-        return found.filter { !$0.value.isEmpty }
+        return (found.filter { !$0.value.isEmpty }, current)
     }
 
     /// "2. Text", "2) Text", "2: Text" or "2 - Text": the number and what follows it.
