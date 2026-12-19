@@ -269,6 +269,28 @@ final class AppModel {
         }
     }
     private static let pendingKey = "pendingModelDownloads"
+    /// The learner's answer to the question of a download (`DownloadQuestion`): the other models to delete for it and
+    /// the ones to keep. A download that stopped or was cut short goes on with it, and the question is not asked again
+    /// while the answer still covers every other model and there is room for all (the owner, 19 December 2026: Continue
+    /// asked it every time). Kept on the phone until the model is in place or deleted; the next download writes its own.
+    struct DownloadAnswer: Codable, Equatable {
+        var replacing: [ModelChoice]
+        var keeping: [ModelChoice]
+    }
+    private static let answersKey = "modelDownloadAnswers"
+    private var downloadAnswers: [ModelChoice: DownloadAnswer] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: Self.answersKey) else { return [:] }
+            return (try? JSONDecoder().decode([ModelChoice: DownloadAnswer].self, from: data)) ?? [:]
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Self.answersKey) }
+    }
+
+    /// The answer given when the download of `choice` began, if it still says what becomes of each of `others`.
+    func earlierAnswer(for choice: ModelChoice, others: [ModelChoice]) -> DownloadAnswer? {
+        guard let answer = downloadAnswers[choice], Set(others).isSubset(of: Set(answer.replacing + answer.keeping)) else { return nil }
+        return answer
+    }
     /// The tasks of the downloads under way, so that the learner can stop one (`stopDownload`).
     private var downloadTasks: [ModelChoice: Task<Void, Never>] = [:]
     /// The downloads the learner stopped. They end without a note, and nothing is chosen or deleted for them.
@@ -474,6 +496,7 @@ final class AppModel {
             chosenBefore[choice] = nil
             loadFailures[choice] = nil
             agreedDeletions[choice] = nil
+            downloadAnswers[choice] = nil
             revokeDeletions(of: [choice])
             await refreshStatuses()
             return true
@@ -544,6 +567,10 @@ final class AppModel {
     /// earlier runs that the launch has not read back yet (the fifth review, 19 December 2026).
     private func revokeDeletions(of models: Set<ModelChoice>) {
         for key in agreedDeletions.keys { agreedDeletions[key]?.models.removeAll { models.contains($0) } }
+        // An earlier answer to delete them no longer stands: the next Continue asks again.
+        var answers = downloadAnswers
+        for key in answers.keys { answers[key]?.replacing.removeAll { models.contains($0) } }
+        if answers != downloadAnswers { downloadAnswers = answers }
         var pending = pendingDownloads
         var changed = false
         for key in pending.keys where pending[key]?.agreed.contains(where: models.contains) == true {
@@ -915,6 +942,7 @@ final class AppModel {
         chosenBefore[choice] = nil
         // Downloading a model, or keeping it in the question, means the learner wants it.
         revokeDeletions(of: Set(kept + [choice]))
+        downloadAnswers[choice] = DownloadAnswer(replacing: old, keeping: kept)
         let agreement = Agreement(models: old)
         agreedDeletions[choice] = agreement
         let choiceAtStart = choiceSerial
@@ -1008,6 +1036,7 @@ final class AppModel {
             return
         }
         ModelLog.note("download \(choice.rawValue): done")
+        downloadAnswers[choice] = nil
         downloadTasks[choice] = nil
         finishing.insert(choice)
         defer { finishing.remove(choice) }

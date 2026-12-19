@@ -301,13 +301,20 @@ struct DownloadQuestion {
     let lacking: Int64
 
     /// Begins the download when there is nothing to ask; otherwise returns the question. What a stopped download kept
-    /// counts as on the phone: the download goes on from it.
+    /// counts as on the phone: the download goes on from it, and with the answer given when it began, while that answer
+    /// still covers every other model and the phone has room for all (the owner, 19 December 2026: Continue asked again
+    /// every time). The question comes back when another model came to the phone meanwhile, or the room ran short.
     @MainActor static func ask(_ model: AppModel, _ choice: ModelChoice) -> DownloadQuestion? {
         let others = model.replaceableModels(for: choice)
         let freeable = others.reduce(Int64(0)) { $0 + (model.storedBytes[$1] ?? 0) }
         let lacking = ModelProvider.spaceShortfall(for: choice, stored: model.haveBytes(choice))
         if others.isEmpty || lacking > freeable {
             model.download(choice)
+            return nil
+        }
+        if lacking == 0, model.haveBytes(choice) > 1_000_000, let answer = model.earlierAnswer(for: choice, others: others) {
+            ModelLog.note("download \(choice.rawValue): goes on with the earlier answer, no question")
+            model.download(choice, replacing: others.filter(answer.replacing.contains), keeping: others.filter(answer.keeping.contains))
             return nil
         }
         ModelLog.note("download \(choice.rawValue): the question, others \(others.map(\.rawValue)), lacking \(lacking)")
