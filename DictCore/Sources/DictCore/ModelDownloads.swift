@@ -93,8 +93,8 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     private var forgottenRepos: Set<String> = []
     /// Why the last download of a model's files failed, for a failure no one waited for (the app was not running).
     private var failures: [String: String] = [:]
-    /// Told the model of a download that ended with no one waiting for it (`onUnobservedEnd`).
-    private var unobservedEnd: (@Sendable (String) -> Void)?
+    /// Told the model of a download no one waits for when it ends or begins anew (`onUnattended`).
+    private var unattended: (@Sendable (String) -> Void)?
     private var eventsDone: (() -> Void)?
     /// The session's events ended before the app was handed what to call then: it is called as soon as it comes.
     private var eventsEndedEarly = false
@@ -116,11 +116,11 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
 
     // MARK: The session
 
-    /// `handler` gets the model of each download that ends with no one in the app waiting for it: one the system went
-    /// on with while the app was not running, whose end the system hands over after the app has looked at the
-    /// downloads under way (the third review, 19 December 2026).
-    public func onUnobservedEnd(_ handler: @escaping @Sendable (_ repo: String) -> Void) {
-        lock.withLock { unobservedEnd = handler }
+    /// `handler` gets the model of each download no one in the app waits for when it ends or begins anew: one the
+    /// system went on with while the app was not running, whose reports the system hands over after the app has looked
+    /// at the downloads under way (the third and fourth reviews, 19 December 2026). The app then shows it as in one run.
+    public func onUnattended(_ handler: @escaping @Sendable (_ repo: String) -> Void) {
+        lock.withLock { unattended = handler }
     }
 
     /// Creates the session if there is none. The app calls it at launch, so that downloads that went on while it was
@@ -591,7 +591,7 @@ extension ModelDownloads: URLSessionDownloadDelegate {
         let id = task.taskIdentifier
         let systemData = error.flatMap { ($0 as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data }
         enum Next {
-            case ignored, held, stopped(Ended), retry(URLSessionDownloadTask)
+            case ignored, held, stopped(Ended), retry(URLSessionDownloadTask, tell: (@Sendable (String) -> Void)?)
             case settled([CheckedContinuation<Void, Error>], Result<Void, Error>, kept: Bool, tell: (@Sendable (String) -> Void)?)
         }
         let next: Next = lock.withLock {
@@ -626,19 +626,21 @@ extension ModelDownloads: URLSessionDownloadDelegate {
                 running[job] = fresh
                 received[job] = 0
                 resumedAt[job] = nil
-                return .retry(fresh)
+                // No one waits for it: the app shows it, with its Stop button.
+                return .retry(fresh, tell: (waiters[job] ?? []).isEmpty ? unattended : nil)
             }
             let waiting = settle(id, job, outcome)
-            return .settled(waiting, outcome, kept: kept, tell: waiting.isEmpty ? unobservedEnd : nil)
+            return .settled(waiting, outcome, kept: kept, tell: waiting.isEmpty ? unattended : nil)
         }
         switch next {
         case .ignored, .held:
             return
         case .stopped(let ended):
             ended.finish(job)
-        case .retry(let fresh):
+        case .retry(let fresh, let tell):
             ModelLog.note("weights \(job.repo): the pause did not go on (\(ModelLog.clean(error?.localizedDescription ?? "?"))), beginning anew")
             fresh.resume()
+            tell?(job.repo)
         case .settled(let waiting, let outcome, let kept, let tell):
             switch outcome {
             case .success: ModelLog.note("weights \(job.repo): \(job.path) is in place")
