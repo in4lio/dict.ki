@@ -270,9 +270,13 @@ final class AppModel {
     }
     private static let pendingKey = "pendingModelDownloads"
     /// The learner's answer to the question of a download (`DownloadQuestion`): the other models to delete for it and
-    /// the ones to keep. A download that stopped or was cut short goes on with it, and the question is not asked again
-    /// while the answer still covers every other model and there is room for all (the owner, 19 December 2026: Continue
-    /// asked it every time). Kept on the phone until the model is in place or deleted; the next download writes its own.
+    /// the ones to keep. Continue on a download that stopped or was cut short goes on with it, and the question is not
+    /// asked again while the answer still covers every other model and there is room for all (the owner, 19 December
+    /// 2026: Continue asked it every time). What lapses for the agreements lapses here too: choosing a model drops the
+    /// deletions of the other answers, and a model kept, downloaded or deleted since is taken off them, so Continue
+    /// asks about it (the review of 19 December 2026). A consent to delete before the download, given for want of
+    /// room, is not kept. The answer goes once nothing is left to go on with: the model is in place, or nothing of it
+    /// is on the phone.
     struct DownloadAnswer: Codable, Equatable {
         var replacing: [ModelChoice]
         var keeping: [ModelChoice]
@@ -498,6 +502,7 @@ final class AppModel {
             agreedDeletions[choice] = nil
             downloadAnswers[choice] = nil
             revokeDeletions(of: [choice])
+            forgetInAnswers([choice])
             await refreshStatuses()
             return true
         } catch {
@@ -567,7 +572,7 @@ final class AppModel {
     /// earlier runs that the launch has not read back yet (the fifth review, 19 December 2026).
     private func revokeDeletions(of models: Set<ModelChoice>) {
         for key in agreedDeletions.keys { agreedDeletions[key]?.models.removeAll { models.contains($0) } }
-        // An earlier answer to delete them no longer stands: the next Continue asks again.
+        // Nor does an earlier answer to delete them: the next Continue asks again.
         var answers = downloadAnswers
         for key in answers.keys { answers[key]?.replacing.removeAll { models.contains($0) } }
         if answers != downloadAnswers { downloadAnswers = answers }
@@ -578,6 +583,17 @@ final class AppModel {
             changed = true
         }
         if changed { pendingDownloads = pending }
+    }
+
+    /// Takes `models` off every answer kept for a download, the ones to keep too: a model deleted or downloaded since an
+    /// answer was given is not covered by it.
+    private func forgetInAnswers(_ models: Set<ModelChoice>) {
+        var answers = downloadAnswers
+        for key in answers.keys {
+            answers[key]?.replacing.removeAll { models.contains($0) }
+            answers[key]?.keeping.removeAll { models.contains($0) }
+        }
+        if answers != downloadAnswers { downloadAnswers = answers }
     }
 
     /// Whether a model can answer when chosen now: its files are there, or it needs none.
@@ -722,6 +738,9 @@ final class AppModel {
             }
         }
         if !pending.isEmpty || !pendingDownloads.isEmpty { pendingDownloads = pending }
+        var answers = downloadAnswers
+        for key in answers.keys where key != modelChoice { answers[key]?.replacing = [] }
+        if answers != downloadAnswers { downloadAnswers = answers }
         prepared = nil
         prewarmOwed = nil
         unloadPending = true
@@ -942,7 +961,14 @@ final class AppModel {
         chosenBefore[choice] = nil
         // Downloading a model, or keeping it in the question, means the learner wants it.
         revokeDeletions(of: Set(kept + [choice]))
-        downloadAnswers[choice] = DownloadAnswer(replacing: old, keeping: kept)
+        forgetInAnswers([choice])
+        // A download without a question, when there was nothing to ask or no room even for it alone, keeps the answer
+        // there was.
+        if deleteFirst {
+            downloadAnswers[choice] = nil
+        } else if !old.isEmpty || !kept.isEmpty {
+            downloadAnswers[choice] = DownloadAnswer(replacing: old, keeping: kept)
+        }
         let agreement = Agreement(models: old)
         agreedDeletions[choice] = agreement
         let choiceAtStart = choiceSerial
@@ -1080,6 +1106,9 @@ final class AppModel {
         statuses[choice] = await ModelProvider.shared.status(of: choice)
         downloads.remove(choice)
         await refreshStatuses()
+        // Nothing left to go on with: the model is in place (stopped just as its files were complete), or nothing of it
+        // is on the phone.
+        if statuses[choice] == .ready || haveBytes(choice) <= 1_000_000 { downloadAnswers[choice] = nil }
         reconcile(choice)
     }
 

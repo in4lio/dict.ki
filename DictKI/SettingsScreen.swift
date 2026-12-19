@@ -160,7 +160,7 @@ struct ModelRow: View {
             case .downloading?:
                 icon("xmark", model.t("Остановить загрузку \(name)", "Stop downloading \(name)")) { model.stopDownload(choice) }
             case .needsDownload? where unfinished:
-                icon("arrow.clockwise", model.t("Продолжить загрузку \(name)", "Continue downloading \(name)")) { askToDownload() }
+                icon("arrow.clockwise", model.t("Продолжить загрузку \(name)", "Continue downloading \(name)")) { askToDownload(continuing: true) }
                     .disabled(model.deleting.contains(choice))
                 // Not red: the question that follows has the red button.
                 icon("xmark", model.t("Отменить загрузку \(name)", "Cancel the download of \(name)")) {
@@ -192,8 +192,10 @@ struct ModelRow: View {
             .accessibilityLabel(label)
     }
 
-    private func askToDownload() {
-        if let asked = DownloadQuestion.ask(model, choice) { question = ModelQuestion(choice: choice, kind: .download(asked), bytes: 0) }
+    private func askToDownload(continuing: Bool = false) {
+        if let asked = DownloadQuestion.ask(model, choice, continuing: continuing) {
+            question = ModelQuestion(choice: choice, kind: .download(asked), bytes: 0)
+        }
     }
 
     /// The line of a model whose download stopped: how much of it is on the phone.
@@ -301,10 +303,11 @@ struct DownloadQuestion {
     let lacking: Int64
 
     /// Begins the download when there is nothing to ask; otherwise returns the question. What a stopped download kept
-    /// counts as on the phone: the download goes on from it, and with the answer given when it began, while that answer
-    /// still covers every other model and the phone has room for all (the owner, 19 December 2026: Continue asked again
-    /// every time). The question comes back when another model came to the phone meanwhile, or the room ran short.
-    @MainActor static func ask(_ model: AppModel, _ choice: ModelChoice) -> DownloadQuestion? {
+    /// counts as on the phone: the download goes on from it. `continuing` is the Continue icon of a model's row: it goes
+    /// on with the answer given when the download began, while that answer still covers every other model and the phone
+    /// has room for all (the owner, 19 December 2026: Continue asked again every time). The question comes back when
+    /// another model came to the phone meanwhile, or the room ran short. A button that says Download always asks.
+    @MainActor static func ask(_ model: AppModel, _ choice: ModelChoice, continuing: Bool = false) -> DownloadQuestion? {
         let others = model.replaceableModels(for: choice)
         let freeable = others.reduce(Int64(0)) { $0 + (model.storedBytes[$1] ?? 0) }
         let lacking = ModelProvider.spaceShortfall(for: choice, stored: model.haveBytes(choice))
@@ -312,7 +315,7 @@ struct DownloadQuestion {
             model.download(choice)
             return nil
         }
-        if lacking == 0, model.haveBytes(choice) > 1_000_000, let answer = model.earlierAnswer(for: choice, others: others) {
+        if continuing, lacking == 0, let answer = model.earlierAnswer(for: choice, others: others) {
             ModelLog.note("download \(choice.rawValue): goes on with the earlier answer, no question")
             model.download(choice, replacing: others.filter(answer.replacing.contains), keeping: others.filter(answer.keeping.contains))
             return nil

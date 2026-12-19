@@ -157,7 +157,8 @@ was agreed for it deleted, only once the app is in front again. Closing the app 
 download, since iOS ends it then. A downloading row can stop the download, and the next download goes on from what the
 system kept of it. A model whose download stopped says how much of it is on the phone and offers Continue and Cancel,
 and Cancel deletes what is there. Continue keeps the answer given when the download began and does not ask again; it
-asks only when another model has come to the phone since, or the room has run short. The app writes what its model operations do to a short file in its caches, so a
+asks when another model has come to the phone since, the room has run short, or a model was chosen meanwhile, which
+calls off the deletions as it does for a download under way. The app writes what its model operations do to a short file in its caches, so a
 fault on a phone can be traced: the system log of a phone needs administrator rights to read.
 
 The models live in the app's permanent folder, kept out of the iCloud backup (19 December 2026). The library kept them
