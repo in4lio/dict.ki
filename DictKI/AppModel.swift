@@ -474,7 +474,7 @@ final class AppModel {
             chosenBefore[choice] = nil
             loadFailures[choice] = nil
             agreedDeletions[choice] = nil
-            for key in agreedDeletions.keys { agreedDeletions[key]?.models.removeAll { $0 == choice } }
+            revokeDeletions(of: [choice])
             await refreshStatuses()
             return true
         } catch {
@@ -519,10 +519,11 @@ final class AppModel {
 
     /// First launch: prefer a model that is already usable over the default that still needs a download, and do not
     /// start with a default that surely cannot run on this phone. Not while a download of an earlier run is kept: the
-    /// app's own choice would stop it from choosing its model. Nothing once the learner has chosen a model.
+    /// app's own choice would stop it from choosing its model, nor while the learner's download is at its checks.
+    /// Nothing once the learner has chosen a model.
     private func chooseAtFirstLaunch() {
-        guard statuses[modelChoice] != .ready, pendingDownloads.isEmpty, !UserDefaults.standard.bool(forKey: "modelPicked")
-        else { return }
+        guard statuses[modelChoice] != .ready, pendingDownloads.isEmpty, downloads.isEmpty,
+              !UserDefaults.standard.bool(forKey: "modelPicked") else { return }
         let fallback: ModelChoice? = modelChoice.surelyTooBig(forLimit: memoryLimit)
             ? (ModelProvider.appleIntelligenceSupported ? .apple : ModelChoice.none) : nil
         if let ready = [ModelChoice.gemma4_e2b, .gemma4_e4b, .qwen3_4b, .qwen35_2b, .apple].first(where: { statuses[$0] == .ready }) ?? fallback {
@@ -537,6 +538,19 @@ final class AppModel {
         let task = Task { await before?.value; await work() }
         resumeChain = task
         return task
+    }
+
+    /// Takes `models` off every deletion agreed for a download: those of this run, and those kept in the records of
+    /// earlier runs that the launch has not read back yet (the fifth review, 19 December 2026).
+    private func revokeDeletions(of models: Set<ModelChoice>) {
+        for key in agreedDeletions.keys { agreedDeletions[key]?.models.removeAll { models.contains($0) } }
+        var pending = pendingDownloads
+        var changed = false
+        for key in pending.keys where pending[key]?.agreed.contains(where: models.contains) == true {
+            pending[key]?.agreed.removeAll { models.contains($0) }
+            changed = true
+        }
+        if changed { pendingDownloads = pending }
     }
 
     /// Whether a model can answer when chosen now: its files are there, or it needs none.
@@ -623,11 +637,19 @@ final class AppModel {
         }
     }
 
-    /// A download of `repo` that no one in the app waits for ended or began anew. Its row shows it as in one run, and
-    /// says how much of the model is on the phone: a pause saved now counts against the room the next download needs.
+    /// A download of `repo` that no one in the app waits for ended or began anew.
     private func resumeUnattended(repo: String) {
         guard let choice = ModelChoice.allCases.first(where: { ModelProvider.shared.repoID(of: $0) == repo }) else { return }
         ModelLog.note("resume \(choice.rawValue): a download of it that no one waits for ended or began anew")
+        reconcile(choice)
+    }
+
+    /// Shows what the system does with the weights of `choice` as in one run: a download under way gets its row, with
+    /// its progress and Stop, also one the app has no record of; the row says how much of the model is on the phone,
+    /// since a pause saved now counts against the room the next download needs. After a notice of an unattended
+    /// download, and when a download ends in the app: a download of the weights begun anew meanwhile had no one to
+    /// show it (the fifth review, 19 December 2026).
+    private func reconcile(_ choice: ModelChoice) {
         inResumeChain { [self] in
             await adoptUnrecorded(choice)
             await resume(choice, atLaunch: false)
@@ -665,7 +687,12 @@ final class AppModel {
         agreedDeletions = agreedDeletions.filter { $0.key == modelChoice }
         var pending = pendingDownloads
         for key in pending.keys where key != modelChoice {
-            if pending[key]?.settling == true { pending[key] = nil } else { pending[key]?.choose = false }
+            if pending[key]?.settling == true {
+                pending[key] = nil
+            } else {
+                pending[key]?.choose = false
+                pending[key]?.agreed = []
+            }
         }
         if !pending.isEmpty || !pendingDownloads.isEmpty { pendingDownloads = pending }
         prepared = nil
@@ -887,8 +914,7 @@ final class AppModel {
         modelNotes[choice] = nil
         chosenBefore[choice] = nil
         // Downloading a model, or keeping it in the question, means the learner wants it.
-        let wanted = Set(kept + [choice])
-        for key in agreedDeletions.keys { agreedDeletions[key]?.models.removeAll { wanted.contains($0) } }
+        revokeDeletions(of: Set(kept + [choice]))
         let agreement = Agreement(models: old)
         agreedDeletions[choice] = agreement
         let choiceAtStart = choiceSerial
@@ -1021,6 +1047,7 @@ final class AppModel {
         statuses[choice] = await ModelProvider.shared.status(of: choice)
         downloads.remove(choice)
         await refreshStatuses()
+        reconcile(choice)
     }
 
     /// Stops a download under way (the owner, 19 December 2026: the download goes on in the background, so it must be
@@ -1056,6 +1083,20 @@ final class AppModel {
         var kept: [Block] = []
         var start = groupStart
         for (i, block) in blocks.enumerated() {
+            if case .dictionary(let title, let rows) = block.kind, rows.contains(where: \.pending) {
+                // The translation being written stops: what it wrote of the sentences is not sure to be whole, and they
+                // are translated again after Undo (the fifth review, 19 December 2026).
+                var done = block
+                done.kind = .dictionary(title: title, rows: rows.map { row in
+                    guard row.pending else { return row }
+                    var row = row
+                    row.pending = false
+                    if row.live { row.translation = nil; row.live = false }
+                    return row
+                })
+                kept.append(done)
+                continue
+            }
             guard case .model(let title, let text, true, let unverified) = block.kind else { kept.append(block); continue }
             if text.isEmpty {
                 if i < groupStart { start -= 1 }
@@ -1382,20 +1423,21 @@ final class AppModel {
                 } else {
                     return
                 }
-                var lines: [Int: String] = [:]
+                var open: Int?
                 var ended = false
                 do {
                     for try await snapshot in stream {
-                        lines = NumberedLines.parse(snapshot, count: batch.count)
-                        for (number, text) in lines {
+                        let read = NumberedLines.read(snapshot, count: batch.count)
+                        open = read.open
+                        for (number, text) in read.lines {
                             setRows({ $0.translation = text; $0.live = true }, where: [batch[number - 1].id])
                         }
                     }
                     ended = !Task.isCancelled
                 } catch {}
                 // Stopped before its end: the line being written is not whole. Its sentence stays without a translation,
-                // and the next "translate" asks for it again (the fourth review, 19 December 2026).
-                if !ended, let open = lines.keys.max() {
+                // and the next "translate" asks for it again (the fourth and fifth reviews, 19 December 2026).
+                if !ended, let open {
                     setRows({ $0.translation = nil; $0.live = false }, where: [batch[open - 1].id])
                 }
             }

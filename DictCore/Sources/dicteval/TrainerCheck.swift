@@ -1137,6 +1137,12 @@ enum TrainerSelfCheck {
                "an answer without numbers is taken only when one line was asked")
         expect(NumberedLines.parse("1. первый\n1. снова первый\n2.", count: 2) == [1: "первый"],
                "a repeated number keeps its first text, and an empty line is no translation")
+        expect(NumberedLines.read("2. второй готов.\n1. первый не", count: 2).open == 1
+               && NumberedLines.read("1. первый готов.\nего продолжение", count: 2).open == 1
+               && NumberedLines.read("1. первый готов.\n2.", count: 2).open == 2
+               && NumberedLines.read("1. первый\n3. лишний", count: 2).open == nil
+               && NumberedLines.read("Просто пере", count: 1).open == 1,
+               "the line being written at the end is the last number begun, whatever the order: a stopped answer drops it")
         return results
     }
 
