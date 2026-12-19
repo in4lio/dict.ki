@@ -5,8 +5,15 @@ import UIKit
 @main
 struct DictKIApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = AppModel()
-    @State private var trainer = TrainerModel()
+    @State private var model: AppModel
+    @State private var trainer: TrainerModel
+
+    init() {
+        // Before anything asks the model library for its folder: the models live in the app's permanent folder.
+        ModelStorage.useAppFolder()
+        _model = State(initialValue: AppModel())
+        _trainer = State(initialValue: TrainerModel())
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -129,6 +136,7 @@ enum Automation {
         #if targetEnvironment(simulator)
         // `-checkweights`: the system's background downloads, into a folder of their own (`ModelDownloads.backgroundCheck`).
         if ProcessInfo.processInfo.arguments.contains("-checkweights") {
+            for line in ModelStorage.checkLines() { print(line) }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("weights-check")
             for line in await ModelDownloads.backgroundCheck(folder: folder) { print(line) }
             fflush(stdout)

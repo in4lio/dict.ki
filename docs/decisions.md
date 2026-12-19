@@ -159,6 +159,11 @@ system kept of it. A model whose download stopped says how much of it is on the 
 and Cancel deletes what is there. The app writes what its model operations do to a short file in its caches, so a
 fault on a phone can be traced: the system log of a phone needs administrator rights to read.
 
+The models live in the app's permanent folder, kept out of the iCloud backup (19 December 2026). The library kept them
+in the app's caches, which iOS empties when the phone runs short of space, and a model of several gigabytes would then
+have to be downloaded again. Models downloaded before move there at the next launch, which takes no extra room.
+While they cannot move, the library stays in the caches with them, so a model never looks gone.
+
 A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
 0 of 4 cases.
 
