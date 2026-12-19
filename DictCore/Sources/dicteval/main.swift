@@ -219,8 +219,10 @@ if args.first == "--check-model-delete" {
     }
     func there(_ url: URL) -> Bool { (try? fm.attributesOfItem(atPath: url.path)) != nil }
     func chmod(_ url: URL, _ mode: Int) throws { try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
-    let whole: [(String, Int)] = [("w1", 1_000), ("c1", 10)]
-    let wholeLinks = [("model.safetensors", "w1"), ("config.json", "c1")]
+    let whole: [(String, Int)] = [("w1", 1_000), ("c1", 10), ("t1", 20)]
+    let wholeLinks = [("model.safetensors", "w1"), ("config.json", "c1"), ("tokenizer.json", "t1")]
+    let noTokenizer: [(String, Int)] = [("w1", 1_000), ("c1", 10)]
+    let noTokenizerLinks = [("model.safetensors", "w1"), ("config.json", "c1")]
     let cut: [(String, Int)] = [("c1", 10)]
     let cutLinks = [("config.json", "c1")]
 
@@ -266,6 +268,13 @@ if args.first == "--check-model-delete" {
     expect(ModelStorage.settle(old: caches, new: support) == support && loadable("x", in: support) == "bbbb",
            "of two whole copies the app's folder keeps its own")
     expect(!there(caches), "and the copy in the caches goes")
+
+    (caches, support) = hubs(9)
+    try plant(caches, "x", commit: "aaaa", blobs: whole, links: wholeLinks)
+    try plant(support, "x", commit: "bbbb", blobs: noTokenizer, links: noTokenizerLinks)
+    expect(ModelStorage.settle(old: caches, new: support) == support && loadable("x", in: support) == "aaaa"
+           && there(support.appendingPathComponent("models--org--x/snapshots/aaaa/tokenizer.json")) && !there(caches),
+           "weights without their tokenizer give way to a copy that has both")
 
     (caches, support) = hubs(5)
     try plant(caches, "x", commit: "aaaa", blobs: cut, links: cutLinks)

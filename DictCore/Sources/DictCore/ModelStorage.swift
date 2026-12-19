@@ -159,12 +159,15 @@ public enum ModelStorage {
     }
 
     /// Whether the folder of a model can be loaded as it is: the snapshot that `refs/main` names holds its weights in
-    /// full. The library loads that snapshot and no other.
+    /// full, its configuration and its tokenizer (the third review, 19 December 2026). The library loads that snapshot
+    /// and no other.
     static func whole(_ repo: URL) -> Bool {
         guard let data = try? Data(contentsOf: repo.appendingPathComponent("refs").appendingPathComponent("main")),
               let commit = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !commit.isEmpty, commit.allSatisfy(\.isHexDigit) else { return false }
-        return ModelProvider.weightsWhole(in: repo.appendingPathComponent("snapshots").appendingPathComponent(commit))
+        let snapshot = repo.appendingPathComponent("snapshots").appendingPathComponent(commit)
+        return ModelProvider.weightsWhole(in: snapshot)
+            && ["config.json", "tokenizer.json"].allSatisfy { ModelProvider.isFile(snapshot.appendingPathComponent($0)) }
     }
 
     private enum Listing {

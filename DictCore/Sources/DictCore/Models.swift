@@ -468,11 +468,13 @@ public final class ModelProvider: @unchecked Sendable {
            let map = index["weight_map"] as? [String: String], !map.isEmpty {
             names = Set(map.values)
         }
-        return names.allSatisfy { name in
-            let values = try? folder.appendingPathComponent(name).resolvingSymlinksInPath()
-                .resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
-        }
+        return names.allSatisfy { isFile(folder.appendingPathComponent($0)) }
+    }
+
+    /// Whether a link or file leads to a regular file that is not empty.
+    static func isFile(_ url: URL) -> Bool {
+        let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
     }
 
     /// Unloads an open model: it is not loaded until it is prepared again.
@@ -531,23 +533,28 @@ public final class ModelProvider: @unchecked Sendable {
         return total
     }
 
-    /// Deletes the folders of one model and returns the bytes that were freed. A copy of the model in `otherRoot`, the
-    /// folder of models the library does not use now (`ModelStorage.otherFolder`), goes too as far as it can: it would
-    /// join the library's folder at the next launch and bring the model back (the second review, 19 December 2026).
-    /// Its size is not counted anywhere else: the library cannot load it, so it must not make a model look stored.
+    /// Deletes the folders of one model and returns the bytes that were freed. A copy of the model in the folder of
+    /// models the library does not use now goes too, as far as it can: it would join the library's folder at the next
+    /// launch and bring the model back (the second review, 19 December 2026). That folder is `otherRoot` when the
+    /// self-check passes its own folders, and on the phone `ModelStorage.otherFolder`. Its size is not counted anywhere
+    /// else: the library cannot load that copy, so it must not make a model look stored.
     @discardableResult
-    public static func removeStorage(forModelID id: String, cacheRoot: URL? = nil,
-                                     otherRoot: URL? = ModelStorage.otherFolder) throws -> Int64 {
+    public static func removeStorage(forModelID id: String, cacheRoot: URL? = nil, otherRoot: URL? = nil) throws -> Int64 {
         var freed = storedBytes(forModelID: id, cacheRoot: cacheRoot)
         for directory in storageDirectories(forModelID: id, cacheRoot: cacheRoot)
         where FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
         }
-        if let otherRoot {
-            for directory in storageDirectories(forModelID: id, cacheRoot: otherRoot)
+        if let other = cacheRoot == nil ? (otherRoot ?? ModelStorage.otherFolder) : otherRoot {
+            for directory in storageDirectories(forModelID: id, cacheRoot: other)
             where FileManager.default.fileExists(atPath: directory.path) {
                 let bytes = storedBytes(in: directory)
-                if (try? FileManager.default.removeItem(at: directory)) != nil { freed += bytes }
+                do {
+                    try FileManager.default.removeItem(at: directory)
+                    freed += bytes
+                } catch {
+                    ModelLog.note("delete \(id): a copy in the other folder stays, \(error.localizedDescription)")
+                }
             }
         }
         return freed
