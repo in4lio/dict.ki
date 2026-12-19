@@ -16,11 +16,15 @@ struct WordSetsSection: View {
 
     var body: some View {
         let sets = trainer.listedSets
-        // Rows that would read the same, title and caption, show the set's id too.
-        let alike = Set(Dictionary(grouping: sets) { [$0.title, WordSetRow.caption($0, app: app)] }
-            .values.filter { $0.count > 1 }.flatMap { $0.map(\.id) })
+        // Rows that would read the same, title and caption, show the set's id in the caption. Sets of one kind with
+        // one title name it in the question and for VoiceOver, whatever their captions say.
+        let alike = Self.repeated(sets) { [$0.title, WordSetRow.caption($0, app: app)] }
+        let namesakes = Self.repeated(sets.filter { !$0.isBroken }) { [$0.title, String($0.builtIn)] }
         Section {
-            ForEach(sets) { set in WordSetRow(set: set, showsID: alike.contains(set.id), note: $note) }
+            ForEach(sets) { set in
+                WordSetRow(set: set, showsID: alike.contains(set.id), namesID: alike.contains(set.id) || namesakes.contains(set.id),
+                           note: $note)
+            }
             AddSetRow(note: $note).id(Self.lastRow)
         } header: {
             Text(app.t("Наборы слов", "Word sets"))
@@ -33,6 +37,11 @@ struct WordSetsSection: View {
 
     /// The id of the section's last row, to scroll to.
     static let lastRow = "addWordSet"
+
+    /// The ids of the rows that share their key with another row.
+    private static func repeated(_ rows: [TrainerModel.ListedSet], by key: (TrainerModel.ListedSet) -> [String]) -> Set<String> {
+        Set(Dictionary(grouping: rows, by: key).values.filter { $0.count > 1 }.flatMap { $0.map(\.id) })
+    }
 
     /// Deletes a set, as `name` names it, and says why when it was not deleted.
     static func delete(_ set: TrainerModel.ListedSet, name: String, trainer: TrainerModel, app: AppModel) -> String? {
@@ -72,8 +81,10 @@ struct WordSetRow: View {
     @Environment(TrainerModel.self) private var trainer
     @Environment(\.theme) private var theme
     let set: TrainerModel.ListedSet
-    /// Another row looks the same, so this one shows the set's id.
+    /// Another row reads the same, so this one shows the set's id in its caption.
     let showsID: Bool
+    /// Another set of the same kind has this title, so the question and VoiceOver name the set's id.
+    let namesID: Bool
     /// Why the set was not deleted, for the alert of Settings.
     @Binding var note: String?
     /// The set as it was when the question about deleting it was asked; only its files are deleted.
@@ -117,8 +128,8 @@ struct WordSetRow: View {
         .onAppear { if Automation.value("-autosetdelete") == set.id, action == .delete { deleting = set } }
     }
 
-    /// The set's title, with its id when another row looks the same, so that the question and VoiceOver tell them apart.
-    private func name(_ listed: TrainerModel.ListedSet) -> String { showsID ? "\(listed.title) · \(listed.id)" : listed.title }
+    /// The set's title, with its id when another set has that title, so that the question and VoiceOver tell them apart.
+    private func name(_ listed: TrainerModel.ListedSet) -> String { namesID ? "\(listed.title) · \(listed.id)" : listed.title }
 
     private func question(_ listed: TrainerModel.ListedSet) -> String {
         if listed.isBroken { return app.t("Удалить файл «\(listed.title)»?", "Delete the file “\(listed.title)”?") }

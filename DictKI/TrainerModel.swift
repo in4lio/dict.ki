@@ -90,10 +90,11 @@ final class TrainerModel {
             // Size and date first, then the bytes: a file that changes in between reads as changed the next time.
             let stamp = Self.stamp(of: url)
             seen.append("\(url.lastPathComponent) \(stamp)")
-            let bytes = Result { try TrainerSetFile.bytes(at: url) }
-            fingerprints[url] = Self.fingerprint(stamp: stamp, bytes: try? bytes.get())
+            let bytes = Self.head(of: url)
+            fingerprints[url] = Self.fingerprint(stamp: stamp, bytes: bytes)
             do {
-                imported.append((url, try TrainerSetFile(data: bytes.get())))
+                guard let bytes else { throw TrainerSetError.unreadable }
+                imported.append((url, try TrainerSetFile(data: bytes)))
             } catch {
                 unreadable.append(url.deletingPathExtension().lastPathComponent)
                 brokenFiles.append((url, error as? TrainerSetError))
@@ -154,21 +155,32 @@ final class TrainerModel {
         return (files + hiddenSets.sorted()).joined(separator: "\n")
     }
 
-    /// The size and date of a file, as they are now.
+    /// The number, size and date of a file, as they are now. A file put in place of another has another number.
     private static func stamp(of url: URL) -> String {
-        let values = try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        return "\(values?.fileSize ?? 0) \(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+        let attributes = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
+        let number = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+        let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+        let date = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(number) \(size) \(date)"
     }
 
-    /// The size, date and content of a file. A file too large or closed to the app has no content here; its size and
-    /// date stand for it.
+    /// The bytes of a file as far as a set may reach and one more, as `TrainerSetFile.bytes(at:)` reads them, but of a
+    /// file too large as well; nil when the file does not open or is empty.
+    private static func head(of url: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: TrainerSetFile.maxBytes + 1)
+    }
+
+    /// The number, size, date and content of a file. A file that does not open has no content here; the rest stands
+    /// for it.
     private static func fingerprint(stamp: String, bytes: Data?) -> String {
         stamp + " " + (bytes.map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() } ?? "-")
     }
 
     /// The fingerprint of a file as it is on the disk now.
     private static func fingerprint(of url: URL) -> String {
-        fingerprint(stamp: stamp(of: url), bytes: try? TrainerSetFile.bytes(at: url))
+        fingerprint(stamp: stamp(of: url), bytes: head(of: url))
     }
 
     // MARK: Adding, hiding and deleting sets
@@ -376,11 +388,12 @@ final class TrainerModel {
         // what the learner agreed to delete. What the row says may change meanwhile (a clash that ended): the files
         // decide, as they are on the disk now.
         if readState != state() { read() }
+        // Read again afterwards, deleted or not: a set refused because its file changed is listed as it is now.
+        defer { read() }
         guard listedSets.first(where: { $0.id == set.id })?.copies == set.copies,
               set.copies.allSatisfy({ Self.isFile($0.url) && Self.fingerprint(of: $0.url) == $0.fingerprint }) else {
             throw SetChanged()
         }
-        defer { read() }
         for copy in set.copies { try FileManager.default.removeItem(at: copy.url) }
         if set.brokenFile == nil { hiddenSets.remove(set.id) }
     }
