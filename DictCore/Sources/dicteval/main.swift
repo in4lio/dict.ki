@@ -190,6 +190,35 @@ if args.first == "--check-model-delete" {
            && fm.fileExists(atPath: root.appendingPathComponent("outside/target").path), "a link is not a download: it and its target stay")
     expect(ModelProvider.removeLeftoverDownloads(in: root.appendingPathComponent("no such folder"), olderThan: launched) == 0,
            "a folder that is not there frees nothing")
+
+    // The models move from the library's folder in the caches to the app's permanent folder, each model's folder as it
+    // is, its links still leading to its files. A model the permanent folder has already stays where it was; the old
+    // lock files go, and so does the old folder once it is empty.
+    let oldHub = root.appendingPathComponent("Caches/huggingface/hub")
+    let newHub = root.appendingPathComponent("Support/huggingface/hub")
+    let moving = oldHub.appendingPathComponent("models--org--moving")
+    try fm.createDirectory(at: moving.appendingPathComponent("blobs"), withIntermediateDirectories: true)
+    try fm.createDirectory(at: moving.appendingPathComponent("snapshots/c0ffee"), withIntermediateDirectories: true)
+    try Data(count: 1_000).write(to: moving.appendingPathComponent("blobs/abc"))
+    try fm.createSymbolicLink(atPath: moving.appendingPathComponent("snapshots/c0ffee/model.safetensors").path,
+                              withDestinationPath: "../../blobs/abc")
+    try fm.createDirectory(at: oldHub.appendingPathComponent(".locks/models--org--moving"), withIntermediateDirectories: true)
+    try fm.createDirectory(at: oldHub.appendingPathComponent("models--org--both"), withIntermediateDirectories: true)
+    try fm.createDirectory(at: newHub.appendingPathComponent("models--org--both"), withIntermediateDirectories: true)
+    try fm.createDirectory(at: newHub.appendingPathComponent(".locks"), withIntermediateDirectories: true)
+    ModelStorage.moveModels(from: oldHub, to: newHub)
+    let movedLink = newHub.appendingPathComponent("models--org--moving/snapshots/c0ffee/model.safetensors")
+    expect((try? movedLink.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize) == 1_000,
+           "a moved model's link still leads to its file")
+    expect(!fm.fileExists(atPath: moving.path), "the moved model left the caches")
+    expect(fm.fileExists(atPath: oldHub.appendingPathComponent("models--org--both").path),
+           "a model the permanent folder has already stays where it was")
+    expect(!fm.fileExists(atPath: oldHub.appendingPathComponent(".locks").path), "the old lock files go")
+    try fm.removeItem(at: oldHub.appendingPathComponent("models--org--both"))
+    ModelStorage.moveModels(from: oldHub, to: newHub)
+    expect(!fm.fileExists(atPath: oldHub.path) && !fm.fileExists(atPath: oldHub.deletingLastPathComponent().path),
+           "the old folder goes once it is empty, with the folder around it")
+    ModelStorage.moveModels(from: root.appendingPathComponent("no such folder"), to: newHub)
     print(failures == 0 ? "model delete check: all passed" : "model delete check: \(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
 }
