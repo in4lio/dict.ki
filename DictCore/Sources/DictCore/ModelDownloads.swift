@@ -73,13 +73,16 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     private var running: [Job: URLSessionDownloadTask] = [:]
     private var restored = false
     private var restoredWaiters: [CheckedContinuation<Void, Never>] = []
-    private var waiters: [Job: [CheckedContinuation<Void, Error>]] = [:]
+    /// The callers waiting for each file. A caller's token says whether it still waits, for its cancellation.
+    private var waiters: [Job: [Waiter]] = [:]
+    private struct Waiter {
+        let token: UUID
+        let c: CheckedContinuation<Void, Error>
+    }
     private var observers: [Job: [UUID: @Sendable (Int64) -> Void]] = [:]
     private var received: [Job: Int64] = [:]
     /// How placing the file of a finished task went, from `didFinishDownloadingTo` to `didCompleteWithError`.
     private var placed: [Int: Result<Void, Error>] = [:]
-    /// Tasks begun from a pause: when one fails without a new pause, the download begins anew once.
-    private var fromPause: Set<Int> = []
     private var saving: [Int: Saving] = [:]
     /// Tasks that ended or were retired: none of them becomes the download of a file again.
     private var finished: Set<Int> = []
@@ -90,6 +93,8 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     private var forgottenRepos: Set<String> = []
     /// Why the last download of a model's files failed, for a failure no one waited for (the app was not running).
     private var failures: [String: String] = [:]
+    /// Told the model of a download that ended with no one waiting for it (`onUnobservedEnd`).
+    private var unobservedEnd: (@Sendable (String) -> Void)?
     private var eventsDone: (() -> Void)?
     /// The session's events ended before the app was handed what to call then: it is called as soon as it comes.
     private var eventsEndedEarly = false
@@ -110,6 +115,13 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     }
 
     // MARK: The session
+
+    /// `handler` gets the model of each download that ends with no one in the app waiting for it: one the system went
+    /// on with while the app was not running, whose end the system hands over after the app has looked at the
+    /// downloads under way (the third review, 19 December 2026).
+    public func onUnobservedEnd(_ handler: @escaping @Sendable (_ repo: String) -> Void) {
+        lock.withLock { unobservedEnd = handler }
+    }
 
     /// Creates the session if there is none. The app calls it at launch, so that downloads that went on while it was
     /// not running report to it.
@@ -158,7 +170,6 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
                 guard let ticket = Self.ticket(of: task), running[ticket.job] == nil, !finished.contains(task.taskIdentifier) else { continue }
                 running[ticket.job] = task
                 received[ticket.job] = max(received[ticket.job] ?? 0, task.countOfBytesReceived)
-                if ticket.resumed { fromPause.insert(task.taskIdentifier) }
                 ModelLog.note("weights \(ticket.job.repo): found a download under way, \(task.countOfBytesReceived) bytes")
             }
             restored = true
@@ -195,14 +206,15 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         lock.withLock { observers[job, default: [:]][observer] = progress }
         defer { lock.withLock { observers[job]?[observer] = nil } }
         if let bytes = lock.withLock({ received[job] }) { progress(bytes) }
+        let token = UUID()
         try await withTaskCancellationHandler {
-            try await begin(job)
+            try await begin(job, token)
         } onCancel: {
-            self.stopNow(job)
+            self.stopNow(job, token)
         }
     }
 
-    private func begin(_ job: Job) async throws {
+    private func begin(_ job: Job, _ token: UUID) async throws {
         let session = currentSession()
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             // Under the lock, the reports of the delegate cannot come between finding no download and beginning one,
@@ -212,7 +224,7 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
                 if Task.isCancelled { c.resume(throwing: CancellationError()); return nil }
                 // The learner wants the model again.
                 forgottenRepos.remove(job.repo)
-                waiters[job, default: []].append(c)
+                waiters[job, default: []].append(Waiter(token: token, c: c))
                 if let task = running[job] {
                     if task.state == .suspended { task.resume() }
                     return nil
@@ -222,10 +234,10 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
                 if let pause = pause(of: job) {
                     task = session.downloadTask(withResumeData: pause.data)
                     received[job] = pause.received
-                    fromPause.insert(task.taskIdentifier)
                     resumed = pause.received
                 } else {
                     task = session.downloadTask(with: Self.request(for: job))
+                    received[job] = 0
                 }
                 task.taskDescription = Self.describe(Ticket(job: job, resumed: resumed != nil))
                 task.countOfBytesClientExpectsToReceive = job.size
@@ -278,37 +290,49 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         let tasks = lock.withLock { running.filter { $0.key.repo == repo } }
         for (job, task) in tasks {
             await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-                if !beginStop(task, job, then: c) { c.resume() }
+                switch lock.withLock({ recordStop(task, job, then: c) }) {
+                case .notOwner: c.resume()
+                case .joined: break
+                case .begun: cancelKeeping(task, job)
+                }
             }
         }
     }
 
-    /// `pause` for one file, without waiting: the task that waited for it was cancelled.
-    private func stopNow(_ job: Job) {
-        guard let task = lock.withLock({ running[job] }) else { return }
-        _ = beginStop(task, job, then: nil)
+    /// `pause` for one file, without waiting: the caller `token` was cancelled. Only while that caller still waits
+    /// for the download: one let go already (its download ended, stopped or was retired) must not stop a newer
+    /// download of the file (the third review, 19 December 2026).
+    private func stopNow(_ job: Job, _ token: UUID) {
+        let task: URLSessionDownloadTask? = lock.withLock {
+            guard waiters[job]?.contains(where: { $0.token == token }) == true, let task = running[job],
+                  recordStop(task, job, then: nil) == .begun else { return nil }
+            return task
+        }
+        if let task { cancelKeeping(task, job) }
     }
 
-    /// Cancels a download, keeping what the system has of it. `then` is resumed once the stop has ended, also when the
-    /// stop was begun before; the result says whether it will be. False when the task is no longer the file's
-    /// download: then nothing was done, and the caller resumes `then` itself.
-    private func beginStop(_ task: URLSessionDownloadTask, _ job: Job, then: CheckedContinuation<Void, Never>?) -> Bool {
-        enum Step { case notOwner, joined, begun }
+    private enum StopStep { case notOwner, joined, begun }
+
+    /// Under the lock: records the stop of `task`, the file's download, or joins the stop of it under way. `then` is
+    /// resumed once the stop has ended, unless the result is `.notOwner`: then the task is no longer the file's
+    /// download, nothing was done, and the caller resumes `then` itself. On `.begun` the caller cancels the task, outside
+    /// the lock (`cancelKeeping`).
+    private func recordStop(_ task: URLSessionDownloadTask, _ job: Job, then: CheckedContinuation<Void, Never>?) -> StopStep {
         let id = task.taskIdentifier
-        let step: Step = lock.withLock {
-            guard running[job]?.taskIdentifier == id else { return .notOwner }
-            if saving[id] != nil {
-                if let then { saving[id]?.done.append(then) }
-                return .joined
-            }
-            saving[id] = Saving(done: then.map { [$0] } ?? [])
-            return .begun
+        guard running[job]?.taskIdentifier == id else { return .notOwner }
+        if saving[id] != nil {
+            if let then { saving[id]?.done.append(then) }
+            return .joined
         }
-        if step == .begun {
-            let bytes = task.countOfBytesReceived
-            task.cancel(byProducingResumeData: { data in self.stopAnswered(id, job, bytes: bytes, data: data) })
-        }
-        return step != .notOwner
+        saving[id] = Saving(done: then.map { [$0] } ?? [])
+        return .begun
+    }
+
+    /// Cancels a download, keeping what the system has of it.
+    private func cancelKeeping(_ task: URLSessionDownloadTask, _ job: Job) {
+        let id = task.taskIdentifier
+        let bytes = task.countOfBytesReceived
+        task.cancel(byProducingResumeData: { data in self.stopAnswered(id, job, bytes: bytes, data: data) })
     }
 
     /// The system gave what it kept of a stopped download (nil: nothing).
@@ -355,11 +379,10 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         finished.insert(id)
         guard running[job]?.taskIdentifier == id else { return [] }
         running[job] = nil
-        let waiting = waiters.removeValue(forKey: job) ?? []
-        switch outcome {
-        case .success: received[job] = nil
-        case .failure(let e): if waiting.isEmpty, !Self.isCancel(e) { failures[job.repo] = ModelLog.clean(e.localizedDescription) }
-        }
+        received[job] = nil
+        resumedAt[job] = nil
+        let waiting = (waiters.removeValue(forKey: job) ?? []).map(\.c)
+        if case .failure(let e) = outcome, waiting.isEmpty, !Self.isCancel(e) { failures[job.repo] = ModelLog.clean(e.localizedDescription) }
         return waiting
     }
 
@@ -393,11 +416,11 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
                 tasks.append(task)
                 finished.insert(id)
                 running[job] = nil
-                received[job] = nil
-                resumedAt[job] = nil
-                waiting += waiters.removeValue(forKey: job) ?? []
+                waiting += (waiters.removeValue(forKey: job) ?? []).map(\.c)
                 done += saving.removeValue(forKey: id)?.done ?? []
             }
+            received = received.filter { $0.key.repo != repo }
+            resumedAt = resumedAt.filter { $0.key.repo != repo }
             return (tasks, waiting, done)
         }
         tasks.forEach { $0.cancel() }
@@ -514,7 +537,6 @@ extension ModelDownloads: URLSessionDownloadDelegate {
         guard !finished.contains(id), !forgottenRepos.contains(ticket.job.repo), let download = task as? URLSessionDownloadTask
         else { return false }
         running[ticket.job] = download
-        if ticket.resumed { fromPause.insert(id) }
         ModelLog.note("weights \(ticket.job.repo): a download reported before it was listed, taken up")
         return true
     }
@@ -568,11 +590,13 @@ extension ModelDownloads: URLSessionDownloadDelegate {
         let job = ticket.job
         let id = task.taskIdentifier
         let systemData = error.flatMap { ($0 as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data }
-        enum Next { case ignored, held, stopped(Ended), retry(URLSessionDownloadTask), settled([CheckedContinuation<Void, Error>], Result<Void, Error>, kept: Bool) }
+        enum Next {
+            case ignored, held, stopped(Ended), retry(URLSessionDownloadTask)
+            case settled([CheckedContinuation<Void, Error>], Result<Void, Error>, kept: Bool, tell: (@Sendable (String) -> Void)?)
+        }
         let next: Next = lock.withLock {
             let placedResult = placed.removeValue(forKey: id)
             let outcome: Result<Void, Error> = error.map { .failure($0) } ?? placedResult ?? .failure(Failure("no file came"))
-            let wasFromPause = fromPause.remove(id) != nil
             // A stop of ours ends once its resume data has come too (`stopAnswered`).
             if saving[id] != nil {
                 saving[id]?.outcome = outcome
@@ -592,8 +616,9 @@ extension ModelDownloads: URLSessionDownloadDelegate {
                 savePause(job, received: task.countOfBytesReceived, data: systemData)
                 kept = true
             }
-            // A pause the system no longer has: the download begins anew once, for the same waiters.
-            if case .failure(let e) = outcome, wasFromPause, !kept, !fenced, !Self.isCancel(e) {
+            // A pause the system no longer has: the download begins anew once, for the same waiters. The ticket says
+            // whether the task went on from a pause, also for one taken up just now (the third review).
+            if case .failure(let e) = outcome, ticket.resumed, !kept, !fenced, !Self.isCancel(e) {
                 finished.insert(id)
                 let fresh = session.downloadTask(with: Self.request(for: job))
                 fresh.taskDescription = Self.describe(Ticket(job: job, resumed: false))
@@ -603,7 +628,8 @@ extension ModelDownloads: URLSessionDownloadDelegate {
                 resumedAt[job] = nil
                 return .retry(fresh)
             }
-            return .settled(settle(id, job, outcome), outcome, kept: kept)
+            let waiting = settle(id, job, outcome)
+            return .settled(waiting, outcome, kept: kept, tell: waiting.isEmpty ? unobservedEnd : nil)
         }
         switch next {
         case .ignored, .held:
@@ -613,12 +639,13 @@ extension ModelDownloads: URLSessionDownloadDelegate {
         case .retry(let fresh):
             ModelLog.note("weights \(job.repo): the pause did not go on (\(ModelLog.clean(error?.localizedDescription ?? "?"))), beginning anew")
             fresh.resume()
-        case .settled(let waiting, let outcome, let kept):
+        case .settled(let waiting, let outcome, let kept, let tell):
             switch outcome {
             case .success: ModelLog.note("weights \(job.repo): \(job.path) is in place")
             case .failure(let e): ModelLog.note("weights \(job.repo): ended, \(ModelLog.clean(e.localizedDescription)), kept: \(kept)")
             }
             waiting.forEach { $0.resume(with: outcome) }
+            tell?(job.repo)
         }
     }
 
@@ -738,7 +765,8 @@ extension ModelDownloads {
             let offset = check.resumeOffset(big) ?? -1
             expect(offset > 0 && offset <= kept, "the next download went on from \(offset) bytes, as the system said")
             try await until { check.receivedBytes(big) > max(offset, 0) + 10_000_000 }
-            expect(check.receivedBytes(big) > max(offset, 0) + 10_000_000, "and got further: \(check.receivedBytes(big)) bytes")
+            expect(check.receivedBytes(big) > max(offset, 0) + 10_000_000 && check.resumeOffset(big) == offset,
+                   "and the same download got further: \(check.receivedBytes(big)) bytes")
 
             // Forgotten, and downloaded again at once: the new download begins anew and the old one changes nothing.
             await check.forget(repo: id)

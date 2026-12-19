@@ -175,7 +175,8 @@ struct ModelRow: View {
                     icon("trash", model.t("Удалить модель \(name)", "Delete model \(name)")) {
                         question = ModelQuestion(choice: choice, kind: .delete, bytes: partial)
                     }
-                    .disabled(model.busy || model.deleting.contains(choice))
+                    // Also while an answer is written or waits for the model: the deletion stops it first.
+                    .disabled(model.deleting.contains(choice))
                 }
             }
         }

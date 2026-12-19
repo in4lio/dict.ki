@@ -140,7 +140,8 @@ stops them, since an answer holds its model in memory after the model is unloade
 
 When other open models are on the phone, Download asks whether to delete them (19 December 2026), in Settings and on
 the empty word screen alike. They go after the new model has loaded and written its first word, so a failed download
-leaves them working, and when the new model does not load or does not answer, the model chosen before comes back.
+leaves them working, and when the new model does not load or gives no answer within two minutes, the model chosen
+before comes back.
 When the phone has no room for both, they go before the download, once the memory check has passed. A download cut
 short leaves files of up to several gigabytes in the app's temporary folder; the app removes those of earlier runs
 when it starts, unless a download is under way or kept to go on from. A model chosen while a download runs stays

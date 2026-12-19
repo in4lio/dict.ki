@@ -245,6 +245,9 @@ final class AppModel {
         var choose: Bool
         /// The files are there and the model was chosen; its first answer settles the rest (`loaded`).
         var settling = false
+        /// At a launch nothing of it was under way and its files were not complete. The system may still hand over the
+        /// end of its download in that run (`resume`); at the next launch the record goes.
+        var foundIdle = false
 
         init(agreed: [ModelChoice], previous: ModelChoice, choose: Bool) {
             self.agreed = agreed; self.previous = previous; self.choose = choose
@@ -257,6 +260,7 @@ final class AppModel {
             previous = try c.decode(ModelChoice.self, forKey: .previous)
             choose = try c.decodeIfPresent(Bool.self, forKey: .choose) ?? false
             settling = try c.decodeIfPresent(Bool.self, forKey: .settling) ?? false
+            foundIdle = try c.decodeIfPresent(Bool.self, forKey: .foundIdle) ?? false
         }
     }
     private static let pendingKey = "pendingModelDownloads"
@@ -287,6 +291,12 @@ final class AppModel {
     private var preparation: Task<Void, Never>?
     /// The chosen open model, when its load in this run passed the memory check and it has not been unloaded since.
     private var prepared: ModelChoice?
+    /// The chosen model was loaded but its first word was not written: the load left the chain before the app came in
+    /// front, or was replaced. The next load writes it, also when it finds the model loaded (the third review,
+    /// 19 December 2026).
+    private var prewarmOwed: ModelChoice?
+    /// The checks of the downloads of earlier runs (`resumeDownloads`, `resume`), one after another.
+    private var resumeChain: Task<Void, Never>?
     /// How many operations were put in the chain: a load that waits for the app to come in front sees from it that
     /// another operation waits behind it (`frontOrYield`).
     private var operationsQueued = 0
@@ -484,6 +494,11 @@ final class AppModel {
     }
 
     func start() async {
+        // A download that ends with no one in the app waiting for it ends here as in one run: the system may hand its
+        // end over after the launch has looked at the downloads under way.
+        ModelDownloads.shared.onUnobservedEnd { repo in
+            Task { @MainActor [weak self] in self?.resumeAfterEnd(repo: repo) }
+        }
         ModelDownloads.shared.connect()
         await refreshStatuses()
         // First launch: prefer a model that is already usable over the default that still needs a download, and do not
@@ -497,15 +512,26 @@ final class AppModel {
                 UserDefaults.standard.set(false, forKey: "modelPicked")
             }
         }
-        await resumeDownloads()
+        await inResumeChain { [self] in await resumeDownloads() }.value
         removeLeftoverDownloads()
         warmUp()
     }
 
+    @discardableResult
+    private func inResumeChain(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let before = resumeChain
+        let task = Task { await before?.value; await work() }
+        resumeChain = task
+        return task
+    }
+
+    /// Whether a model can answer when chosen now: its files are there, or it needs none.
+    private func usable(_ choice: ModelChoice) -> Bool { statuses[choice] == .ready || statuses[choice] == .notNeeded }
+
     /// Downloads begun in an earlier run. One the system still goes on with shows its progress again and ends as in one
-    /// run; one that ended while the app was not running ends now. One that stopped shows how much of the model is on
-    /// the phone, and its Continue button goes on from what the system kept. One whose model was chosen and has not
-    /// answered yet settles at its first answer, as in one run (`loaded`).
+    /// run; one that ended while the app was not running ends now (`resume`). One that stopped shows how much of the
+    /// model is on the phone, and its Continue button goes on from what the system kept. One whose model was chosen and
+    /// has not answered yet settles at its first answer, as in one run (`loaded`).
     private func resumeDownloads() async {
         // A download the system goes on with but the app kept no record of (it ended in the app meanwhile) shows on its
         // row too, and can be stopped there. Nothing is chosen or deleted for it, also after another relaunch.
@@ -515,52 +541,87 @@ final class AppModel {
             ModelLog.note("resume \(choice.rawValue): a download under way without a record")
             pendingDownloads[choice] = PendingDownload(agreed: [], previous: modelChoice, choose: false)
         }
-        for (choice, pending) in pendingDownloads {
-            guard let repo = ModelProvider.shared.repoID(of: choice), !downloads.contains(choice) else { continue }
-            if pending.settling {
-                // Chosen at the end of its download; its first answer settles what was agreed, or brings the model
-                // chosen before back.
-                if modelChoice == choice, statuses[choice] == .ready {
-                    ModelLog.note("resume \(choice.rawValue): settles at its first answer")
-                    chosenBefore[choice] = pending.previous
-                    agreedDeletions[choice] = Agreement(models: pending.agreed.filter { $0 != choice })
-                } else {
-                    pendingDownloads[choice] = nil
-                    // Still chosen but no longer complete: the model chosen before comes back, as after a failed load.
-                    let previous = pending.previous
-                    if modelChoice == choice, previous != choice, statuses[previous] == .ready || statuses[previous] == .notNeeded {
-                        ModelLog.note("resume \(choice.rawValue): not complete, \(previous.rawValue) comes back")
-                        modelChoice = previous
-                    }
-                }
+        for choice in Array(pendingDownloads.keys) {
+            guard let pending = pendingDownloads[choice], ModelProvider.shared.repoID(of: choice) != nil, !downloads.contains(choice)
+            else { continue }
+            guard pending.settling else {
+                await resume(choice, atLaunch: true)
                 continue
             }
-            let underWay = await ModelDownloads.shared.jobsUnderWay(repo: repo)
-            let complete = await ModelProvider.shared.status(of: choice) == .ready
-            ModelLog.note("resume \(choice.rawValue): \(underWay.count) files under way, complete: \(complete)")
-            guard !underWay.isEmpty || complete else {
-                // The row says how much is on the phone. Why the download stopped, only when it failed: a download
-                // the system ended when the app was closed has nothing to say.
+            // Chosen at the end of its download; its first answer settles what was agreed, or brings the model chosen
+            // before back.
+            if modelChoice == choice, statuses[choice] == .ready {
+                ModelLog.note("resume \(choice.rawValue): settles at its first answer")
+                chosenBefore[choice] = pending.previous
+                agreedDeletions[choice] = Agreement(models: pending.agreed.filter { $0 != choice })
+            } else {
+                // Still chosen but no longer complete: the model chosen before comes back, as after a failed load. The
+                // choice first: an app ended in between finds the record and does it again.
+                let previous = pending.previous
+                if modelChoice == choice, previous != choice, usable(previous) {
+                    ModelLog.note("resume \(choice.rawValue): not complete, \(previous.rawValue) comes back")
+                    modelChoice = previous
+                }
                 pendingDownloads[choice] = nil
-                if let why = ModelDownloads.shared.takeFailure(repo: repo) {
-                    modelNotes[choice] = t("Загрузка не удалась: ", "Download failed: ") + why
-                }
-                continue
-            }
-            downloads.insert(choice)
-            let total = underWay.reduce(Int64(0)) { $0 + $1.size }
-            let got = underWay.reduce(Int64(0)) { $0 + ModelDownloads.shared.receivedBytes($1) }
-            statuses[choice] = .downloading(complete || total == 0 ? 1 : Double(got) / Double(total))
-            agreedDeletions[choice] = Agreement(models: pending.agreed.filter { $0 != choice })
-            let serial = choiceSerial
-            let lang = lang
-            // Whether the model is chosen at the end is the record's `choose`, which a later choice cleared.
-            downloadTasks[choice] = Task {
-                await finishDownload(choice, previous: pending.previous, lang: lang, stillChosen: { [self] in choiceSerial == serial }) { report in
-                    try await ModelProvider.shared.fetchUnderWay(choice, progress: report)
-                }
             }
         }
+    }
+
+    /// A download of an earlier run that is not settling, at launch and again whenever a download of its model ends
+    /// with no one in the app waiting for it: the system may hand that end over after the launch has looked (the third
+    /// review, 19 December 2026). One under way, or whose files are complete, ends as in one run. One with nothing under
+    /// way and its files not complete goes, saying why it failed when that is known; at launch it stays until the next
+    /// launch, in case its end is still to come. The row says how much of the model is on the phone.
+    private func resume(_ choice: ModelChoice, atLaunch: Bool) async {
+        guard let repo = ModelProvider.shared.repoID(of: choice) else { return }
+        let underWay = await ModelDownloads.shared.jobsUnderWay(repo: repo)
+        let complete = await ModelProvider.shared.status(of: choice) == .ready
+        // Read after the waits: the learner may have begun, stopped or deleted the download meanwhile.
+        guard let pending = pendingDownloads[choice], !pending.settling, !downloads.contains(choice), !deleting.contains(choice)
+        else { return }
+        ModelLog.note("resume \(choice.rawValue): \(underWay.count) files under way, complete: \(complete)")
+        let agreement = Agreement(models: pending.agreed.filter { $0 != choice })
+        guard !underWay.isEmpty || complete else {
+            let why = ModelDownloads.shared.takeFailure(repo: repo)
+            // Chosen at the end of its download, but its files went since: the model chosen before comes back.
+            let previous = pending.previous
+            let gone = pending.choose && modelChoice == choice && previous != choice && usable(previous)
+            if atLaunch, why == nil, !gone, !pending.foundIdle {
+                pendingDownloads[choice]?.foundIdle = true
+                agreedDeletions[choice] = agreement
+                return
+            }
+            if gone {
+                ModelLog.note("resume \(choice.rawValue): not complete, \(previous.rawValue) comes back")
+                modelChoice = previous
+            }
+            pendingDownloads[choice] = nil
+            agreedDeletions[choice] = nil
+            if let why { modelNotes[choice] = t("Загрузка не удалась: ", "Download failed: ") + why }
+            return
+        }
+        downloads.insert(choice)
+        pendingDownloads[choice]?.foundIdle = false
+        let total = underWay.reduce(Int64(0)) { $0 + $1.size }
+        let got = underWay.reduce(Int64(0)) { $0 + ModelDownloads.shared.receivedBytes($1) }
+        statuses[choice] = .downloading(complete || total == 0 ? 1 : Double(got) / Double(total))
+        agreedDeletions[choice] = agreement
+        let serial = choiceSerial
+        let lang = lang
+        // Whether the model is chosen at the end is the record's `choose`, which a later choice cleared.
+        downloadTasks[choice] = Task {
+            await finishDownload(choice, previous: pending.previous, lang: lang, stillChosen: { [self] in choiceSerial == serial }) { report in
+                try await ModelProvider.shared.fetchUnderWay(choice, progress: report)
+            }
+        }
+    }
+
+    /// A download of `repo` ended with no one in the app waiting for it.
+    private func resumeAfterEnd(repo: String) {
+        guard let choice = ModelChoice.allCases.first(where: { ModelProvider.shared.repoID(of: $0) == repo }),
+              pendingDownloads[choice] != nil else { return }
+        ModelLog.note("resume \(choice.rawValue): a download of it ended with no one waiting")
+        inResumeChain { [self] in await resume(choice, atLaunch: false) }
     }
 
     /// Waits until the app is in front. In the background the system gives no GPU, and it may end an app that holds
@@ -584,6 +645,7 @@ final class AppModel {
         }
         if !pending.isEmpty || !pendingDownloads.isEmpty { pendingDownloads = pending }
         prepared = nil
+        prewarmOwed = nil
         unloadPending = true
         warmUp(after: stopAnswers())
     }
@@ -628,7 +690,7 @@ final class AppModel {
                 }
                 ModelLog.note("load \(choice.rawValue): " + (failure ?? (loadedNow ? "loaded" : "was loaded")))
             }
-            await loaded(choice, model: model, serial: serial, failure: failure, prewarm: loadedNow, position: position)
+            await loaded(choice, model: model, serial: serial, failure: failure, prewarm: loadedNow || prewarmOwed == choice, position: position)
         }
     }
 
@@ -653,26 +715,35 @@ final class AppModel {
     /// it is chosen again. The first load after a download settles what was agreed for it, once the model has written
     /// its first word: a model can load and still fail at its first answer (the third review, 19 December 2026).
     private func loaded(_ choice: ModelChoice, model: any LanguageModel, serial: Int, failure: String?, prewarm: Bool, position: Int) async {
-        guard serial == loadSerial, choice == modelChoice else { return }
+        guard serial == loadSerial, choice == modelChoice else {
+            // Loaded but not warmed: the load that replaced this one finds the model loaded, and writes the first word.
+            if prewarm, failure == nil, choice == modelChoice { prewarmOwed = choice }
+            return
+        }
         var failure = failure
         if failure == nil {
             prepared = choice
             let settling = chosenBefore[choice] != nil
             if prewarm || settling, choice.isMLX {
-                // The first word is GPU work too. A load that leaves the chain here comes again: loaded already, it
-                // writes the first word then, if it settles a download.
-                guard await frontOrYield(serial: serial, position: position), choice == modelChoice else { return }
+                // The first word is GPU work too. A load that leaves the chain here comes again: it finds the model
+                // loaded, and writes the first word then (`prewarmOwed`, or the download it settles).
+                guard await frontOrYield(serial: serial, position: position), choice == modelChoice else {
+                    if prewarm, choice == modelChoice { prewarmOwed = choice }
+                    return
+                }
             }
             let firstWord = prewarm || settling ? engine?.prewarm(model: model) : nil
+            if firstWord != nil { prewarmOwed = nil }
             if settling {
                 // Without the first answer nothing is settled, and nothing is deleted.
                 guard let firstWord else { return }
-                let answer = await firstWord.value
+                let answer = await Self.firstAnswer(of: firstWord, within: .seconds(120))
                 guard serial == loadSerial, choice == modelChoice else { return }
                 switch answer {
-                case .answered: break
-                case .stopped: return
-                case .failed(let why): failure = t("Модель загрузилась, но не ответила: ", "The model loaded but did not answer: ") + why
+                case .answered?: break
+                case .stopped?: return
+                case .failed(let why)?: failure = t("Модель загрузилась, но не ответила: ", "The model loaded but did not answer: ") + why
+                case nil: failure = t("Модель загрузилась, но не ответила за две минуты.", "The model loaded but gave no answer in two minutes.")
                 }
             }
         }
@@ -691,8 +762,24 @@ final class AppModel {
             if let id = agreedDeletions[choice]?.id { Task { await deleteAgreed(for: choice, id: id) } }
         } else {
             agreedDeletions[choice] = nil
-            if previous != choice, statuses[previous] == .ready || statuses[previous] == .notNeeded { modelChoice = previous }
+            if previous != choice, usable(previous) { modelChoice = previous }
         }
+    }
+
+    /// The first answer of `probe`, or nil when it has not come within `limit`: then the probe is stopped. A model
+    /// whose first word never comes would otherwise hold the chain of model operations, and a deletion with it (the
+    /// third review, 19 December 2026).
+    private static func firstAnswer(of probe: Task<FirstAnswer, Never>, within limit: Duration) async -> FirstAnswer? {
+        let timer = Task {
+            try await Task.sleep(for: limit)
+            probe.cancel()
+        }
+        let answer = await probe.value
+        timer.cancel()
+        // The timer ran out, and stopped the probe.
+        let late = (try? await timer.value) != nil
+        if late, case .stopped = answer { return nil }
+        return answer
     }
 
     /// Deletes the open models agreed for the download of `choice` (the agreement `id`), once that model has answered.
@@ -848,6 +935,11 @@ final class AppModel {
         // Without a connection the library can end without an error when part of the files was there before.
         guard await ModelProvider.shared.status(of: choice) == .ready else {
             ModelLog.note("download \(choice.rawValue): ended, but the model is not complete")
+            // A download that ended before the app came to wait for it left why it failed.
+            if let repo = ModelProvider.shared.repoID(of: choice), let why = ModelDownloads.shared.takeFailure(repo: repo) {
+                await downloadFailed(choice, t("Загрузка не удалась: ", "Download failed: ") + why)
+                return
+            }
             await downloadFailed(choice, t("Загрузка не закончилась: модель скачалась не целиком. Проверьте интернет и попробуйте снова.",
                                            "The download did not finish: part of the model is missing. Check the internet and try again."))
             return
