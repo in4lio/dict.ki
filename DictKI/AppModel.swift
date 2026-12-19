@@ -678,7 +678,9 @@ final class AppModel {
             done.kind = .model(title: title, text: text, streaming: false, unverified: unverified)
             kept.append(done)
         }
-        cleared = kept.isEmpty ? nil : (kept, start, input, currentEntry, chatContext)
+        // When nothing is kept but there was a lookup (a phrase cleared before its first word), Undo brings back what
+        // was typed.
+        cleared = blocks.isEmpty ? nil : kept.isEmpty ? ([], 0, input, nil, nil) : (kept, start, input, currentEntry, chatContext)
         input = ""; question = ""; blocks = []; currentEntry = nil; chatContext = nil; chatSession = nil
         groupStart = 0
         groupSerial += 1
@@ -1100,10 +1102,15 @@ final class AppModel {
             }
             let total = Date().timeIntervalSince(t0)
             let shown = blocks.contains(where: { $0.id == id })
-            let finished = answer != nil && !Task.isCancelled
+            let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let finished = answer != nil && !Task.isCancelled && !empty
             if stream == nil, !Task.isCancelled {
                 update(id) { $0.kind = .notice(loadFailures[modelChoice] ?? t("Модель не готова.", "The model is not ready.")) }
-            } else if !finished, text.isEmpty, let i = blocks.firstIndex(where: { $0.id == id }) {
+            } else if empty, answer != nil, !Task.isCancelled {
+                // The model ended its answer without a word: an empty block would stay in the feed, and Undo after
+                // Clear would bring it back.
+                update(id) { $0.kind = .notice(t("Модель ничего не ответила.", "The model gave no answer.")) }
+            } else if empty, let i = blocks.firstIndex(where: { $0.id == id }) {
                 // Stopped before the first word: nothing to keep.
                 blocks.remove(at: i)
                 if i < groupStart { groupStart -= 1 }

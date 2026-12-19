@@ -179,16 +179,15 @@ public final class ModelProvider: @unchecked Sendable {
     }
 
     /// Downloads (if needed) and loads an open model, after the memory check. Needs the network once. A model whose
-    /// files take nearly all of its catalogue size needs no free space: a full phone refused one that its files fill
-    /// but for a rounding of that size (the third review, 19 December 2026). A complete download takes 97–99% of it,
-    /// so 95% is the bar; a download cut short still gets the space check.
+    /// weights are all there (`weightsStored`) needs no free space: a full phone refused one that its files fill but
+    /// for a rounding of the catalogue size (the third review, 19 December 2026). What loading may still fetch for it
+    /// are a few small files.
     public func prepare(_ choice: ModelChoice) async throws -> Preparation {
         guard let m = mlx(choice), !Self.isSimulator else { return .wasLoaded }
         let generation: Int? = lock.withLock { loaded.contains(choice) ? nil : unloads[choice, default: 0] }
         guard let generation else { return .wasLoaded }
         try Self.checkMemory(for: choice)
-        let stored = storedBytes(of: choice)
-        if Double(stored) < (choice.downloadGB ?? 0) * 0.95 * 1_000_000_000 { try Self.checkSpace(for: choice, stored: stored) }
+        if !Self.weightsStored(forModelID: m.modelID) { try Self.checkSpace(for: choice, stored: storedBytes(of: choice)) }
         try await m.preload()
         return lock.withLock {
             guard unloads[choice, default: 0] == generation else { return .unloadedMeanwhile }
@@ -376,6 +375,36 @@ public final class ModelProvider: @unchecked Sendable {
     public func isStoredInFull(_ choice: ModelChoice) -> Bool {
         guard let gb = choice.downloadGB else { return false }
         return Double(storedBytes(of: choice)) >= gb * 0.9 * 1_000_000_000
+    }
+
+    /// Whether the weights of an open model are on the device in full (`weightsStored(forModelID:)`).
+    public func weightsStored(_ choice: ModelChoice) -> Bool {
+        guard let m = mlx(choice) else { return false }
+        return Self.weightsStored(forModelID: m.modelID)
+    }
+
+    /// Whether a snapshot folder of the model holds every file that its `model.safetensors.index.json` names, or
+    /// `model.safetensors` when there is no index. The library links a file into that folder only once it has
+    /// downloaded in full, so the bytes of a file cut short do not count, wherever they lie: the size alone took a
+    /// resumed download for complete (the fifth review, 19 December 2026). The four models name one file each.
+    public static func weightsStored(forModelID id: String, cacheRoot: URL? = nil) -> Bool {
+        guard let repo = HuggingFace.Repo.ID(rawValue: id) else { return false }
+        let cache = cacheRoot.map { HuggingFace.HubCache(cacheDirectory: $0) } ?? HuggingFace.HubCache.default
+        let snapshots = cache.repoDirectory(repo: repo, kind: .model).appendingPathComponent("snapshots")
+        guard let folders = try? FileManager.default.contentsOfDirectory(at: snapshots, includingPropertiesForKeys: nil) else { return false }
+        return folders.contains { folder in
+            var names: Set<String> = ["model.safetensors"]
+            if let data = try? Data(contentsOf: folder.appendingPathComponent("model.safetensors.index.json")),
+               let index = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let map = index["weight_map"] as? [String: String], !map.isEmpty {
+                names = Set(map.values)
+            }
+            return names.allSatisfy { name in
+                let values = try? folder.appendingPathComponent(name).resolvingSymlinksInPath()
+                    .resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
+            }
+        }
     }
 
     /// Unloads an open model: it is not loaded until it is prepared again.

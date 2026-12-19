@@ -14,7 +14,9 @@ if args.first == "--model-status" {
     for choice in ModelChoice.allCases where choice.isMLX {
         let stored = Double(ModelProvider.shared.storedBytes(of: choice)) / 1_000_000_000
         let share = stored / (choice.downloadGB ?? 1) * 100
-        print(String(format: "%@: %.2f GB stored, %.0f%% of the known size, status: ", choice.rawValue, stored, share), await ModelProvider.shared.status(of: choice))
+        let weights = ModelProvider.shared.weightsStored(choice) ? "all weights there" : "weights missing"
+        print(String(format: "%@: %.2f GB stored, %.0f%% of the known size, %@, status: ", choice.rawValue, stored, share, weights),
+              await ModelProvider.shared.status(of: choice))
     }
     exit(0)
 }
@@ -61,6 +63,43 @@ if args.first == "--check-model-delete" {
     }
     expect(ModelProvider.storedBytes(forModelID: id, cacheRoot: root) == 0, "nothing is stored after deleting")
     expect((try? ModelProvider.removeStorage(forModelID: id, cacheRoot: root)) == 0, "deleting again is harmless")
+
+    // Whether the weights are there in full, which spares a full phone the space check: a snapshot folder must hold
+    // every file the index names. A file cut short stays out of it, however many bytes it has in the model's folder.
+    func write(_ path: String, _ text: String) throws {
+        let url = root.appendingPathComponent(path)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+    func link(_ model: String, _ name: String, to blob: String) throws {
+        let folder = root.appendingPathComponent("models--test--\(model)/snapshots/abc")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: folder.appendingPathComponent(name).path, withDestinationPath: "../../blobs/\(blob)")
+    }
+    let twoShards = #"{"metadata": {}, "weight_map": {"a": "model-1.safetensors", "b": "model-2.safetensors", "c": "model-2.safetensors"}}"#
+    for model in ["whole", "half"] {
+        try write("models--test--\(model)/snapshots/abc/config.json", "{}")
+        try write("models--test--\(model)/snapshots/abc/model.safetensors.index.json", twoShards)
+        try put("models--test--\(model)/blobs/w1", bytes: 2_000)
+        try link(model, "model-1.safetensors", to: "w1")
+    }
+    try put("models--test--whole/blobs/w2", bytes: 2_000)
+    try link("whole", "model-2.safetensors", to: "w2")
+    try put("models--test--half/blobs/w2.incomplete", bytes: 9_000)
+    expect(ModelProvider.weightsStored(forModelID: "test/whole", cacheRoot: root), "every file the index names is there: the weights are complete")
+    expect(!ModelProvider.weightsStored(forModelID: "test/half", cacheRoot: root), "a file the index names is missing: the weights are not complete")
+    try write("models--test--cut/snapshots/abc/config.json", "{}")
+    try put("models--test--cut/blobs/w.incomplete", bytes: 9_000)
+    expect(!ModelProvider.weightsStored(forModelID: "test/cut", cacheRoot: root), "a download cut short has no weights, whatever its bytes")
+    try put("models--test--single/blobs/w", bytes: 2_000)
+    try link("single", "model.safetensors", to: "w")
+    expect(ModelProvider.weightsStored(forModelID: "test/single", cacheRoot: root), "without an index, model.safetensors is the weights")
+    try link("dangling", "model.safetensors", to: "gone")
+    expect(!ModelProvider.weightsStored(forModelID: "test/dangling", cacheRoot: root), "a link to a missing file is no weights")
+    try put("models--test--empty/blobs/w", bytes: 0)
+    try link("empty", "model.safetensors", to: "w")
+    expect(!ModelProvider.weightsStored(forModelID: "test/empty", cacheRoot: root), "an empty file is no weights")
+    expect(!ModelProvider.weightsStored(forModelID: id, cacheRoot: root), "a deleted model has no weights")
 
     // The space a download lacks, which decides whether Download offers to delete the other models first.
     let gb: Int64 = 1_000_000_000
