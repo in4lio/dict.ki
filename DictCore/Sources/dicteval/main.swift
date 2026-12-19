@@ -3,6 +3,7 @@ import Foundation
 import FoundationModels
 
 // Usage: dicteval <dict.sqlite> <model|none> [ru|en] [--verbose] [--always] [--ask "<word>" "<question>"] [--lookup "<input>"]
+//                 [--phrase-ask "<phrase>" ["<question>"...]] [--first-answer]
 //        dicteval --check-model-delete
 //        dicteval --check-trainer <file or folder of sets>...
 //        dicteval --model-status
@@ -13,13 +14,17 @@ if args.first == "--model-status" {
     for choice in ModelChoice.allCases where choice.isMLX {
         let stored = Double(ModelProvider.shared.storedBytes(of: choice)) / 1_000_000_000
         let share = stored / (choice.downloadGB ?? 1) * 100
-        print(String(format: "%@: %.2f GB stored, %.0f%% of the known size, status: ", choice.rawValue, stored, share), await ModelProvider.shared.status(of: choice))
+        let weights = ModelProvider.shared.weightsStored(choice) ? "all weights there" : "weights missing"
+        print(String(format: "%@: %.2f GB stored, %.0f%% of the known size, %@, status: ", choice.rawValue, stored, share, weights),
+              await ModelProvider.shared.status(of: choice))
     }
     exit(0)
 }
 
-// Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory. It touches no
-// real model. Usage: dicteval --check-model-delete
+// Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory, and of the space
+// a download lacks, the memory estimate and the removal of downloads left over in the temporary folder. It touches no
+// real model.
+// Usage: dicteval --check-model-delete
 if args.first == "--check-model-delete" {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent("dicteval-delete-check-\(UUID().uuidString)")
@@ -58,6 +63,91 @@ if args.first == "--check-model-delete" {
     }
     expect(ModelProvider.storedBytes(forModelID: id, cacheRoot: root) == 0, "nothing is stored after deleting")
     expect((try? ModelProvider.removeStorage(forModelID: id, cacheRoot: root)) == 0, "deleting again is harmless")
+
+    // Whether the weights are there in full, which spares a full phone the space check: a snapshot folder must hold
+    // every file the index names. A file cut short stays out of it, however many bytes it has in the model's folder.
+    func write(_ path: String, _ text: String) throws {
+        let url = root.appendingPathComponent(path)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+    func link(_ model: String, _ name: String, to blob: String) throws {
+        let folder = root.appendingPathComponent("models--test--\(model)/snapshots/abc")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: folder.appendingPathComponent(name).path, withDestinationPath: "../../blobs/\(blob)")
+    }
+    let twoShards = #"{"metadata": {}, "weight_map": {"a": "model-1.safetensors", "b": "model-2.safetensors", "c": "model-2.safetensors"}}"#
+    for model in ["whole", "half"] {
+        try write("models--test--\(model)/snapshots/abc/config.json", "{}")
+        try write("models--test--\(model)/snapshots/abc/model.safetensors.index.json", twoShards)
+        try put("models--test--\(model)/blobs/w1", bytes: 2_000)
+        try link(model, "model-1.safetensors", to: "w1")
+    }
+    try put("models--test--whole/blobs/w2", bytes: 2_000)
+    try link("whole", "model-2.safetensors", to: "w2")
+    try put("models--test--half/blobs/w2.incomplete", bytes: 9_000)
+    expect(ModelProvider.weightsStored(forModelID: "test/whole", cacheRoot: root), "every file the index names is there: the weights are complete")
+    expect(!ModelProvider.weightsStored(forModelID: "test/half", cacheRoot: root), "a file the index names is missing: the weights are not complete")
+    try write("models--test--cut/snapshots/abc/config.json", "{}")
+    try put("models--test--cut/blobs/w.incomplete", bytes: 9_000)
+    expect(!ModelProvider.weightsStored(forModelID: "test/cut", cacheRoot: root), "a download cut short has no weights, whatever its bytes")
+    try put("models--test--single/blobs/w", bytes: 2_000)
+    try link("single", "model.safetensors", to: "w")
+    expect(ModelProvider.weightsStored(forModelID: "test/single", cacheRoot: root), "without an index, model.safetensors is the weights")
+    try link("dangling", "model.safetensors", to: "gone")
+    expect(!ModelProvider.weightsStored(forModelID: "test/dangling", cacheRoot: root), "a link to a missing file is no weights")
+    try put("models--test--empty/blobs/w", bytes: 0)
+    try link("empty", "model.safetensors", to: "w")
+    expect(!ModelProvider.weightsStored(forModelID: "test/empty", cacheRoot: root), "an empty file is no weights")
+    expect(!ModelProvider.weightsStored(forModelID: id, cacheRoot: root), "a deleted model has no weights")
+
+    // The space a download lacks, which decides whether Download offers to delete the other models first.
+    let gb: Int64 = 1_000_000_000
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 0, free: 6 * gb) == 0, "a download that fits lacks nothing")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 0, free: 2 * gb) == 3_200_000_000, "a download lacks what is to fetch less the free space")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 4 * gb, free: 2 * gb) == 0, "the files already there count")
+    expect(ModelProvider.spaceShortfall(downloadGB: nil, stored: 0, free: 0) == 0, "a model that is not downloaded lacks nothing")
+
+    // The memory estimate counts the files and the memory in the same decimal gigabytes. Gemma 4 E4B answered 42
+    // questions on an iPhone 17 Pro, which gives the app 6.0 binary gigabytes; the estimate must let it load there.
+    expect(abs(ModelProvider.memoryNeeded(downloadGB: 5.2) - 5_916_000_000) < 1, "the estimate is files × 1.08 + 0.3 GB")
+    expect(ModelProvider.memoryNeeded(downloadGB: 5.2) < 6.0 * 1_073_741_824, "Gemma 4 E4B fits the 6.0 GiB of an iPhone 17 Pro")
+    expect(ModelProvider.memoryNeeded(downloadGB: 3.6) > 3.3 * 1_073_741_824, "Gemma 4 E2B does not fit the 3.3 GiB a phone gives without the entitlement")
+
+    // Leftovers of downloads cut short in earlier runs: only old regular files named as URLSession names them go.
+    let tmp = root.appendingPathComponent("tmp")
+    try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+    let launched = Date()
+    func leftover(_ name: String, bytes: Int, old: Bool) throws {
+        let url = tmp.appendingPathComponent(name)
+        try Data(count: bytes).write(to: url)
+        try fm.setAttributes([.modificationDate: launched.addingTimeInterval(old ? -3600 : 60)], ofItemAtPath: url.path)
+    }
+    try leftover("CFNetworkDownload_a1B2c3.tmp", bytes: 2_000_000, old: true)
+    try leftover("hf-download-0F8E2D9A-6B1C-4E3F-9A7D-2C5B8E1F4A6D.tmp", bytes: 1_000_000, old: true)
+    try leftover("CFNetworkDownload_now.tmp", bytes: 1_000_000, old: false)
+    try leftover("hf-download-now.tmp", bytes: 1_000, old: false)
+    // The library names its files with a UUID; another name in that form is not the library's.
+    try leftover("hf-download-notes.tmp", bytes: 1_000, old: true)
+    try leftover("CFNetworkDownload_a1B2c3.bin", bytes: 1_000, old: true)
+    try leftover("other.tmp", bytes: 1_000, old: true)
+    try fm.createDirectory(at: tmp.appendingPathComponent("CFNetworkDownload_dir.tmp"), withIntermediateDirectories: true)
+    try put("outside/target", bytes: 1_000)
+    try fm.createSymbolicLink(atPath: tmp.appendingPathComponent("CFNetworkDownload_link.tmp").path,
+                              withDestinationPath: root.appendingPathComponent("outside/target").path)
+    let freedTmp = ModelProvider.removeLeftoverDownloads(in: tmp, olderThan: launched)
+    expect(!fm.fileExists(atPath: tmp.appendingPathComponent("CFNetworkDownload_a1B2c3.tmp").path), "an old download left over is removed")
+    expect(!fm.fileExists(atPath: tmp.appendingPathComponent("hf-download-0F8E2D9A-6B1C-4E3F-9A7D-2C5B8E1F4A6D.tmp").path),
+           "an old finished file that did not reach the model's folder is removed")
+    expect(freedTmp >= 3_000_000 && freedTmp < 3_300_000, "removing them reports the freed size: \(freedTmp) bytes")
+    for kept in ["CFNetworkDownload_now.tmp", "hf-download-now.tmp", "hf-download-notes.tmp", "CFNetworkDownload_a1B2c3.bin", "other.tmp",
+                 "CFNetworkDownload_dir.tmp"] {
+        expect(fm.fileExists(atPath: tmp.appendingPathComponent(kept).path), "kept in the temporary folder: \(kept)")
+    }
+    expect((try? fm.destinationOfSymbolicLink(atPath: tmp.appendingPathComponent("CFNetworkDownload_link.tmp").path)) != nil
+           && fm.fileExists(atPath: root.appendingPathComponent("outside/target").path), "a link is not a download: it and its target stay")
+    expect(ModelProvider.removeLeftoverDownloads(in: root.appendingPathComponent("no such folder"), olderThan: launched) == 0,
+           "a folder that is not there frees nothing")
     print(failures == 0 ? "model delete check: all passed" : "model delete check: \(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
 }
@@ -102,7 +192,7 @@ if choice != .none {
     print("model status:", status)
     if choice.isMLX {
         let t = Date()
-        try await ModelProvider.shared.prepare(choice)
+        _ = try await ModelProvider.shared.prepare(choice)
         print(String(format: "model prepared in %.1fs", Date().timeIntervalSince(t)))
     } else if status != .ready {
         print("model not available on this machine"); exit(1)
@@ -164,6 +254,39 @@ if let i = args.firstIndex(of: "--lookup"), i + 1 < args.count {
     print(String(format: "search %.1f ms, model %.0f ms", r.retrieval.elapsedMs, r.modelMs ?? 0), r.modelNote ?? "")
     if case .phrase = r.outcome { await printStream(.phrase(args[i + 1], wordHits: r.retrieval.wordHits)) }
     if case .unknown = r.outcome { await printStream(.unknownWord(args[i + 1])) }
+    exit(0)
+}
+// The first answer the app asks of a model that has just downloaded, before it deletes the models it replaces.
+// Usage: ... --first-answer
+if args.contains("--first-answer") {
+    guard let model else { print("--first-answer needs a model"); exit(2) }
+    let t = Date()
+    let answer = await engine.prewarm(model: model).value
+    print(String(format: "first answer: %@ in %.1f s", String(describing: answer), Date().timeIntervalSince(t)))
+    if case .answered = answer { exit(0) }
+    exit(1)
+}
+// A phrase as the app sends it, then questions about it in the same dialogue: the phrase should get its translation
+// alone, and the questions their answers. A question written "new:<question>" goes to a dialogue started anew, as in
+// the app after another model was chosen. Usage: ... --phrase-ask "<phrase>" ["<question>"...]
+if let i = args.firstIndex(of: "--phrase-ask"), i + 1 < args.count {
+    guard let model else { print("--phrase-ask needs a model"); exit(2) }
+    let phrase = args[i + 1]
+    let context = ChatContext.phrase(phrase, engine.retriever.retrieve(phrase).wordHits)
+    var session = engine.chatSession(for: context, lang: lang, model: model, useTools: false)
+    let questions = Array(args[(i + 2)...].prefix(while: { !$0.hasPrefix("--") }))
+    for (n, asked) in ([phrase] + questions).enumerated() {
+        var last = ""
+        var prompt = asked
+        if n > 0, asked.hasPrefix("new:") {
+            session = engine.chatSession(for: context, lang: lang, model: model, useTools: false)
+            prompt = engine.followUpPrompt(String(asked.dropFirst("new:".count)), context: context, lang: lang)
+        }
+        let stream = n == 0 ? engine.stream(session, prompt: engine.phrasePrompt(phrase, lang: lang), lang: lang, remindLanguage: false)
+                            : engine.stream(session, prompt: prompt, lang: lang)
+        do { for try await text in stream { last = text } } catch { last = "ERROR: \(error)" }
+        print("> \(prompt)\n\(last)\n")
+    }
     exit(0)
 }
 if let i = args.firstIndex(of: "--ask"), i + 2 < args.count {

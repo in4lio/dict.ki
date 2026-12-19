@@ -128,34 +128,37 @@ struct ModelRow: View {
                 }
                 let text = detail(status)
                 if !text.isEmpty { Text(text).font(.caption).foregroundStyle(theme.secondaryInk) }
+                if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if let note = choice.note { Text(model.lang == .ru ? note.ru : note.en).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if case .downloading(let f)? = status { ProgressView(value: f) }
             }
             Spacer(minLength: 8)
             if case .needsDownload? = status {
-                Button { model.download(choice) } label: { Image(systemName: "icloud.and.arrow.down").frame(width: slot, height: slot).tapArea(6) }
-                    .buttonStyle(.borderless)
-                    .tint(theme.tint)
-                    .accessibilityLabel(model.t("Скачать модель \(choice.displayName)", "Download model \(choice.displayName)"))
+                ModelDownloadButton(choice: choice) {
+                    Image(systemName: "icloud.and.arrow.down").frame(width: slot, height: slot).tapArea(6)
+                }
+                .buttonStyle(.borderless)
+                .tint(theme.tint)
+                .accessibilityLabel(model.t("Скачать модель \(choice.displayName)", "Download model \(choice.displayName)"))
             }
             if canDelete(status, stored: stored) {
                 // Not red: the question that follows has the red button.
                 Button { confirmingDelete = true } label: { Image(systemName: "trash").frame(width: slot, height: slot).tapArea(6) }
                     .buttonStyle(.borderless)
                     .tint(theme.tint)
-                    .disabled(model.busy)
+                    .disabled(model.busy || model.deleting.contains(choice))
                     .accessibilityLabel(model.t("Удалить модель \(choice.displayName)", "Delete model \(choice.displayName)"))
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { if status == .ready || status == .notNeeded { model.modelChoice = choice } }
+        .onTapGesture { if model.canChoose(choice) { model.modelChoice = choice } }
         .accessibilityAddTraits(model.modelChoice == choice ? .isSelected : [])
         .confirmationDialog(
             model.t("Удалить модель \(choice.displayName)?", "Delete model \(choice.displayName)?"),
             isPresented: $confirmingDelete,
             titleVisibility: .visible
         ) {
-            Button(model.t("Удалить и освободить \(sizeText(stored))", "Delete and free \(sizeText(stored))"), role: .destructive) {
+            Button(model.t("Удалить и освободить \(sizeText(stored, model))", "Delete and free \(sizeText(stored, model))"), role: .destructive) {
                 model.deleteModel(choice)
             }
             Button(model.t("Отмена", "Cancel"), role: .cancel) {}
@@ -171,12 +174,6 @@ struct ModelRow: View {
         return choice.isMLX && stored > 1_000_000
     }
 
-    private func sizeText(_ bytes: Int64) -> String {
-        let megabytes = Double(bytes) / 1_000_000
-        if megabytes < 100 { return String(format: model.t("%.0f МБ", "%.0f MB"), megabytes) }
-        return String(format: model.t("%.1f ГБ", "%.1f GB"), megabytes / 1000)
-    }
-
     private func detail(_ status: ModelStatus?) -> String {
         let size = choice.downloadGB.map { String(format: model.t("%.1f ГБ", "%.1f GB"), $0) }
         switch status {
@@ -188,4 +185,87 @@ struct ModelRow: View {
         case nil: return "…"
         }
     }
+}
+
+/// The Download button of an open model, in Settings and on the empty word screen. With other open models on the
+/// phone it first asks whether to delete them (the owner, 19 December 2026). When the phone has no room for all, it
+/// offers to delete them before the download; when even that leaves too little room, it does not ask, and the
+/// download says how much space it needs.
+struct ModelDownloadButton<Label: View>: View {
+    @Environment(AppModel.self) private var model
+    let choice: ModelChoice
+    @ViewBuilder let label: Label
+    @State private var asking = false
+    /// When the button was tapped: the other open models on the phone, and the bytes the download lacked then (0 when
+    /// there is room for all).
+    @State private var others: [ModelChoice] = []
+    @State private var lacking: Int64 = 0
+
+    var body: some View {
+        Button { askToDownload() } label: { label }
+            .confirmationDialog(
+                model.t("Скачать модель \(choice.displayName)?", "Download model \(choice.displayName)?"),
+                isPresented: $asking,
+                titleVisibility: .visible
+            ) {
+                let names = nameList(others)
+                if lacking > 0 {
+                    Button(model.t("Удалить \(names) и скачать", "Delete \(names) and download"), role: .destructive) {
+                        model.download(choice, replacing: others, deleteFirst: true)
+                    }
+                } else {
+                    Button(model.t("Скачать и удалить \(names)", "Download and delete \(names)"), role: .destructive) {
+                        model.download(choice, replacing: others)
+                    }
+                    Button(others.count == 1
+                           ? model.t("Скачать и оставить обе", "Download and keep both")
+                           : model.t("Скачать и оставить все", "Download and keep all")) {
+                        model.download(choice, keeping: others)
+                    }
+                }
+                Button(model.t("Отмена", "Cancel"), role: .cancel) {}
+            } message: {
+                Text(message)
+            }
+    }
+
+    private func askToDownload() {
+        others = model.replaceableModels(for: choice)
+        let freeable = others.reduce(Int64(0)) { $0 + (model.storedBytes[$1] ?? 0) }
+        lacking = ModelProvider.spaceShortfall(for: choice, stored: model.storedBytes[choice] ?? 0)
+        if others.isEmpty || lacking > freeable { model.download(choice) } else { asking = true }
+    }
+
+    private var message: String {
+        let names = nameList(others)
+        let one = others.count == 1
+        if lacking > 0 {
+            return one
+                ? model.t("Для обеих моделей на телефоне не хватит места, поэтому \(names) удалится до загрузки.",
+                          "The phone has no room for both models, so \(names) is deleted before the download.")
+                : model.t("Для всех этих моделей на телефоне не хватит места, поэтому \(names) удалятся до загрузки.",
+                          "The phone has no room for all these models, so \(names) are deleted before the download.")
+        }
+        let size = sizeText(others.reduce(Int64(0)) { $0 + (model.storedBytes[$1] ?? 0) }, model)
+        return one
+            ? model.t("\(names) занимает \(size). Если выбрать удаление, она удалится после того, как новая модель скачается и заработает.",
+                      "\(names) takes \(size). If you choose to delete it, it is deleted after the new model has downloaded and works.")
+            : model.t("\(names) занимают \(size). Если выбрать удаление, они удалятся после того, как новая модель скачается и заработает.",
+                      "\(names) take \(size). If you choose to delete them, they are deleted after the new model has downloaded and works.")
+    }
+
+    /// "A", "A и B", "A, B и C".
+    private func nameList(_ models: [ModelChoice]) -> String {
+        let all = models.map(\.displayName)
+        guard let last = all.last, all.count > 1 else { return all.first ?? "" }
+        return all.dropLast().joined(separator: ", ") + model.t(" и ", " and ") + last
+    }
+}
+
+/// "93 МБ", "3.6 ГБ".
+@MainActor
+private func sizeText(_ bytes: Int64, _ model: AppModel) -> String {
+    let megabytes = Double(bytes) / 1_000_000
+    if megabytes < 100 { return String(format: model.t("%.0f МБ", "%.0f MB"), megabytes) }
+    return String(format: model.t("%.1f ГБ", "%.1f GB"), megabytes / 1000)
 }

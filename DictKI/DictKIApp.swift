@@ -147,7 +147,7 @@ enum Automation {
         if args.contains("-autoanswers") {
             // Experiment: phrase translation and free questions with the active model; answers go to Documents/answers.tsv.
             let url = URL.documentsDirectory.appending(path: "answers.tsv")
-            guard let engine = model.engine, let lm = model.activeModel else {
+            guard let engine = model.engine, let lm = await model.usableModel() else {
                 try? "no model is ready".write(to: url, atomically: true, encoding: .utf8)
                 return
             }
@@ -163,7 +163,7 @@ enum Automation {
         if args.contains("-autohomonyms") {
             // Experiment: the active model chooses among same-spelling words; the picks go to Documents/homonyms.tsv.
             // An optional comma-separated list of words limits the run.
-            guard let engine = model.engine, let lm = model.activeModel else {
+            guard let engine = model.engine, let lm = await model.usableModel() else {
                 try? "no model is ready".write(to: URL.documentsDirectory.appending(path: "homonyms.tsv"), atomically: true, encoding: .utf8)
                 return
             }

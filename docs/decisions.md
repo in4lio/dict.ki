@@ -117,11 +117,36 @@ Gemma 4 E4B on the phone the 42 answers came without a refusal, in a median of 1
 was not judged. The models are listed in Settings in the order of this table. The inputs, the reference answers and
 the runs are in `experiments/answer-experiment/`.
 
+A phrase gets its translation only (19 December 2026). The prompt asked for one short note on grammar after it, and
+the small models made such notes up. Judged again together with the old answers, the whole answer rose from 45 to 54
+points of 60 with Gemma 4 E2B and from 48 to 55 with E4B, and the translation alone did not get worse. A question
+about the phrase still gets an answer. The instructions still say to answer in the app's language, although a
+Russian phrase is translated into German: a role without that line, or one that names the direction of the
+translation, made the answers worse (E2B dropped the full stop, echoed the German or listed other wordings), and so
+did the phrase in the instructions. A dialogue started anew gets the phrase with the question instead.
+
 Gemma 4 E2B is the recommended model: it is fast and knows German grammar well, and it fits on more phones than E4B.
 Settings leaves out a model only when it surely cannot run on the phone: its files, loaded into memory whole, are
-larger than all the memory iOS gives the app there. A model that may fit can be tried. Loading refuses it, before the
-download, when its estimate (files × 1.08 + 0.3 GB) is more than the memory left, and a download is refused when the
-phone lacks the space for it. Only the iPhone 17 Pro has been measured.
+larger than all the memory iOS gives the app there. A model that may fit can be tried. A download fetches the files
+only, and the model is loaded when it is chosen. Before a download and before a model loads, the app stops an answer
+that is being written and unloads the models, so that their memory counts as free. The download and the loading are
+refused when the estimate (files × 1.08 + 0.3 GB, in decimal gigabytes like the memory) is more than the memory left,
+and the download also when the phone lacks the space. A model that did not load says why in Settings and is not used
+until it is chosen again: an answer would load it without the check. Only the iPhone 17 Pro has been measured.
+Loads, the unloading and the checks before a download, and the deletion of the chosen model run one after another,
+and an answer waits for them: an open model answers only once its load has passed the check, and nothing loads a
+model while another operation unloads it. The app also waits until the answers being written have ended, not only
+stops them, since an answer holds its model in memory after the model is unloaded.
+
+When other open models are on the phone, Download asks whether to delete them (19 December 2026), in Settings and on
+the empty word screen alike. They go after the new model has loaded and written its first word, so a failed download
+leaves them working, and when the new model does not load or does not answer, the model chosen before comes back.
+When the phone has no room for both, they go before the download, once the memory check has passed. A download cut
+short leaves files of up to several gigabytes in the app's temporary folder; the app removes those of earlier runs
+when it starts. A model chosen while a download runs stays chosen, and then nothing is deleted for that download.
+Downloading a model again, or keeping it in the question of another download, takes it off the deletions agreed
+before, and each deletion checks the agreement again just before it. A failed download says why on the model's row
+and keeps its Download button.
 
 A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
 0 of 4 cases.
@@ -280,7 +305,8 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
 - Known misses of the search: English words that are also German words (`go`, `see`, `house`), short irregular
   Russian forms, inflected English forms.
 - On the phone only Gemma 4 E4B and the system's model were tested. The other open models were measured on a Mac.
-  The open models can invent explanations and grammar, and the system's model sometimes refuses harmless words.
+  The open models can invent grammar in their answers (a phrase no longer gets a note nobody asked for), and the
+  system's model sometimes refuses harmless words.
 - The trainer has two kinds of multiple-choice exercises.
 - Not verified: VoiceOver, and the self-test on the phone after the latest changes to the search.
 - The app has not been distributed through TestFlight or the App Store.

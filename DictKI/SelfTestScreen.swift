@@ -13,7 +13,7 @@ final class SelfTestRunner {
     func run(_ model: AppModel) async {
         guard let engine = model.engine, !running else { return }
         running = true; results = []; summary = nil
-        let lm = model.activeModel
+        let lm = await model.usableModel()
         modelName = lm == nil ? model.t("без модели", "no model") : model.modelChoice.displayName
         if lm != nil {
             switch model.lookupMode {

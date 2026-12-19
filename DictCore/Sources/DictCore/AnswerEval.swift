@@ -60,7 +60,10 @@ public enum AnswerEval {
             var answer = ""
             do {
                 let session = engine.chatSession(for: context, lang: lang, model: model, useTools: false)
-                for try await snapshot in engine.stream(session, prompt: item.text, lang: lang) { answer = snapshot }
+                // A phrase goes as the app sends it (`phrasePrompt`, no reminder of the language).
+                let phrase = item.word == nil
+                let prompt = phrase ? engine.phrasePrompt(item.text, lang: lang) : item.text
+                for try await snapshot in engine.stream(session, prompt: prompt, lang: lang, remindLanguage: !phrase) { answer = snapshot }
             } catch {
                 answer = "ERROR: \(error.localizedDescription)"
             }

@@ -1,0 +1,42 @@
+P1	Ich habe keine Zeit.	У меня нет времени.	891
+P2	Es hängt davon ab, ob er kommt.	Это зависит от того, придёт ли он.	792
+P3	Kannst du mir bitte helfen?	Ты можешь мне помочь?	760
+P4	Ich freue mich auf das Wochenende.	Я с нетерпением жду выходных.	810
+P5	Er hat mich gestern angerufen.	Он позвонил мне вчера.	710
+P6	Wir müssen morgen früh aufstehen.	Нам нужно завтра рано вставать.	758
+P7	Das kommt nicht in Frage.	Это неприемлемо.	709
+P8	Ich bin damit einverstanden.	Я согласен.	658
+P9	Sie kümmert sich um ihre Eltern.	Она заботится о своих родителях.	798
+P10	Könnten Sie das bitte wiederholen?	Не могли бы вы это повторить?	754
+P11	Ich habe mich an das Wetter gewöhnt.	Я привык к погоде.	726
+P12	Der Zug fährt um halb neun ab.	Поезд отправляется в половине девятого.	760
+P13	Obwohl es regnet, gehen wir spazieren.	Хотя идёт дождь, мы гуляем.	778
+P14	Ich hätte gern einen Kaffee.	Я бы хотел кофе.	706
+P15	Er tut so, als ob er nichts wüsste.	Он делает вид, что ничего не знает.	768
+P16	Das ist mir egal.	Мне все равно.	665
+P17	Ich drücke dir die Daumen.	Я тебе удачи желаю.	740
+P18	Wir haben uns lange nicht gesehen.	Мы давно не виделись.	709
+P19	Worauf wartest du?	На что ты ждёшь?	740
+P20	Ich bin gerade dabei, das Essen zu kochen.	Я как раз готовлю еду.	741
+P21	Sie hat den Termin leider absagen müssen.	Ей, к сожалению, пришлось отменить встречу.	836
+P22	Je mehr ich lerne, desto besser verstehe ich.	Чем больше я узнаю, тем лучше я понимаю.	812
+P23	Mach dir keine Sorgen.	Не волнуйся.	683
+P24	Das Buch, das ich gerade lese, ist spannend.	Книга, которую я читаю, захватывающая.	833
+P25	Ich bin auf dem Weg nach Hause.	Я иду домой.	694
+P26	Er ist mit dem falschen Fuß aufgestanden.	Он встал на не тот ногу.	777
+P27	Wann sind Sie geboren?	Когда вы родились?	686
+P28	Ich nehme an dem Kurs teil.	Я участвую в курсе.	739
+P29	Lass uns das auf morgen verschieben.	Давай перенесём это на завтра.	766
+P30	Es tut mir leid, dass ich zu spät bin.	Мне жаль, что я опоздал.	823
+Q1	warten: С каким предлогом и падежом употребляется этот глагол?	Глагол часто употребляется с предлогом auf. ⏎ Он требует винительного падежа (Akkusativ). ⏎ Например: auf die Lieferung warten.	1770
+Q2	Mädchen: Почему это слово среднего рода?	Слово "das Mädchen" всегда среднего рода. ⏎ Это грамматическое правило, связанное с суффиксом "-chen", который часто образует уменьшительные формы. ⏎ В данном случае, это уменьшительная форма от слова, обозначающего девочку. ⏎ Это не зависит от рода самого слова в других контекстах.	2346
+Q3	helfen: Какой падеж требует этот глагол?	Глагол helfen требует дательного падежа (Dativ). ⏎ Он может также сочетаться с предлогом bei + Dativ. ⏎ Например: Ich habe ihnen geholfen.	1976
+Q4	gehen: Как образуется Perfekt этого глагола?	Perfekt образуется с глаголом sein. ⏎ Partizip II от gehen — gegangen. ⏎ Пример: Ich bin gegangen. ⏎ Это указывает на движение.	2137
+Q5	kennen: Чем этот глагол отличается от wissen?	kennen относится к людям или местам. ⏎ wissen относится к фактам или информации. ⏎ Ich kenne ihn, но не weiß, wo er wohnt. ⏎ Ich weiß, wo er wohnt, но не kenne ihn.	1954
+Q6	interessieren: С каким предлогом употребляется sich interessieren?	С предлогом für + Akkusativ. ⏎ Claudia interessiert sich für holländische Architektur. ⏎ Es interessiert mich.	1674
+Q7	Tisch: Какое у этого слова множественное число?	Множественное число: die Tische. ⏎ Это слово очень многозначно. ⏎ Оно может означать и мебель, и трапезу. ⏎ Например: Kommt, der Tisch ist gedeckt!	2123
+Q8	weil: Какой порядок слов после этого союза?	После weil в придаточном предложении глагол уходит в конец. ⏎ Ich kann nicht kommen, weil ich krank bin. ⏎ Es ist wichtig, dass du das weißt.	1947
+Q9	denken: Какие у этого глагола формы прошедшего времени?	Прошедшее время образуется так: ⏎ Präteritum: ich dachte ⏎ Perfekt: ich habe gedacht ⏎ Пример: Ich habe gedacht.	1716
+Q10	Angst: С каким предлогом употребляется это слово?	С предлогами vor и um. ⏎ Vor используется с Дательным падежом. ⏎ Um используется с Винительным падежом. ⏎ Ich habe Angst vor großen Hunden. ⏎ Sie hat Angst um ihren Sohn.	1919
+Q11	anrufen: Это отделяемый глагол? Приведи пример.	Да, это отделяемый глагол. ⏎ При изменении он разделяется. ⏎ Например: Ich rufe ihn an. ⏎ Он может употребляться с разными предлогами.	2073
+Q12	seit: Какой падеж после этого предлога?	Предлог seit требует дательного падежа. ⏎ Es wird der Dativ verwendet. ⏎ Например: seit letzter Woche.	1416
