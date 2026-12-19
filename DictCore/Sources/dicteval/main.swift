@@ -191,34 +191,78 @@ if args.first == "--check-model-delete" {
     expect(ModelProvider.removeLeftoverDownloads(in: root.appendingPathComponent("no such folder"), olderThan: launched) == 0,
            "a folder that is not there frees nothing")
 
-    // The models move from the library's folder in the caches to the app's permanent folder, each model's folder as it
-    // is, its links still leading to its files. A model the permanent folder has already stays where it was; the old
-    // lock files go, and so does the old folder once it is empty.
-    let oldHub = root.appendingPathComponent("Caches/huggingface/hub")
-    let newHub = root.appendingPathComponent("Support/huggingface/hub")
-    let moving = oldHub.appendingPathComponent("models--org--moving")
-    try fm.createDirectory(at: moving.appendingPathComponent("blobs"), withIntermediateDirectories: true)
-    try fm.createDirectory(at: moving.appendingPathComponent("snapshots/c0ffee"), withIntermediateDirectories: true)
-    try Data(count: 1_000).write(to: moving.appendingPathComponent("blobs/abc"))
-    try fm.createSymbolicLink(atPath: moving.appendingPathComponent("snapshots/c0ffee/model.safetensors").path,
-                              withDestinationPath: "../../blobs/abc")
-    try fm.createDirectory(at: oldHub.appendingPathComponent(".locks/models--org--moving"), withIntermediateDirectories: true)
-    try fm.createDirectory(at: oldHub.appendingPathComponent("models--org--both"), withIntermediateDirectories: true)
-    try fm.createDirectory(at: newHub.appendingPathComponent("models--org--both"), withIntermediateDirectories: true)
-    try fm.createDirectory(at: newHub.appendingPathComponent(".locks"), withIntermediateDirectories: true)
-    ModelStorage.moveModels(from: oldHub, to: newHub)
-    let movedLink = newHub.appendingPathComponent("models--org--moving/snapshots/c0ffee/model.safetensors")
-    expect((try? movedLink.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize) == 1_000,
-           "a moved model's link still leads to its file")
-    expect(!fm.fileExists(atPath: moving.path), "the moved model left the caches")
-    expect(fm.fileExists(atPath: oldHub.appendingPathComponent("models--org--both").path),
-           "a model the permanent folder has already stays where it was")
-    expect(!fm.fileExists(atPath: oldHub.appendingPathComponent(".locks").path), "the old lock files go")
-    try fm.removeItem(at: oldHub.appendingPathComponent("models--org--both"))
-    ModelStorage.moveModels(from: oldHub, to: newHub)
-    expect(!fm.fileExists(atPath: oldHub.path) && !fm.fileExists(atPath: oldHub.deletingLastPathComponent().path),
-           "the old folder goes once it is empty, with the folder around it")
-    ModelStorage.moveModels(from: root.appendingPathComponent("no such folder"), to: newHub)
+    // The models move from the library's folder in the caches to the app's permanent folder, and the library is
+    // pointed at the folder that holds them: a model is never half in one and half in the other.
+    func plant(_ hub: URL, _ name: String, blobs: [(String, Int)], links: [(String, String)]) throws {
+        let folder = hub.appendingPathComponent("models--org--\(name)")
+        for sub in ["blobs", "snapshots/c0ffee", "refs"] {
+            try fm.createDirectory(at: folder.appendingPathComponent(sub), withIntermediateDirectories: true)
+        }
+        try Data("c0ffee".utf8).write(to: folder.appendingPathComponent("refs/main"))
+        for (blob, bytes) in blobs { try Data(count: bytes).write(to: folder.appendingPathComponent("blobs/\(blob)")) }
+        for (file, blob) in links {
+            try fm.createSymbolicLink(atPath: folder.appendingPathComponent("snapshots/c0ffee/\(file)").path,
+                                      withDestinationPath: "../../blobs/\(blob)")
+        }
+    }
+    func hubs(_ n: Int) -> (caches: URL, support: URL) {
+        (root.appendingPathComponent("storage\(n)/Caches/huggingface/hub"), root.appendingPathComponent("storage\(n)/Support/huggingface/hub"))
+    }
+    func whole(_ name: String, in hub: URL) -> Bool { ModelProvider.weightsStored(forModelID: "org/\(name)", cacheRoot: hub) }
+    func there(_ url: URL) -> Bool { (try? fm.attributesOfItem(atPath: url.path)) != nil }
+    let full: [(String, Int)] = [("w1", 1_000), ("c1", 10)]
+    let fullLinks = [("model.safetensors", "w1"), ("config.json", "c1")]
+
+    var (caches, support) = hubs(1)
+    try plant(caches, "x", blobs: full, links: fullLinks)
+    try fm.createDirectory(at: caches.appendingPathComponent(".locks/models--org--x"), withIntermediateDirectories: true)
+    expect(ModelStorage.settle(old: caches, new: support) == support, "a model in the caches moves, and the library goes with it")
+    expect(whole("x", in: support), "the moved model is whole: its links still lead to its files")
+    expect(there(support.appendingPathComponent(".locks")), "the lock files move with it")
+    expect(!there(caches) && !there(caches.deletingLastPathComponent()), "the caches keep nothing of it")
+    expect((try? URL(fileURLWithPath: support.deletingLastPathComponent().path).resourceValues(forKeys: [.isExcludedFromBackupKey]))?
+        .isExcludedFromBackup == true, "the app's folder is kept out of the backup")
+    expect(ModelStorage.settle(old: caches, new: support) == support && whole("x", in: support), "the next launch keeps it so")
+
+    (caches, support) = hubs(2)
+    try plant(caches, "x", blobs: full, links: fullLinks)
+    try fm.createDirectory(at: support, withIntermediateDirectories: true)
+    expect(ModelStorage.settle(old: caches, new: support) == support && whole("x", in: support) && !there(caches),
+           "an empty app's folder takes the models all the same")
+
+    (caches, support) = hubs(3)
+    try plant(caches, "x", blobs: full, links: fullLinks)
+    try plant(support, "x", blobs: [("c1", 10)], links: [("config.json", "c1")])
+    try plant(support, "y", blobs: [("w2", 500)], links: [("model.safetensors", "w2")])
+    expect(ModelStorage.settle(old: caches, new: support) == support, "an app's folder that holds models stays the library's")
+    expect(whole("x", in: support), "a model cut short there is made whole from the caches")
+    expect(whole("y", in: support), "a model only the app's folder has stays")
+    expect(!there(caches), "what both had goes from the caches, so they keep nothing")
+
+    (caches, support) = hubs(4)
+    try plant(caches, "x", blobs: full, links: fullLinks)
+    expect(ModelStorage.settle(old: caches, new: support, keepOutOfBackup: { _ in false }) == caches
+           && whole("x", in: caches) && !there(support),
+           "while the app's folder cannot be kept out of the backup, the models and the library stay in the caches")
+    try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: caches.path)
+    let unreadable = ModelStorage.settle(old: caches, new: support)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: caches.path)
+    expect(unreadable == caches && whole("x", in: caches) && !there(support.appendingPathComponent("models--org--x")),
+           "caches that cannot be read keep the library and the models")
+    expect(ModelStorage.settle(old: caches, new: support) == support && whole("x", in: support), "once they can, the models move")
+
+    (caches, support) = hubs(5)
+    try plant(caches, "x", blobs: full, links: fullLinks)
+    try plant(support, "y", blobs: [("w2", 500)], links: [("model.safetensors", "w2")])
+    try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: support.path)
+    let lockedOut = ModelStorage.settle(old: caches, new: support)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: support.path)
+    expect(lockedOut == caches && whole("x", in: caches), "an app's folder that cannot be read leaves the library with the caches")
+
+    (caches, support) = hubs(6)
+    try fm.createDirectory(at: caches, withIntermediateDirectories: true)
+    expect(ModelStorage.settle(old: caches, new: support) == support && !there(caches) && !there(caches.deletingLastPathComponent()),
+           "with no models anywhere the library takes the app's folder, and an empty folder in the caches goes")
     print(failures == 0 ? "model delete check: all passed" : "model delete check: \(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
 }

@@ -17,54 +17,132 @@ public enum ModelStorage {
             .appendingPathComponent("huggingface").appendingPathComponent("hub")
     }
 
-    /// Points the library at the app's permanent folder, keeps that folder out of the backup and moves there the models
-    /// downloaded into the caches before. Called first thing at launch, before anything asks the library for its
-    /// folder: the library reads it once (`HubCache.default`). On the phone only; on the Mac the library keeps its own
-    /// folder.
+    /// Points the library at the folder `settle` chooses. Called first thing at launch, before anything asks the
+    /// library for its folder: the library reads it once (`HubCache.default`), and the app's own downloads place their
+    /// files through it too. On the phone only; on the Mac the library keeps its own folder.
     public static func useAppFolder() {
         #if os(iOS)
-        let fm = FileManager.default
-        let hub = appFolder
-        try? fm.createDirectory(at: hub, withIntermediateDirectories: true)
-        var huggingface = hub.deletingLastPathComponent()
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? huggingface.setResourceValues(values)
-        moveModels(from: cachesFolder, to: hub)
-        setenv("HF_HUB_CACHE", hub.path, 1)
+        setenv("HF_HUB_CACHE", settle(old: cachesFolder, new: appFolder).path, 1)
         #endif
     }
 
-    /// Moves the folder of each model, and the library's lock files, from `old` to `new`, unless `new` has it already.
-    /// One volume, so a move takes neither room nor time, and the links inside a model's folder are relative, so they
-    /// still lead to its files. `old` goes once it is empty, and the folder around it too when nothing else is there.
-    /// Public for the self-check.
-    public static func moveModels(from old: URL, to new: URL) {
+    /// Moves the models from `old` to `new` and returns the folder the library is to use: the one that holds them, so
+    /// that a model never looks gone while its files lie in the other one (the review of 19 December 2026).
+    /// - `new` holds something already: `new`, and what is still in `old` joins it (`merge`).
+    /// - Only `old` holds models: `old` becomes `new` in one rename, which on one volume takes neither room nor time
+    ///   and moves all or nothing. While it cannot, or `new` cannot be kept out of the backup, the library stays on
+    ///   `old`.
+    /// - Neither holds anything: `new`, if it can be kept out of the backup.
+    /// A folder that cannot be read is left as it is. Public for the self-check, which also replaces `keepOutOfBackup`.
+    public static func settle(old: URL, new: URL, keepOutOfBackup: (URL) -> Bool = keepOutOfBackup) -> URL {
+        let present: [String]
+        switch list(new) {
+        case .unreadable(let error):
+            ModelLog.note("models: the app's folder cannot be read now, the library stays in the caches: \(error.localizedDescription)")
+            return old
+        case .absent: present = []
+        case .names(let names): present = names
+        }
+        let waiting: [String]
+        switch list(old) {
+        case .unreadable(let error):
+            ModelLog.note("models: the caches cannot be read now, nothing moves: \(error.localizedDescription)")
+            return present.isEmpty ? old : new
+        case .absent: waiting = []
+        case .names(let names): waiting = names
+        }
+        let kept = keepOutOfBackup(new.deletingLastPathComponent())
+        if !present.isEmpty {
+            if kept && !waiting.isEmpty {
+                let joined = merge(old, into: new)
+                ModelLog.note("models: joined the caches to the app's folder" + (joined ? "" : ", but some of it stays there"))
+                if joined { removeIfEmpty(old.deletingLastPathComponent()) }
+            }
+            return new
+        }
+        guard kept else { return old }
+        if waiting.isEmpty {
+            removeIfEmpty(old)
+            removeIfEmpty(old.deletingLastPathComponent())
+            return new
+        }
+        do {
+            // `new` is not there or is empty.
+            if FileManager.default.fileExists(atPath: new.path) { try FileManager.default.removeItem(at: new) }
+            try FileManager.default.moveItem(at: old, to: new)
+        } catch {
+            ModelLog.note("models: could not move them to the app's folder, the library stays in the caches: \(error.localizedDescription)")
+            return old
+        }
+        ModelLog.note("models: moved to the app's folder: \(waiting.sorted())")
+        removeIfEmpty(old.deletingLastPathComponent())
+        return new
+    }
+
+    /// Makes the folder if it is not there and keeps it out of the backup, with what it holds; whether that holds.
+    public static func keepOutOfBackup(_ folder: URL) -> Bool {
+        var folder = folder
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try folder.setResourceValues(values)
+            folder.removeAllCachedResourceValues()
+            if try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true { return true }
+            ModelLog.note("models: the app's folder is not kept out of the backup")
+        } catch {
+            ModelLog.note("models: the app's folder cannot be kept out of the backup: \(error.localizedDescription)")
+        }
+        return false
+    }
+
+    /// Moves into `new` what `old` holds and `new` lacks, folder by folder, and removes from `old` what both hold: the
+    /// library names a file in `blobs/` after its content and a link in `snapshots/` after its file, so one name is one
+    /// file. An item whose kind differs from the one of that name in `new` stays, and so does what cannot move, for the
+    /// next launch. Returns whether `old` is gone.
+    static func merge(_ old: URL, into new: URL) -> Bool {
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: old.path) else { return }
-        var moved: [String] = []
-        var left: [String] = []
+        guard case .names(let names) = list(old) else { return false }
         for name in names {
             let from = old.appendingPathComponent(name)
             let to = new.appendingPathComponent(name)
-            if fm.fileExists(atPath: to.path) {
-                // The lock files are empty and only matter while a download runs.
-                if name == ".locks" { try? fm.removeItem(at: from) } else { left.append(name) }
-                continue
-            }
-            do {
-                try fm.moveItem(at: from, to: to)
-                moved.append(name)
-            } catch {
-                ModelLog.note("models: could not move \(name) to the app's folder, \(error.localizedDescription)")
+            let mine = kind(from)
+            let theirs = kind(to)
+            if theirs == nil {
+                try? fm.moveItem(at: from, to: to)
+            } else if mine == .typeDirectory && theirs == .typeDirectory {
+                _ = merge(from, into: to)
+            } else if mine == theirs {
+                try? fm.removeItem(at: from)
             }
         }
-        if !moved.isEmpty { ModelLog.note("models: moved to the app's folder: \(moved.sorted())") }
-        if !left.isEmpty { ModelLog.note("models: left in the caches, the app's folder has them already: \(left.sorted())") }
-        guard (try? fm.contentsOfDirectory(atPath: old.path))?.isEmpty == true else { return }
-        try? fm.removeItem(at: old)
-        let around = old.deletingLastPathComponent()
-        if (try? fm.contentsOfDirectory(atPath: around.path))?.isEmpty == true { try? fm.removeItem(at: around) }
+        removeIfEmpty(old)
+        return kind(old) == nil
+    }
+
+    private enum Listing {
+        case absent
+        case names([String])
+        case unreadable(Error)
+    }
+
+    private static func list(_ folder: URL) -> Listing {
+        do {
+            return .names(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return .absent
+        } catch {
+            return .unreadable(error)
+        }
+    }
+
+    /// The kind of the item itself, a link not followed; nil when nothing is there.
+    private static func kind(_ url: URL) -> FileAttributeType? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+    }
+
+    private static func removeIfEmpty(_ folder: URL) {
+        if case .names(let names) = list(folder), names.isEmpty { try? FileManager.default.removeItem(at: folder) }
     }
 
     /// For the check in the simulator: where the library keeps the models now, and whether that folder stays out of
