@@ -245,6 +245,19 @@ final class AppModel {
         var choose: Bool
         /// The files are there and the model was chosen; its first answer settles the rest (`loaded`).
         var settling = false
+
+        init(agreed: [ModelChoice], previous: ModelChoice, choose: Bool) {
+            self.agreed = agreed; self.previous = previous; self.choose = choose
+        }
+
+        /// A record of an earlier form chooses nothing and settles nothing.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            agreed = try c.decodeIfPresent([ModelChoice].self, forKey: .agreed) ?? []
+            previous = try c.decode(ModelChoice.self, forKey: .previous)
+            choose = try c.decodeIfPresent(Bool.self, forKey: .choose) ?? false
+            settling = try c.decodeIfPresent(Bool.self, forKey: .settling) ?? false
+        }
     }
     private static let pendingKey = "pendingModelDownloads"
     /// The tasks of the downloads under way, so that the learner can stop one (`stopDownload`).
@@ -274,6 +287,9 @@ final class AppModel {
     private var preparation: Task<Void, Never>?
     /// The chosen open model, when its load in this run passed the memory check and it has not been unloaded since.
     private var prepared: ModelChoice?
+    /// How many operations were put in the chain: a load that waits for the app to come in front sees from it that
+    /// another operation waits behind it (`frontOrYield`).
+    private var operationsQueued = 0
     /// Another model was chosen, and every model is to be unloaded before the next load. It stays set until a load
     /// does it: a load that a newer one replaced before it began does nothing.
     private var unloadPending = false
@@ -348,6 +364,7 @@ final class AppModel {
     /// Runs `work` in the chain of model operations, once the operations before it have ended.
     @discardableResult
     private func serially<T: Sendable>(_ work: @escaping @MainActor () async -> T) -> Task<T, Never> {
+        operationsQueued += 1
         let before = preparation
         let task = Task { await before?.value; return await work() }
         preparation = Task { _ = await task.value }
@@ -396,7 +413,11 @@ final class AppModel {
         ModelLog.note("delete \(choice.rawValue): asked\(deleting.contains(choice) ? ", being deleted already" : "")")
         guard !deleting.contains(choice) else { return }
         deleting.insert(choice)
-        if choice == modelChoice { closeAdmission() }
+        if choice == modelChoice {
+            closeAdmission()
+            // Outside the chain: a first word of the model that does not end would otherwise hold the deletion back.
+            _ = stopAnswers()
+        }
         serially { [self] in
             if choice == modelChoice { await Generations.shared.stopAll() }
             await deleteNow(choice)
@@ -417,13 +438,17 @@ final class AppModel {
         defer { deleting.remove(choice) }
         modelNotes[choice] = nil
         await ModelProvider.shared.unload(choice)
-        // Before the files: a download of the model that ends meanwhile must not put its file back.
-        if let repo = ModelProvider.shared.repoID(of: choice) { await ModelDownloads.shared.forget(repo: repo) }
+        // Before the files: a download of the model that ends meanwhile must not put its file back. The fence can be
+        // undone; what the model's downloads kept goes only once the deletion is sure.
+        let repo = ModelProvider.shared.repoID(of: choice)
+        if let repo { await ModelDownloads.shared.fence(repo: repo) }
         if let stillAgreed, !stillAgreed() {
             // The model stays. It was unloaded: the chosen one is loaded again.
+            if let repo { ModelDownloads.shared.unfence(repo: repo) }
             if choice == modelChoice { warmUp() }
             return false
         }
+        if let repo { ModelDownloads.shared.forgetNow(repo: repo) }
         do {
             try ModelProvider.shared.removeFiles(of: choice)
             ModelLog.note("delete \(choice.rawValue): done")
@@ -501,6 +526,12 @@ final class AppModel {
                     agreedDeletions[choice] = Agreement(models: pending.agreed.filter { $0 != choice })
                 } else {
                     pendingDownloads[choice] = nil
+                    // Still chosen but no longer complete: the model chosen before comes back, as after a failed load.
+                    let previous = pending.previous
+                    if modelChoice == choice, previous != choice, statuses[previous] == .ready || statuses[previous] == .notNeeded {
+                        ModelLog.note("resume \(choice.rawValue): not complete, \(previous.rawValue) comes back")
+                        modelChoice = previous
+                    }
                 }
                 continue
             }
@@ -564,6 +595,8 @@ final class AppModel {
         let lang = lang
         loadSerial += 1
         let serial = loadSerial
+        // The number `serially` gives this load.
+        let position = operationsQueued + 1
         serially { [self] in
             await stopping?.value
             guard serial == loadSerial else { return }
@@ -580,8 +613,7 @@ final class AppModel {
             var loadedNow = !choice.isMLX
             if choice.isMLX {
                 // The system may start the app in the background for its downloads: no GPU and little memory there.
-                await untilInFront()
-                guard serial == loadSerial else { return }
+                guard await frontOrYield(serial: serial, position: position) else { return }
                 ModelLog.note("load \(choice.rawValue): begins")
                 do {
                     switch try await ModelProvider.shared.prepare(choice) {
@@ -596,22 +628,40 @@ final class AppModel {
                 }
                 ModelLog.note("load \(choice.rawValue): " + (failure ?? (loadedNow ? "loaded" : "was loaded")))
             }
-            await loaded(choice, model: model, serial: serial, failure: failure, prewarm: loadedNow)
+            await loaded(choice, model: model, serial: serial, failure: failure, prewarm: loadedNow, position: position)
         }
+    }
+
+    /// Waits in the chain of model operations until the app is in front: the system may start the app in the
+    /// background for its downloads, and there it gives no GPU and little memory. False when the load was replaced
+    /// meanwhile, or when another operation is queued behind it: then the load leaves the chain to that operation and
+    /// comes again after it, so that the checks of a download begun just before the app went to the background are
+    /// not held back (the second review, 19 December 2026).
+    private func frontOrYield(serial: Int, position: Int) async -> Bool {
+        while UIApplication.shared.applicationState == .background {
+            guard serial == loadSerial else { return false }
+            if operationsQueued > position {
+                warmUp()
+                return false
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return serial == loadSerial
     }
 
     /// The end of a load that `warmUp` started. A failure stays on the model's row, and the model is not used until
     /// it is chosen again. The first load after a download settles what was agreed for it, once the model has written
     /// its first word: a model can load and still fail at its first answer (the third review, 19 December 2026).
-    private func loaded(_ choice: ModelChoice, model: any LanguageModel, serial: Int, failure: String?, prewarm: Bool) async {
+    private func loaded(_ choice: ModelChoice, model: any LanguageModel, serial: Int, failure: String?, prewarm: Bool, position: Int) async {
         guard serial == loadSerial, choice == modelChoice else { return }
         var failure = failure
         if failure == nil {
             prepared = choice
             let settling = chosenBefore[choice] != nil
             if prewarm || settling, choice.isMLX {
-                await untilInFront()
-                guard serial == loadSerial, choice == modelChoice else { return }
+                // The first word is GPU work too. A load that leaves the chain here comes again: loaded already, it
+                // writes the first word then, if it settles a download.
+                guard await frontOrYield(serial: serial, position: position), choice == modelChoice else { return }
             }
             let firstWord = prewarm || settling ? engine?.prewarm(model: model) : nil
             if settling {
@@ -818,9 +868,9 @@ final class AppModel {
             agreedDeletions[choice] = nil
             return
         }
-        pendingDownloads[choice]?.settling = true
         chosenBefore[choice] = previous
         if modelChoice != choice { modelChoice = choice } else { warmUp() }
+        pendingDownloads[choice]?.settling = true
     }
 
     /// A download that did not finish. Its row says why and offers the download again, and the files it left count on

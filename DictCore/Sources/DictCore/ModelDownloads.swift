@@ -12,8 +12,12 @@ import HuggingFace
 /// Loading finds it there.
 ///
 /// Each file has at most one download that owns it (`running`); reports of any other task change nothing of it.
-/// A stop ends a download only once what the system kept of it is saved, so the next download always finds it.
-/// Deleting a model marks it (`forgottenRepos`): nothing of it is kept or put in place until it is downloaded again.
+/// A task that reports before the app has listed the session's tasks again (the system ended the app, and its events
+/// come at the next launch) becomes the download of its file, unless the file has one or the task has ended before
+/// (`finished`). A stop ends a download only once both answers of the system have come, its resume data and the end
+/// of the task, so the next download always finds what was kept. Deleting a model first fences it off
+/// (`forgottenRepos`: no file of it is put in place, no pause kept), which can be undone; then its downloads are
+/// retired at once, so that no later download of it joins one of them.
 public final class ModelDownloads: NSObject, @unchecked Sendable {
     public static let shared = ModelDownloads()
     /// The background session's name: the system hands the events of the session to the app under it.
@@ -51,10 +55,12 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         let data: Data
     }
 
-    /// A stop whose resume data is not saved yet. The end of the download waits here until it is (`held`), and so does
-    /// `pause(repo:)` (`done`).
+    /// A stop under way: it ends when both answers of the system have come, the resume data (`callback`) and the end
+    /// of the task (`outcome`, with any resume data the error carries). `pause(repo:)` waits for it (`done`).
     private struct Saving {
-        var held: Result<Void, Error>?
+        var callback: (data: Data?, bytes: Int64)?
+        var outcome: Result<Void, Error>?
+        var systemData: Data?
         var done: [CheckedContinuation<Void, Never>] = []
     }
 
@@ -75,6 +81,10 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     /// Tasks begun from a pause: when one fails without a new pause, the download begins anew once.
     private var fromPause: Set<Int> = []
     private var saving: [Int: Saving] = [:]
+    /// Tasks that ended or were retired: none of them becomes the download of a file again.
+    private var finished: Set<Int> = []
+    /// The bytes the current download of a file went on from, as the system reported them (`didResumeAtOffset`).
+    private var resumedAt: [Job: Int64] = [:]
     /// Models being deleted, or deleted: nothing of their downloads is kept or put in place until a new download of
     /// the model begins.
     private var forgottenRepos: Set<String> = []
@@ -145,7 +155,7 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     private func restore(_ tasks: [URLSessionTask]) {
         let ready: [CheckedContinuation<Void, Never>] = lock.withLock {
             for case let task as URLSessionDownloadTask in tasks where task.state == .running || task.state == .suspended {
-                guard let ticket = Self.ticket(of: task), running[ticket.job] == nil else { continue }
+                guard let ticket = Self.ticket(of: task), running[ticket.job] == nil, !finished.contains(task.taskIdentifier) else { continue }
                 running[ticket.job] = task
                 received[ticket.job] = max(received[ticket.job] ?? 0, task.countOfBytesReceived)
                 if ticket.resumed { fromPause.insert(task.taskIdentifier) }
@@ -220,6 +230,7 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
                 task.taskDescription = Self.describe(Ticket(job: job, resumed: resumed != nil))
                 task.countOfBytesClientExpectsToReceive = job.size
                 running[job] = task
+                resumedAt[job] = nil
                 removePause(of: job)
                 return (task, resumed)
             }
@@ -240,6 +251,10 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     /// The bytes of a file downloaded so far, as the delegate last reported them.
     public func receivedBytes(_ job: Job) -> Int64 { lock.withLock { received[job] ?? 0 } }
 
+    /// The bytes the current download of a file went on from, as the system reported them; nil when it began from the
+    /// start or has not said yet.
+    public func resumeOffset(_ job: Job) -> Int64? { lock.withLock { resumedAt[job] } }
+
     /// Why the last download of a model's files failed, when no one waited for it: it failed while the app was not
     /// running. Read once.
     public func takeFailure(repo: String) -> String? { lock.withLock { failures.removeValue(forKey: repo) } }
@@ -257,7 +272,7 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     }
 
     /// Stops the downloads of a model's files and keeps what the system has of them as pauses, to go on from them.
-    /// Returns once the pauses are saved; the downloads end, for those who wait for them, only then.
+    /// Returns once the downloads have ended and the pauses are saved: a download begun next starts from them.
     public func pause(repo: String) async {
         await untilRestored()
         let tasks = lock.withLock { running.filter { $0.key.repo == repo } }
@@ -274,8 +289,8 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         _ = beginStop(task, job, then: nil)
     }
 
-    /// Cancels a download, keeping what the system has of it. `then` is resumed once the pause is saved, also when
-    /// the stop was begun before; the result says whether it will be. False when the task is no longer the file's
+    /// Cancels a download, keeping what the system has of it. `then` is resumed once the stop has ended, also when the
+    /// stop was begun before; the result says whether it will be. False when the task is no longer the file's
     /// download: then nothing was done, and the caller resumes `then` itself.
     private func beginStop(_ task: URLSessionDownloadTask, _ job: Job, then: CheckedContinuation<Void, Never>?) -> Bool {
         enum Step { case notOwner, joined, begun }
@@ -291,30 +306,53 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         }
         if step == .begun {
             let bytes = task.countOfBytesReceived
-            task.cancel(byProducingResumeData: { data in self.endStop(id, job, bytes: bytes, data: data) })
+            task.cancel(byProducingResumeData: { data in self.stopAnswered(id, job, bytes: bytes, data: data) })
         }
         return step != .notOwner
     }
 
-    /// The system gave what it kept of a stopped download. It is saved unless the model is being deleted or another
-    /// download owns the file now; then the end of the download that waited for it goes on.
-    private func endStop(_ id: Int, _ job: Job, bytes: Int64, data: Data?) {
-        let (record, waiting, kept): (Saving?, [CheckedContinuation<Void, Error>], Bool) = lock.withLock {
-            let record = saving.removeValue(forKey: id)
-            let owner = running[job]?.taskIdentifier
-            let kept = data != nil && (owner == nil || owner == id) && !forgottenRepos.contains(job.repo)
-            if kept, let data { savePause(job, received: bytes, data: data) }
-            let waiting = record?.held.map { settle(id, job, $0) } ?? []
-            return (record, waiting, kept)
+    /// The system gave what it kept of a stopped download (nil: nothing).
+    private func stopAnswered(_ id: Int, _ job: Job, bytes: Int64, data: Data?) {
+        let ended: Ended? = lock.withLock {
+            guard saving[id] != nil else { return nil }
+            saving[id]?.callback = (data, bytes)
+            return saving[id]?.outcome == nil ? nil : endStop(id, job)
         }
-        ModelLog.note("weights \(job.repo): stopped at \(bytes) bytes, " + (kept ? "kept to go on from" : "nothing kept"))
-        if let outcome = record?.held { waiting.forEach { $0.resume(with: outcome) } }
-        record?.done.forEach { $0.resume() }
+        ended?.finish(job)
+    }
+
+    /// What ending a stop leaves to do outside the lock.
+    private struct Ended {
+        let outcome: Result<Void, Error>
+        let waiting: [CheckedContinuation<Void, Error>]
+        let done: [CheckedContinuation<Void, Never>]
+        let kept: Int64?
+
+        func finish(_ job: Job) {
+            ModelLog.note("weights \(job.repo): stopped, " + (kept.map { "kept \($0) bytes to go on from" } ?? "nothing kept"))
+            waiting.forEach { $0.resume(with: outcome) }
+            done.forEach { $0.resume() }
+        }
+    }
+
+    /// Under the lock, once both answers of a stop have come: the resume data is saved unless the model is being
+    /// deleted or another download owns the file, and the download ends.
+    private func endStop(_ id: Int, _ job: Job) -> Ended? {
+        guard let record = saving.removeValue(forKey: id), let outcome = record.outcome else { return nil }
+        let data = record.callback?.data ?? record.systemData
+        let bytes = record.callback?.bytes ?? 0
+        var kept: Int64?
+        if let data, running[job]?.taskIdentifier == id, !forgottenRepos.contains(job.repo) {
+            savePause(job, received: bytes, data: data)
+            kept = bytes
+        }
+        return Ended(outcome: outcome, waiting: settle(id, job, outcome), done: record.done, kept: kept)
     }
 
     /// The end of the download `id` of a file, under the lock: if it still owns the file, the file has no download
     /// any more, and the waiters are returned to be resumed outside the lock.
     private func settle(_ id: Int, _ job: Job, _ outcome: Result<Void, Error>) -> [CheckedContinuation<Void, Error>] {
+        finished.insert(id)
         guard running[job]?.taskIdentifier == id else { return [] }
         running[job] = nil
         let waiting = waiters.removeValue(forKey: job) ?? []
@@ -325,22 +363,53 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         return waiting
     }
 
-    /// Stops the downloads of a model's files and forgets their pauses: the model is being deleted. Returns once no
-    /// file of the model is being put in place, so that the files deleted next do not come back.
-    public func forget(repo: String) async {
+    /// Fences a model off before its deletion: no file of it is put in place and no pause of it is kept from now on.
+    /// Returns once a file being put in place meanwhile has been, so that the files deleted next do not come back.
+    /// `unfence` undoes it when the deletion is called off; `forgetNow` goes on with it.
+    public func fence(repo: String) async {
         await untilRestored()
-        let tasks = lock.withLock {
-            forgottenRepos.insert(repo)
-            _ = failures.removeValue(forKey: repo)
-            return running.filter { $0.key.repo == repo }.map(\.value)
-        }
-        tasks.forEach { $0.cancel() }
-        for pause in pauses() where pause.job.repo == repo { removePause(of: pause.job) }
+        lock.withLock { _ = forgottenRepos.insert(repo) }
         // The delegate's reports come one after another on its queue: once this one has run, a file being put in place
-        // has been, and every later report finds the model marked.
+        // has been, and every later report finds the model fenced off.
         if let queue = lock.withLock({ session?.delegateQueue }) {
             await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in queue.addOperation { c.resume() } }
         }
+    }
+
+    /// The deletion of a fenced model was called off: its downloads go on as before.
+    public func unfence(repo: String) { lock.withLock { _ = forgottenRepos.remove(repo) } }
+
+    /// Retires the downloads of a fenced model and forgets its pauses, at once: a download of it begun next starts
+    /// anew and joins none of them. Their waiters end with a cancellation.
+    public func forgetNow(repo: String) {
+        let (tasks, waiting, done): ([URLSessionDownloadTask], [CheckedContinuation<Void, Error>], [CheckedContinuation<Void, Never>]) = lock.withLock {
+            _ = forgottenRepos.insert(repo)
+            _ = failures.removeValue(forKey: repo)
+            var tasks: [URLSessionDownloadTask] = []
+            var waiting: [CheckedContinuation<Void, Error>] = []
+            var done: [CheckedContinuation<Void, Never>] = []
+            for (job, task) in running where job.repo == repo {
+                let id = task.taskIdentifier
+                tasks.append(task)
+                finished.insert(id)
+                running[job] = nil
+                received[job] = nil
+                resumedAt[job] = nil
+                waiting += waiters.removeValue(forKey: job) ?? []
+                done += saving.removeValue(forKey: id)?.done ?? []
+            }
+            return (tasks, waiting, done)
+        }
+        tasks.forEach { $0.cancel() }
+        for pause in pauses() where pause.job.repo == repo { removePause(of: pause.job) }
+        waiting.forEach { $0.resume(throwing: CancellationError()) }
+        done.forEach { $0.resume() }
+    }
+
+    /// `fence` and `forgetNow` together: the model is being deleted.
+    public func forget(repo: String) async {
+        await fence(repo: repo)
+        forgetNow(repo: repo)
     }
 
     // MARK: The library's download folder
@@ -403,7 +472,9 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
 
     static func ticket(of task: URLSessionTask) -> Ticket? {
         guard let text = task.taskDescription, let data = text.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Ticket.self, from: data)
+        if let ticket = try? JSONDecoder().decode(Ticket.self, from: data) { return ticket }
+        // The first form of the description: the file alone.
+        return (try? JSONDecoder().decode(Job.self, from: data)).map { Ticket(job: $0, resumed: false) }
     }
 
     // MARK: Pauses
@@ -434,13 +505,28 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
 }
 
 extension ModelDownloads: URLSessionDownloadDelegate {
+    /// Under the lock: whether `task` is the download of its file. A task that reports before `restore` has listed it
+    /// becomes the download of its file when the file has none, the model is not fenced off and the task has not
+    /// ended before.
+    private func owns(_ task: URLSessionTask, _ ticket: Ticket) -> Bool {
+        let id = task.taskIdentifier
+        if let owner = running[ticket.job] { return owner.taskIdentifier == id }
+        guard !finished.contains(id), !forgottenRepos.contains(ticket.job.repo), let download = task as? URLSessionDownloadTask
+        else { return false }
+        running[ticket.job] = download
+        if ticket.resumed { fromPause.insert(id) }
+        ModelLog.note("weights \(ticket.job.repo): a download reported before it was listed, taken up")
+        return true
+    }
+
     /// The observers of a file, when `task` is its download: the reports of another task change nothing.
-    private func observing(_ task: URLSessionTask, bytes: Int64) -> [@Sendable (Int64) -> Void] {
-        guard let job = Self.ticket(of: task)?.job else { return [] }
+    private func observing(_ task: URLSessionTask, bytes: Int64, resumed: Bool = false) -> [@Sendable (Int64) -> Void] {
+        guard let ticket = Self.ticket(of: task) else { return [] }
         return lock.withLock {
-            guard running[job]?.taskIdentifier == task.taskIdentifier else { return [] }
-            received[job] = bytes
-            return Array((observers[job] ?? [:]).values)
+            guard owns(task, ticket) else { return [] }
+            received[ticket.job] = bytes
+            if resumed { resumedAt[ticket.job] = bytes }
+            return Array((observers[ticket.job] ?? [:]).values)
         }
     }
 
@@ -452,17 +538,18 @@ extension ModelDownloads: URLSessionDownloadDelegate {
     /// A download that goes on from a pause begins at the bytes the pause had.
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didResumeAtOffset fileOffset: Int64,
                            expectedTotalBytes: Int64) {
-        observing(downloadTask, bytes: fileOffset).forEach { $0(fileOffset) }
+        observing(downloadTask, bytes: fileOffset, resumed: true).forEach { $0(fileOffset) }
     }
 
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let job = Self.ticket(of: downloadTask)?.job else { return }
+        guard let ticket = Self.ticket(of: downloadTask) else { return }
+        let job = ticket.job
         // The file is gone once this returns: it is checked and moved here.
         let result: Result<Void, Error>
         do {
-            let (owner, forgotten) = lock.withLock { (running[job]?.taskIdentifier, forgottenRepos.contains(job.repo)) }
-            if forgotten { throw Failure("the model is being deleted") }
-            if owner != downloadTask.taskIdentifier { throw Failure("another download has the file") }
+            let (owner, fenced) = lock.withLock { (owns(downloadTask, ticket), forgottenRepos.contains(job.repo)) }
+            if fenced { throw Failure("the model is being deleted") }
+            if !owner { throw Failure("another download has the file") }
             if let http = downloadTask.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 throw Failure("the server answered \(http.statusCode)")
             }
@@ -477,47 +564,56 @@ extension ModelDownloads: URLSessionDownloadDelegate {
     }
 
     public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let job = Self.ticket(of: task)?.job else { return }
+        guard let ticket = Self.ticket(of: task) else { return }
+        let job = ticket.job
         let id = task.taskIdentifier
-        let outcome: Result<Void, Error> = lock.withLock {
-            if let error { _ = placed.removeValue(forKey: id); return .failure(error) }
-            return placed.removeValue(forKey: id) ?? .failure(Failure("no file came"))
-        }
         let systemData = error.flatMap { ($0 as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data }
-        enum Next { case held, retry(URLSessionDownloadTask), settled([CheckedContinuation<Void, Error>], kept: Bool) }
+        enum Next { case ignored, held, stopped(Ended), retry(URLSessionDownloadTask), settled([CheckedContinuation<Void, Error>], Result<Void, Error>, kept: Bool) }
         let next: Next = lock.withLock {
+            let placedResult = placed.removeValue(forKey: id)
+            let outcome: Result<Void, Error> = error.map { .failure($0) } ?? placedResult ?? .failure(Failure("no file came"))
             let wasFromPause = fromPause.remove(id) != nil
-            // A stop of ours: the end waits until what the system kept is saved (`endStop`).
+            // A stop of ours ends once its resume data has come too (`stopAnswered`).
             if saving[id] != nil {
-                saving[id]?.held = outcome
-                return .held
+                saving[id]?.outcome = outcome
+                saving[id]?.systemData = systemData
+                if saving[id]?.callback == nil { return .held }
+                return endStop(id, job).map { .stopped($0) } ?? .held
             }
-            let owner = running[job]?.taskIdentifier
-            let forgotten = forgottenRepos.contains(job.repo)
+            // A retired task, or one that never owned the file: its end changes nothing.
+            guard owns(task, ticket) else {
+                finished.insert(id)
+                return .ignored
+            }
+            let fenced = forgottenRepos.contains(job.repo)
             // The system stopped it (no network for long, the app closed in the app switcher): what it kept is saved.
             var kept = false
-            if let systemData, (owner == nil || owner == id), !forgotten {
+            if let systemData, !fenced {
                 savePause(job, received: task.countOfBytesReceived, data: systemData)
                 kept = true
             }
             // A pause the system no longer has: the download begins anew once, for the same waiters.
-            if owner == id, case .failure(let e) = outcome, wasFromPause, !kept, !forgotten, !Self.isCancel(e) {
+            if case .failure(let e) = outcome, wasFromPause, !kept, !fenced, !Self.isCancel(e) {
+                finished.insert(id)
                 let fresh = session.downloadTask(with: Self.request(for: job))
                 fresh.taskDescription = Self.describe(Ticket(job: job, resumed: false))
                 fresh.countOfBytesClientExpectsToReceive = job.size
                 running[job] = fresh
                 received[job] = 0
+                resumedAt[job] = nil
                 return .retry(fresh)
             }
-            return .settled(settle(id, job, outcome), kept: kept)
+            return .settled(settle(id, job, outcome), outcome, kept: kept)
         }
         switch next {
-        case .held:
+        case .ignored, .held:
             return
+        case .stopped(let ended):
+            ended.finish(job)
         case .retry(let fresh):
             ModelLog.note("weights \(job.repo): the pause did not go on (\(ModelLog.clean(error?.localizedDescription ?? "?"))), beginning anew")
             fresh.resume()
-        case .settled(let waiting, let kept):
+        case .settled(let waiting, let outcome, let kept):
             switch outcome {
             case .success: ModelLog.note("weights \(job.repo): \(job.path) is in place")
             case .failure(let e): ModelLog.note("weights \(job.repo): ended, \(ModelLog.clean(e.localizedDescription)), kept: \(kept)")
@@ -624,32 +720,37 @@ extension ModelDownloads {
             expect(check.isPlaced(small), String(format: "%@ (%lld bytes) downloaded in the background and in place, %.1f s",
                                                 small.path, small.size, Date().timeIntervalSince(t)))
 
-            // A large file, stopped once it has some 20 MB.
+            // A large file, stopped once it has some 20 MB, and gone on with at once: the stop ends only when what the
+            // system kept is saved, so the next download starts from it and joins nothing of the old one.
+            func until(_ ok: () -> Bool) async throws {
+                let t = Date()
+                while !ok(), Date().timeIntervalSince(t) < 90 { try await Task.sleep(for: .milliseconds(300)) }
+            }
             let first = Task { try await check.download(big) { _ in } }
-            t = Date()
-            while check.receivedBytes(big) < 20_000_000, Date().timeIntervalSince(t) < 90 { try await Task.sleep(for: .milliseconds(300)) }
+            try await until { check.receivedBytes(big) >= 20_000_000 }
             await check.pause(repo: id)
-            let stopped = await first.result
             let kept = check.pausedBytes(repo: id)
+            let second = Task { try await check.download(big) { _ in } }
+            let stopped = await first.result
             expect((try? stopped.get()) == nil, "stopping ends the download with an error")
             expect(kept >= 20_000_000, "the system kept \(kept) bytes of \(big.size) to go on from")
+            try await until { check.resumeOffset(big) != nil }
+            let offset = check.resumeOffset(big) ?? -1
+            expect(offset > 0 && offset <= kept, "the next download went on from \(offset) bytes, as the system said")
+            try await until { check.receivedBytes(big) > max(offset, 0) + 10_000_000 }
+            expect(check.receivedBytes(big) > max(offset, 0) + 10_000_000, "and got further: \(check.receivedBytes(big)) bytes")
 
-            // It goes on from there, not from the start, and is then forgotten.
-            final class FirstReport: @unchecked Sendable {
-                private let lock = NSLock()
-                private var bytes: Int64?
-                var value: Int64? { lock.withLock { bytes } }
-                func see(_ new: Int64) { lock.withLock { if bytes == nil { bytes = new } } }
-            }
-            let report = FirstReport()
-            let second = Task { try await check.download(big) { report.see($0) } }
-            t = Date()
-            while check.receivedBytes(big) < kept + 10_000_000, Date().timeIntervalSince(t) < 90 { try await Task.sleep(for: .milliseconds(300)) }
-            expect((report.value ?? 0) >= kept, "the download went on from \(report.value ?? -1) bytes")
-            expect(check.receivedBytes(big) > kept, "and got further: \(check.receivedBytes(big)) bytes")
+            // Forgotten, and downloaded again at once: the new download begins anew and the old one changes nothing.
             await check.forget(repo: id)
+            let third = Task { try await check.download(big) { _ in } }
             let forgotten = await second.result
             expect((try? forgotten.get()) == nil, "forgetting ends the download with an error")
+            try await until { check.receivedBytes(big) >= 5_000_000 }
+            expect(check.receivedBytes(big) >= 5_000_000 && check.resumeOffset(big) == nil,
+                   "a download begun right after forgetting starts anew: \(check.receivedBytes(big)) bytes")
+            await check.forget(repo: id)
+            let again = await third.result
+            expect((try? again.get()) == nil, "forgetting it ends it too")
             expect(check.pausedBytes(repo: id) == 0, "nothing is kept of a forgotten download")
             expect(await check.jobsUnderWay(repo: id).isEmpty, "and nothing is under way")
             expect(!check.isPlaced(big), "the large file was never placed")
