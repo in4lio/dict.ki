@@ -133,9 +133,8 @@ struct ModelRow: View {
 
     var body: some View {
         let status = model.statuses[choice]
-        let stored = model.storedBytes[choice] ?? 0
         // What a download that stopped left: files, and the part of the weights the system kept to go on from.
-        let partial = stored + (model.pausedBytes[choice] ?? 0)
+        let partial = model.haveBytes(choice)
         let unfinished = status == .needsDownload && choice.isMLX && partial > 1_000_000
         let name = choice.displayName
         HStack(spacing: 12) {
@@ -305,8 +304,7 @@ struct DownloadQuestion {
     @MainActor static func ask(_ model: AppModel, _ choice: ModelChoice) -> DownloadQuestion? {
         let others = model.replaceableModels(for: choice)
         let freeable = others.reduce(Int64(0)) { $0 + (model.storedBytes[$1] ?? 0) }
-        let have = (model.storedBytes[choice] ?? 0) + (model.pausedBytes[choice] ?? 0)
-        let lacking = ModelProvider.spaceShortfall(for: choice, stored: have)
+        let lacking = ModelProvider.spaceShortfall(for: choice, stored: model.haveBytes(choice))
         if others.isEmpty || lacking > freeable {
             model.download(choice)
             return nil
