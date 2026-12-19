@@ -213,7 +213,15 @@ final class AppModel {
     /// deleted or the agreement lapses. Downloading one of them, keeping it in a later question about another download,
     /// or deleting it takes it off every list, and choosing another model drops the lists. Each deletion reads the
     /// list anew just before it (the third review, 19 December 2026).
-    private var agreedDeletions: [ModelChoice: Agreement] = [:]
+    private var agreedDeletions: [ModelChoice: Agreement] = [:] {
+        // A download kept on the phone keeps what is agreed for it now, also what was called off.
+        didSet {
+            var pending = pendingDownloads
+            guard !pending.isEmpty else { return }
+            for key in pending.keys { pending[key]?.agreed = agreedDeletions[key]?.models ?? [] }
+            pendingDownloads = pending
+        }
+    }
     /// What the learner agreed to delete for one download. `id` tells two downloads of the same model apart, so that
     /// the deletions of an earlier one cannot take what was agreed for a later one (the fourth review).
     private struct Agreement {
@@ -222,6 +230,29 @@ final class AppModel {
     }
     /// The open models being deleted now. They cannot be chosen, downloaded or offered in a question meanwhile.
     private(set) var deleting: Set<ModelChoice> = []
+    /// The part of each model's weights that a stopped download kept and the next one goes on from (`ModelDownloads`),
+    /// in bytes. With `storedBytes` it makes what the row of a model not downloaded in full shows.
+    private(set) var pausedBytes: [ModelChoice: Int64] = [:]
+    /// A download the app began, kept on the phone until it ends. The system downloads the weights on while the app is
+    /// not running; when the app starts again, the download is finished as in one run (`resumeDownloads`): the model
+    /// is chosen, unless another one was, and the models agreed for it are deleted once it answers.
+    private struct PendingDownload: Codable {
+        var agreed: [ModelChoice]
+        /// The model chosen when the download began.
+        var previous: ModelChoice
+    }
+    private static let pendingKey = "pendingModelDownloads"
+    /// The tasks of the downloads under way, so that the learner can stop one (`stopDownload`).
+    private var downloadTasks: [ModelChoice: Task<Void, Never>] = [:]
+    /// The downloads the learner stopped. They end without a note, and nothing is chosen or deleted for them.
+    private var stoppedDownloads: Set<ModelChoice> = []
+    private var pendingDownloads: [ModelChoice: PendingDownload] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: Self.pendingKey) else { return [:] }
+            return (try? JSONDecoder().decode([ModelChoice: PendingDownload].self, from: data)) ?? [:]
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: Self.pendingKey) }
+    }
     /// The model chosen before a download, kept for the first load of the downloaded model. When that load fails, or
     /// the model loads but does not answer, the earlier model comes back and nothing agreed is deleted. Choosing
     /// another model, deleting this one or downloading it again drops the entry.
@@ -339,11 +370,17 @@ final class AppModel {
     }
 
     private func refreshStorage() async {
-        storedBytes = await Task.detached(priority: .utility) {
-            var sizes: [ModelChoice: Int64] = [:]
-            for choice in ModelChoice.allCases where choice.isMLX { sizes[choice] = ModelProvider.shared.storedBytes(of: choice) }
-            return sizes
+        let (stored, paused) = await Task.detached(priority: .utility) { () -> ([ModelChoice: Int64], [ModelChoice: Int64]) in
+            var stored: [ModelChoice: Int64] = [:]
+            var paused: [ModelChoice: Int64] = [:]
+            for choice in ModelChoice.allCases where choice.isMLX {
+                stored[choice] = ModelProvider.shared.storedBytes(of: choice)
+                paused[choice] = ModelProvider.shared.pausedBytes(of: choice)
+            }
+            return (stored, paused)
         }.value
+        storedBytes = stored
+        pausedBytes = paused
     }
 
     /// Deletes the downloaded files of an open model. The choice in Settings stays; the model then shows as not
@@ -351,6 +388,7 @@ final class AppModel {
     /// The deletion goes in the chain of model operations, so that no load of the model is under way while its files
     /// go (the fourth review), and for the chosen model after its answers have ended.
     func deleteModel(_ choice: ModelChoice) {
+        ModelLog.note("delete \(choice.rawValue): asked\(deleting.contains(choice) ? ", being deleted already" : "")")
         guard !deleting.contains(choice) else { return }
         deleting.insert(choice)
         if choice == modelChoice { closeAdmission() }
@@ -381,6 +419,9 @@ final class AppModel {
         }
         do {
             try ModelProvider.shared.removeFiles(of: choice)
+            ModelLog.note("delete \(choice.rawValue): done")
+            if let repo = ModelProvider.shared.repoID(of: choice) { await ModelDownloads.shared.forget(repo: repo) }
+            pendingDownloads[choice] = nil
             chosenBefore[choice] = nil
             loadFailures[choice] = nil
             agreedDeletions[choice] = nil
@@ -388,6 +429,7 @@ final class AppModel {
             await refreshStatuses()
             return true
         } catch {
+            ModelLog.note("delete \(choice.rawValue): failed, \(error.localizedDescription)")
             modelNotes[choice] = t("Не удалось удалить: ", "Could not delete: ") + error.localizedDescription
             await refreshStatuses()
             // The deletion unloaded the model; while its files are there, it works on.
@@ -407,7 +449,7 @@ final class AppModel {
     }
 
     func start() async {
-        removeLeftoverDownloads()
+        ModelDownloads.shared.connect()
         await refreshStatuses()
         // First launch: prefer a model that is already usable over the default that still needs a download, and do not
         // start with a default that surely cannot run on this phone.
@@ -419,7 +461,60 @@ final class AppModel {
                 UserDefaults.standard.set(false, forKey: "modelPicked")
             }
         }
+        await resumeDownloads()
+        removeLeftoverDownloads()
         warmUp()
+    }
+
+    /// Downloads begun in an earlier run. One the system still goes on with shows its progress again and ends as in one
+    /// run; one that ended while the app was not running ends now. One that stopped says so on its row, and its
+    /// Download button goes on from what the system kept.
+    private func resumeDownloads() async {
+        // A download the system goes on with but the app kept no record of (it ended in the app meanwhile) shows on its
+        // row too, and can be stopped there. Nothing is chosen or deleted for it.
+        var unrecorded: Set<ModelChoice> = []
+        for choice in ModelChoice.allCases where choice.isMLX && pendingDownloads[choice] == nil {
+            guard let repo = ModelProvider.shared.repoID(of: choice), !downloads.contains(choice),
+                  !(await ModelDownloads.shared.jobsUnderWay(repo: repo)).isEmpty else { continue }
+            ModelLog.note("resume \(choice.rawValue): a download under way without a record")
+            pendingDownloads[choice] = PendingDownload(agreed: [], previous: modelChoice)
+            unrecorded.insert(choice)
+        }
+        let adopted = unrecorded
+        for (choice, pending) in pendingDownloads {
+            guard let repo = ModelProvider.shared.repoID(of: choice), !downloads.contains(choice) else { continue }
+            let underWay = await ModelDownloads.shared.jobsUnderWay(repo: repo)
+            let complete = await ModelProvider.shared.status(of: choice) == .ready
+            ModelLog.note("resume \(choice.rawValue): \(underWay.count) files under way, complete: \(complete)")
+            guard !underWay.isEmpty || complete else {
+                // The row says how much is on the phone. Why the download stopped, only when it failed: a download
+                // the system ended when the app was closed has nothing to say.
+                pendingDownloads[choice] = nil
+                if let why = ModelDownloads.shared.takeFailure(repo: repo) {
+                    modelNotes[choice] = t("Загрузка не удалась: ", "Download failed: ") + why
+                }
+                continue
+            }
+            downloads.insert(choice)
+            let total = underWay.reduce(Int64(0)) { $0 + $1.size }
+            let got = underWay.reduce(Int64(0)) { $0 + ModelDownloads.shared.receivedBytes($1) }
+            statuses[choice] = .downloading(complete || total == 0 ? 1 : Double(got) / Double(total))
+            agreedDeletions[choice] = Agreement(models: pending.agreed.filter { $0 != choice })
+            let serial = choiceSerial
+            let lang = lang
+            downloadTasks[choice] = Task {
+                await finishDownload(choice, previous: pending.previous, lang: lang,
+                                     stillChosen: { [self] in !adopted.contains(choice) && choiceSerial == serial && modelChoice == pending.previous }) { report in
+                    try await ModelProvider.shared.fetchUnderWay(choice, progress: report)
+                }
+            }
+        }
+    }
+
+    /// Waits until the app is in front. In the background the system gives no GPU, and it may end an app that holds
+    /// gigabytes: a model is loaded only in front.
+    private func untilInFront() async {
+        while UIApplication.shared.applicationState == .background, !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
     }
 
     private func modelChanged() {
@@ -458,15 +553,19 @@ final class AppModel {
             var failure: String?
             var loadedNow = !choice.isMLX
             if choice.isMLX {
+                ModelLog.note("load \(choice.rawValue): begins")
                 do {
                     switch try await ModelProvider.shared.prepare(choice) {
                     case .loaded: loadedNow = true
                     case .wasLoaded: loadedNow = false
-                    case .unloadedMeanwhile: return
+                    case .unloadedMeanwhile:
+                        ModelLog.note("load \(choice.rawValue): unloaded meanwhile")
+                        return
                     }
                 } catch {
                     failure = Self.describe(error, lang: lang)
                 }
+                ModelLog.note("load \(choice.rawValue): " + (failure ?? (loadedNow ? "loaded" : "was loaded")))
             }
             await loaded(choice, model: model, serial: serial, failure: failure, prewarm: loadedNow)
         }
@@ -532,6 +631,8 @@ final class AppModel {
     private func removeLeftoverDownloads() {
         let launched = launched
         Task.detached(priority: .utility) {
+            // The system may keep the part of a download it goes on with, or of a pause, there.
+            guard await !ModelDownloads.shared.hasWork() else { return }
             ModelProvider.removeLeftoverDownloads(in: FileManager.default.temporaryDirectory, olderThan: launched)
         }
     }
@@ -572,7 +673,11 @@ final class AppModel {
     /// learner chose to keep in the question: no earlier agreement deletes them now. When another model is chosen
     /// while the download runs, that choice stays, and nothing is deleted for this download.
     func download(_ choice: ModelChoice, replacing old: [ModelChoice] = [], keeping kept: [ModelChoice] = [], deleteFirst: Bool = false) {
-        guard !downloads.contains(choice), !deleting.contains(choice) else { return }
+        ModelLog.note("download \(choice.rawValue): asked, replacing \(old.map(\.rawValue)), keeping \(kept.map(\.rawValue)), delete first: \(deleteFirst)")
+        guard !downloads.contains(choice), !deleting.contains(choice) else {
+            ModelLog.note("download \(choice.rawValue): not begun, " + (downloads.contains(choice) ? "it is downloading" : "it is being deleted"))
+            return
+        }
         downloads.insert(choice)
         statuses[choice] = .downloading(0)
         loadFailures[choice] = nil
@@ -590,10 +695,7 @@ final class AppModel {
         // is back.
         let stopping = stopAnswers()
         closeAdmission()
-        // The download stops if the screen locks or the app goes to the background.
-        UIApplication.shared.isIdleTimerDisabled = true
-        Task {
-            defer { UIApplication.shared.isIdleTimerDisabled = !downloads.isEmpty }
+        downloadTasks[choice] = Task {
             await stopping.value
             // The unloading, the checks and the deletions before the download run in the chain: no load overlaps them.
             let refused: String? = await serially { [self] in
@@ -609,50 +711,117 @@ final class AppModel {
             }.value
             // The download itself takes no memory: the model in use comes back while it runs.
             warmUp()
+            if stoppedDownloads.contains(choice) {
+                await downloadStopped(choice)
+                return
+            }
             if let refused {
+                ModelLog.note("download \(choice.rawValue): refused, \(refused)")
                 await downloadFailed(choice, t("Загрузка не удалась: ", "Download failed: ") + refused)
                 return
             }
-            do {
-                try await ModelProvider.shared.fetch(choice) { fraction in
-                    Task { @MainActor in
-                        // A late report must not write "downloading" over the final status. The library reports ten
-                        // times a second; the row shows whole percent, so the list is redrawn only when they change.
-                        guard self.downloads.contains(choice) else { return }
-                        if case .downloading(let shown)? = self.statuses[choice], Int(shown * 100) == Int(fraction * 100) { return }
-                        self.statuses[choice] = .downloading(fraction)
-                    }
-                }
-            } catch {
-                await downloadFailed(choice, t("Загрузка не удалась: ", "Download failed: ") + Self.describe(error, lang: lang))
-                return
+            ModelLog.note("download \(choice.rawValue): the checks passed")
+            pendingDownloads[choice] = PendingDownload(agreed: agreedDeletions[choice]?.models ?? [], previous: previous)
+            await finishDownload(choice, previous: previous, lang: lang, stillChosen: { [self] in choiceSerial == choiceAtStart }) { report in
+                try await ModelProvider.shared.fetch(choice, progress: report)
             }
-            // Without a connection the library can end without an error when part of the files was there before.
-            guard await ModelProvider.shared.status(of: choice) == .ready else {
-                await downloadFailed(choice, t("Загрузка не закончилась: модель скачалась не целиком. Проверьте интернет и попробуйте снова.",
-                                               "The download did not finish: part of the model is missing. Check the internet and try again."))
-                return
-            }
-            downloads.remove(choice)
-            await refreshStatuses()
-            guard choiceSerial == choiceAtStart else {
-                agreedDeletions[choice] = nil
-                return
-            }
-            chosenBefore[choice] = previous
-            if modelChoice != choice { modelChoice = choice } else { warmUp() }
         }
+    }
+
+    /// The rest of a download once its checks have passed: the files, and then, with the app in front, the choice of
+    /// the model. `fetch` gets what reports the progress. `stillChosen` says whether nothing else was chosen since the
+    /// download began: only then is the model chosen and what was agreed for it deleted.
+    private func finishDownload(_ choice: ModelChoice, previous: ModelChoice, lang: ExplainLang, stillChosen: @escaping () -> Bool,
+                                fetch: (@escaping @Sendable (Double) -> Void) async throws -> Void) async {
+        let report: @Sendable (Double) -> Void = { fraction in
+            Task { @MainActor in
+                // A late report must not write "downloading" over the final status. The row shows whole percent, so the
+                // list is redrawn only when they change.
+                guard self.downloads.contains(choice) else { return }
+                if case .downloading(let shown)? = self.statuses[choice], Int(shown * 100) == Int(fraction * 100) { return }
+                self.statuses[choice] = .downloading(fraction)
+            }
+        }
+        do {
+            try await fetch(report)
+        } catch {
+            if stoppedDownloads.contains(choice) {
+                await downloadStopped(choice)
+                return
+            }
+            ModelLog.note("download \(choice.rawValue): failed, \(error.localizedDescription)")
+            await downloadFailed(choice, t("Загрузка не удалась: ", "Download failed: ") + Self.describe(error, lang: lang))
+            return
+        }
+        // Stopped just as the files were complete: the model stays on the phone, and nothing is chosen.
+        if stoppedDownloads.contains(choice) {
+            await downloadStopped(choice)
+            return
+        }
+        // Without a connection the library can end without an error when part of the files was there before.
+        guard await ModelProvider.shared.status(of: choice) == .ready else {
+            ModelLog.note("download \(choice.rawValue): ended, but the model is not complete")
+            await downloadFailed(choice, t("Загрузка не закончилась: модель скачалась не целиком. Проверьте интернет и попробуйте снова.",
+                                           "The download did not finish: part of the model is missing. Check the internet and try again."))
+            return
+        }
+        // The model is loaded, and the models agreed for it go, only with the app in front.
+        await untilInFront()
+        ModelLog.note("download \(choice.rawValue): done")
+        pendingDownloads[choice] = nil
+        downloadTasks[choice] = nil
+        downloads.remove(choice)
+        await refreshStatuses()
+        guard stillChosen() else {
+            agreedDeletions[choice] = nil
+            return
+        }
+        chosenBefore[choice] = previous
+        if modelChoice != choice { modelChoice = choice } else { warmUp() }
     }
 
     /// A download that did not finish. Its row says why and offers the download again, and the files it left count on
     /// the row. The model stays registered as downloading until its row is set, so that a retry cannot begin in between
     /// and lose its own state (the third review, 19 December 2026).
     private func downloadFailed(_ choice: ModelChoice, _ why: String) async {
+        await downloadEnded(choice, note: why)
+    }
+
+    /// A download the learner stopped. What the system downloaded of the weights stays as a pause, and the row says
+    /// how much of the model is on the phone.
+    private func downloadStopped(_ choice: ModelChoice) async {
+        ModelLog.note("download \(choice.rawValue): stopped")
+        await downloadEnded(choice, note: nil)
+    }
+
+    private func downloadEnded(_ choice: ModelChoice, note: String?) async {
+        pendingDownloads[choice] = nil
         agreedDeletions[choice] = nil
-        modelNotes[choice] = why
+        stoppedDownloads.remove(choice)
+        downloadTasks[choice] = nil
+        modelNotes[choice] = note
         statuses[choice] = await ModelProvider.shared.status(of: choice)
         downloads.remove(choice)
         await refreshStatuses()
+    }
+
+    /// Stops a download under way (the owner, 19 December 2026: the download goes on in the background, so it must be
+    /// possible to stop it). What the system downloaded of the weights is kept: the row then says how much of the model
+    /// is on the phone, and its Continue button goes on from there. The models agreed for the download stay.
+    func stopDownload(_ choice: ModelChoice) {
+        guard downloads.contains(choice) else { return }
+        ModelLog.note("download \(choice.rawValue): the learner stops it")
+        stoppedDownloads.insert(choice)
+        agreedDeletions[choice] = nil
+        // This download's task: once it has ended, a new download of the model may have begun.
+        let task = downloadTasks[choice]
+        Task {
+            // The weights first, keeping what the system has of them; then the rest of the download, which may be
+            // fetching the small files or waiting for its checks.
+            if let repo = ModelProvider.shared.repoID(of: choice) { await ModelDownloads.shared.pause(repo: repo) }
+            task?.cancel()
+            await refreshStorage()
+        }
     }
 
     // MARK: Lookup

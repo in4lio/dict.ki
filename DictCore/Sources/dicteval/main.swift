@@ -1,10 +1,13 @@
 import DictCore
 import Foundation
 import FoundationModels
+import HuggingFace
 
 // Usage: dicteval <dict.sqlite> <model|none> [ru|en] [--verbose] [--always] [--ask "<word>" "<question>"] [--lookup "<input>"]
 //                 [--phrase-ask "<phrase>" ["<question>"...]] [--first-answer]
 //        dicteval --check-model-delete
+//        dicteval --check-download
+//        dicteval --check-fetch <model>
 //        dicteval --check-trainer <file or folder of sets>...
 //        dicteval --model-status
 let args = Array(CommandLine.arguments.dropFirst())
@@ -101,6 +104,45 @@ if args.first == "--check-model-delete" {
     expect(!ModelProvider.weightsStored(forModelID: "test/empty", cacheRoot: root), "an empty file is no weights")
     expect(!ModelProvider.weightsStored(forModelID: id, cacheRoot: root), "a deleted model has no weights")
 
+    // A file of the weights downloaded by the system goes into the library's download folder as the library itself
+    // stores a file: under its etag in blobs/, linked from the snapshot folder of its commit.
+    let downloads = ModelDownloads.forCheck(cacheRoot: root, pauseFolder: root.appendingPathComponent("pauses"))
+    let commit = String(repeating: "a1", count: 20)
+    let etag = String(repeating: "0f", count: 32)
+    let job = ModelDownloads.Job(repo: "test/placed", commit: commit, path: "model.safetensors", etag: etag, size: 3_000)
+    try put("incoming/weights", bytes: 3_000)
+    expect(!downloads.isPlaced(job), "a file not downloaded is not in place")
+    try downloads.place(root.appendingPathComponent("incoming/weights"), job)
+    expect(fm.fileExists(atPath: root.appendingPathComponent("models--test--placed/blobs/\(etag)").path), "the file lies under its etag")
+    expect((try? fm.destinationOfSymbolicLink(atPath: root.appendingPathComponent("models--test--placed/snapshots/\(commit)/model.safetensors").path))
+           == "../../blobs/\(etag)", "the snapshot folder links to it as the library does")
+    expect(!fm.fileExists(atPath: root.appendingPathComponent("incoming/weights").path), "it was moved, not copied")
+    expect(downloads.isPlaced(job), "then it is in place")
+    expect(ModelProvider.weightsStored(forModelID: "test/placed", cacheRoot: root), "and the weights of the model are complete")
+    let bigger = ModelDownloads.Job(repo: "test/placed", commit: commit, path: "model.safetensors", etag: etag, size: 4_000)
+    expect(!downloads.isPlaced(bigger), "a file of another size is not the file")
+    try put("incoming/again", bytes: 3_000)
+    try downloads.place(root.appendingPathComponent("incoming/again"), job)
+    expect(downloads.isPlaced(job), "placing a file again replaces it")
+    for (bad, what) in [("../evil", "a name that leads out"), ("sub/model.safetensors", "a name with a folder"), (".hidden", "a hidden name")] {
+        let wrong = ModelDownloads.Job(repo: "test/placed", commit: commit, path: bad, etag: etag, size: 1)
+        expect((try? ModelDownloads.validate(wrong)) == nil, "refused: \(what)")
+    }
+    expect((try? ModelDownloads.validate(ModelDownloads.Job(repo: "test/placed", commit: "main", path: "model.safetensors", etag: etag, size: 1))) == nil,
+           "refused: a branch in place of a commit")
+    expect((try? ModelDownloads.validate(ModelDownloads.Job(repo: "test/placed", commit: commit, path: "model.safetensors", etag: "../x", size: 1))) == nil,
+           "refused: an etag that is a path")
+    let entries = try JSONDecoder().decode([HuggingFace.Git.TreeEntry].self, from: Data(#"""
+        [{"type": "file", "path": "config.json", "oid": "1f8a26de63cd505f2fb5c98ad3f08f3e7f47a9de", "size": 6000},
+         {"type": "file", "path": "model.safetensors", "oid": "abc", "size": 135,
+          "lfs": {"oid": "038e39a37a7667373d2c3991375446b10c96ae1d717a68674870343db376b76e", "size": 3580000000, "pointerSize": 135}},
+         {"type": "directory", "path": "extra.safetensors", "oid": "def", "size": 0}]
+        """#.utf8))
+    let jobs = ModelProvider.weightJobs(repo: "test/placed", commit: commit, entries: entries)
+    expect(jobs.count == 1 && jobs[0].path == "model.safetensors" && jobs[0].size == 3_580_000_000
+           && jobs[0].etag == "038e39a37a7667373d2c3991375446b10c96ae1d717a68674870343db376b76e",
+           "the weights are the *.safetensors files, with the SHA-256 and size of the large file")
+
     // The space a download lacks, which decides whether Download offers to delete the other models first.
     let gb: Int64 = 1_000_000_000
     expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 0, free: 6 * gb) == 0, "a download that fits lacks nothing")
@@ -150,6 +192,68 @@ if args.first == "--check-model-delete" {
            "a folder that is not there frees nothing")
     print(failures == 0 ? "model delete check: all passed" : "model delete check: \(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
+}
+
+// The two steps of a download for a model that is on this Mac in full: the small files come from the cache, and every
+// weight file of their commit is found in place, so `fetch` downloads nothing again. Needs the network for the lists.
+// Usage: dicteval --check-fetch <model>
+if args.first == "--check-fetch", args.count >= 2 {
+    guard let choice = ModelChoice(rawValue: args[1]), let id = ModelProvider.shared.repoID(of: choice),
+          let repo = HuggingFace.Repo.ID(rawValue: id) else { print("not an open model: \(args[1])"); exit(2) }
+    let hub = HuggingFace.HubClient.default
+    let snapshot = try await hub.downloadSnapshot(of: repo, revision: "main", matching: ["*.json", "*.jinja"])
+    let commit = snapshot.lastPathComponent
+    let jobs = ModelProvider.weightJobs(repo: id, commit: commit, entries: try await hub.listFiles(in: repo, revision: commit, recursive: true))
+    let check = ModelDownloads.forCheck(cacheRoot: HuggingFace.HubCache.default.cacheDirectory,
+                                        pauseFolder: FileManager.default.temporaryDirectory.appendingPathComponent("dicteval-pauses"))
+    var placed = !jobs.isEmpty
+    for job in jobs {
+        let here = check.isPlaced(job)
+        placed = placed && here
+        print("\(job.path): \(job.size) bytes, etag \(job.etag.prefix(12))…, commit \(commit.prefix(12))…, " + (here ? "in place" : "NOT in place"))
+    }
+    // Only then the app's own download, which must end at once: nothing of several gigabytes is fetched by mistake.
+    guard placed else { print("fetch check: the weights are not in place, fetch not run"); exit(1) }
+    let t = Date()
+    try await ModelProvider.shared.fetch(choice) { _ in }
+    let seconds = Date().timeIntervalSince(t)
+    let ready = await ModelProvider.shared.status(of: choice) == .ready
+    print(String(format: "fetch check: %@ fetched in %.1f s, %@", choice.rawValue, seconds, ready ? "ready" : "NOT ready"))
+    exit(ready && seconds < 30 ? 0 : 1)
+}
+
+// A small file of a model's repository downloaded as the app downloads weights (`ModelDownloads`), with an ordinary
+// session in place of the background one, into a made-up download folder. Needs the network; touches no real model.
+// Usage: dicteval --check-download
+if args.first == "--check-download" {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("dicteval-download-check-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    let repoID = "mlx-community/Qwen3.5-2B-4bit"
+    guard let repo = HuggingFace.Repo.ID(rawValue: repoID) else { exit(2) }
+    let entries = try await HuggingFace.HubClient.default.listFiles(in: repo, revision: "main", recursive: true)
+    // The tokenizer is large enough to be stored like the weights, behind a redirect to the storage of large files.
+    guard let entry = entries.filter({ $0.type == .file && $0.lfs != nil && ($0.effectiveSize ?? 0) < 30_000_000 })
+        .min(by: { ($0.effectiveSize ?? 0) < ($1.effectiveSize ?? 0) }), let etag = entry.lfs?.oid ?? entry.oid else {
+        print("no small large file in \(repoID)"); exit(1)
+    }
+    let info = try await HuggingFace.HubClient.default.downloadSnapshot(of: repo, revision: "main", matching: ["config.json"])
+    let commit = info.lastPathComponent
+    let job = ModelDownloads.Job(repo: repoID, commit: commit, path: entry.path, etag: etag, size: Int64(entry.effectiveSize ?? 0))
+    let downloads = ModelDownloads.forCheck(cacheRoot: root, pauseFolder: root.appendingPathComponent("pauses"))
+    let t = Date()
+    final class Seen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var bytes: Int64 = 0
+        var value: Int64 { lock.withLock { bytes } }
+        func set(_ new: Int64) { lock.withLock { bytes = new } }
+    }
+    let seen = Seen()
+    try await downloads.download(job) { bytes in seen.set(bytes) }
+    let ok = downloads.isPlaced(job)
+    print(String(format: "download check: %@ (%lld bytes) %@ in %.1f s, last progress %lld bytes", entry.path, job.size,
+                 ok ? "is in place" : "is NOT in place", Date().timeIntervalSince(t), seen.value))
+    exit(ok ? 0 : 1)
 }
 
 // Self-check of the word trainer: its schedule, its sessions and the files of word sets, the ones the app ships with

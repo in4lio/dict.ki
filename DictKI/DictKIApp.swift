@@ -4,6 +4,7 @@ import UIKit
 
 @main
 struct DictKIApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
     @State private var trainer = TrainerModel()
 
@@ -18,6 +19,22 @@ struct DictKIApp: App {
                     await Automation.run(model)
                 }
         }
+    }
+}
+
+/// Connects the system's background downloads of model weights (`ModelDownloads`) at launch, and takes their events
+/// when the system wakes the app for them: a download that ended while the app was not running is put in place then.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        ModelDownloads.shared.connect()
+        return true
+    }
+
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == ModelDownloads.sessionIdentifier else { completionHandler(); return }
+        ModelLog.note("weights: the system woke the app for its downloads")
+        ModelDownloads.shared.handleBackgroundEvents(completionHandler)
     }
 }
 

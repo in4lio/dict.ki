@@ -441,7 +441,8 @@ struct LookupScreen: View {
             }
             if case .downloading(let f)? = model.statuses[model.modelChoice] {
                 ProgressView(value: f)
-                Text(model.t("Не закрывайте приложение, пока идёт загрузка.", "Keep the app open while the download is running.")).font(.footnote)
+                Text(model.t("Можно заблокировать телефон или перейти в другое приложение: загрузка продолжится.",
+                             "You can lock the phone or switch to another app: the download goes on.")).font(.footnote)
             }
         }
         .font(.subheadline)

@@ -9,6 +9,9 @@ struct SettingsScreen: View {
     @AppStorage(TrainerSound.silentKey) private var silentStudy = false
     /// What became of a file of a set, or why a set was not deleted (`WordSetsSection`).
     @State private var setsNote: String?
+    /// The question a model row asked. The list shows it, outside the rows (the owner, 19 December 2026: in the
+    /// question that the row of a model not downloaded in full showed, no button answered).
+    @State private var modelQuestion: ModelQuestion?
 
     var body: some View {
         @Bindable var model = model
@@ -51,7 +54,7 @@ struct SettingsScreen: View {
                     WordSetsSection(note: $setsNote)
 
                     Section(model.t("Модель", "Model")) {
-                        ForEach(model.listedModels) { choice in ModelRow(choice: choice) }
+                        ForEach(model.listedModels) { choice in ModelRow(choice: choice, question: $modelQuestion) }
                     }
                     .listRowBackground(theme.surface)
 
@@ -83,6 +86,16 @@ struct SettingsScreen: View {
                 } message: {
                     Text(setsNote ?? "")
                 }
+                .confirmationDialog(
+                    modelQuestion?.title(model) ?? "",
+                    isPresented: Binding(get: { modelQuestion != nil }, set: { if !$0 { modelQuestion = nil } }),
+                    titleVisibility: .visible,
+                    presenting: modelQuestion
+                ) { question in
+                    question.actions(model)
+                } message: { question in
+                    Text(question.message(model))
+                }
                 .task { await model.refreshStatuses() }
                 // The sets are read here when the trainer has not read them yet, and again when their folder changed.
                 .onAppear {
@@ -102,13 +115,16 @@ struct SettingsScreen: View {
     }
 }
 
-/// One model of the list. Every icon of the row has the colour of the theme, and the download and delete icons
-/// stand in slots of one width at the right edge, so they line up from row to row.
+/// One model of the list. Every icon of the row has the colour of the theme, and the icons stand in slots of one width
+/// at the right edge, so they line up from row to row. A model not downloaded has a Download icon; one downloading,
+/// a Stop icon; one whose download stopped, Continue and Cancel, with a line that says how much of it is on the phone
+/// (the owner, 19 December 2026: a Download and a Delete icon on such a row said nothing); one on the phone, Delete.
 struct ModelRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let choice: ModelChoice
-    @State private var confirmingDelete = false
+    /// The question of the list (`SettingsScreen`): the row asks it, the list shows it.
+    @Binding var question: ModelQuestion?
     /// 32 points at the standard text size, larger with it, so that a large symbol is not cut by the row's edge
     /// (the design review of 19 December 2026). Never smaller, so the tap area stays 44. The word sets above use the
     /// same slot.
@@ -118,60 +134,72 @@ struct ModelRow: View {
     var body: some View {
         let status = model.statuses[choice]
         let stored = model.storedBytes[choice] ?? 0
+        // What a download that stopped left: files, and the part of the weights the system kept to go on from.
+        let partial = stored + (model.pausedBytes[choice] ?? 0)
+        let unfinished = status == .needsDownload && choice.isMLX && partial > 1_000_000
+        let name = choice.displayName
         HStack(spacing: 12) {
             Image(systemName: model.modelChoice == choice ? "largecircle.fill.circle" : "circle")
                 .foregroundStyle(model.modelChoice == choice ? theme.tint : .secondary)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(choice == .none ? model.t("Без модели", "No model") : choice.displayName)
+                    Text(choice == .none ? model.t("Без модели", "No model") : name)
                     if status == .ready { ModelTick() }
                 }
-                let text = detail(status)
+                let text = unfinished ? unfinishedText(partial) : detail(status)
                 if !text.isEmpty { Text(text).font(.caption).foregroundStyle(theme.secondaryInk) }
+                if unfinished, let gb = choice.downloadGB {
+                    // Grey and still: the download does not run.
+                    ProgressView(value: min(Double(partial) / (gb * 1_000_000_000), 1)).tint(theme.secondaryInk)
+                }
                 if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if let note = choice.note { Text(model.lang == .ru ? note.ru : note.en).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if case .downloading(let f)? = status { ProgressView(value: f) }
             }
             Spacer(minLength: 8)
-            if case .needsDownload? = status {
-                ModelDownloadButton(choice: choice) {
-                    Image(systemName: "icloud.and.arrow.down").frame(width: slot, height: slot).tapArea(6)
-                }
-                .buttonStyle(.borderless)
-                .tint(theme.tint)
-                .accessibilityLabel(model.t("Скачать модель \(choice.displayName)", "Download model \(choice.displayName)"))
-            }
-            if canDelete(status, stored: stored) {
+            switch status {
+            case .downloading?:
+                icon("xmark", model.t("Остановить загрузку \(name)", "Stop downloading \(name)")) { model.stopDownload(choice) }
+            case .needsDownload? where unfinished:
+                icon("arrow.clockwise", model.t("Продолжить загрузку \(name)", "Continue downloading \(name)")) { askToDownload() }
+                    .disabled(model.deleting.contains(choice))
                 // Not red: the question that follows has the red button.
-                Button { confirmingDelete = true } label: { Image(systemName: "trash").frame(width: slot, height: slot).tapArea(6) }
-                    .buttonStyle(.borderless)
-                    .tint(theme.tint)
+                icon("xmark", model.t("Отменить загрузку \(name)", "Cancel the download of \(name)")) {
+                    question = ModelQuestion(choice: choice, kind: .cancel, bytes: partial)
+                }
+                .disabled(model.deleting.contains(choice))
+            case .needsDownload?:
+                icon("icloud.and.arrow.down", model.t("Скачать модель \(name)", "Download model \(name)")) { askToDownload() }
+                    .disabled(model.deleting.contains(choice))
+            default:
+                if choice.isMLX && partial > 1_000_000 {
+                    icon("trash", model.t("Удалить модель \(name)", "Delete model \(name)")) {
+                        question = ModelQuestion(choice: choice, kind: .delete, bytes: partial)
+                    }
                     .disabled(model.busy || model.deleting.contains(choice))
-                    .accessibilityLabel(model.t("Удалить модель \(choice.displayName)", "Delete model \(choice.displayName)"))
+                }
             }
         }
         .contentShape(Rectangle())
         .onTapGesture { if model.canChoose(choice) { model.modelChoice = choice } }
         .accessibilityAddTraits(model.modelChoice == choice ? .isSelected : [])
-        .confirmationDialog(
-            model.t("Удалить модель \(choice.displayName)?", "Delete model \(choice.displayName)?"),
-            isPresented: $confirmingDelete,
-            titleVisibility: .visible
-        ) {
-            Button(model.t("Удалить и освободить \(sizeText(stored, model))", "Delete and free \(sizeText(stored, model))"), role: .destructive) {
-                model.deleteModel(choice)
-            }
-            Button(model.t("Отмена", "Cancel"), role: .cancel) {}
-        } message: {
-            Text(model.t("Модель можно будет скачать снова, для этого понадобится интернет.", "You can download the model again later; that needs the internet."))
-        }
     }
 
-    /// A model can be deleted when its files take space on the device and no download is running. Leftovers of a
-    /// failed download count too: they can be several gigabytes.
-    private func canDelete(_ status: ModelStatus?, stored: Int64) -> Bool {
-        if case .downloading? = status { return false }
-        return choice.isMLX && stored > 1_000_000
+    private func icon(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).frame(width: slot, height: slot).tapArea(6) }
+            .buttonStyle(.borderless)
+            .tint(theme.tint)
+            .accessibilityLabel(label)
+    }
+
+    private func askToDownload() {
+        if let asked = DownloadQuestion.ask(model, choice) { question = ModelQuestion(choice: choice, kind: .download(asked), bytes: 0) }
+    }
+
+    /// The line of a model whose download stopped: how much of it is on the phone.
+    private func unfinishedText(_ partial: Int64) -> String {
+        let size = choice.downloadGB.map { String(format: model.t("%.1f ГБ", "%.1f GB"), $0) } ?? ""
+        return model.t("Скачано не до конца: \(sizeText(partial, model)) из \(size)", "Not downloaded in full: \(sizeText(partial, model)) of \(size)")
     }
 
     private func detail(_ status: ModelStatus?) -> String {
@@ -187,57 +215,131 @@ struct ModelRow: View {
     }
 }
 
-/// The Download button of an open model, in Settings and on the empty word screen. With other open models on the
-/// phone it first asks whether to delete them (the owner, 19 December 2026). When the phone has no room for all, it
-/// offers to delete them before the download; when even that leaves too little room, it does not ask, and the
-/// download says how much space it needs.
+/// A question of a model row: delete the model, cancel its download that stopped, or what becomes of the other open
+/// models when it is downloaded.
+struct ModelQuestion {
+    enum Kind {
+        case delete
+        case cancel
+        case download(DownloadQuestion)
+    }
+
+    let choice: ModelChoice
+    let kind: Kind
+    /// The bytes of the model on the phone when the row asked: what deleting it frees.
+    let bytes: Int64
+
+    @MainActor func title(_ model: AppModel) -> String {
+        let name = choice.displayName
+        switch kind {
+        case .delete: return model.t("Удалить модель \(name)?", "Delete model \(name)?")
+        case .cancel: return model.t("Отменить загрузку \(name)?", "Cancel the download of \(name)?")
+        case .download(let asked): return asked.title(model, choice)
+        }
+    }
+
+    @MainActor @ViewBuilder func actions(_ model: AppModel) -> some View {
+        switch kind {
+        case .delete:
+            Button(model.t("Удалить и освободить \(sizeText(bytes, model))", "Delete and free \(sizeText(bytes, model))"), role: .destructive) {
+                model.deleteModel(choice)
+            }
+            Button(model.t("Отмена", "Cancel"), role: .cancel) {}
+        case .cancel:
+            Button(model.t("Отменить и освободить \(sizeText(bytes, model))", "Cancel and free \(sizeText(bytes, model))"), role: .destructive) {
+                model.deleteModel(choice)
+            }
+            Button(model.t("Не отменять", "Keep it"), role: .cancel) {}
+        case .download(let asked):
+            asked.actions(model, choice)
+        }
+    }
+
+    @MainActor func message(_ model: AppModel) -> String {
+        switch kind {
+        case .delete:
+            return model.t("Модель можно будет скачать снова, для этого понадобится интернет.", "You can download the model again later; that needs the internet.")
+        case .cancel:
+            return model.t("Скачанное удалится. Загрузку можно будет начать снова, для этого понадобится интернет.",
+                           "What was downloaded is deleted. You can start the download again later; that needs the internet.")
+        case .download(let asked):
+            return asked.message(model)
+        }
+    }
+}
+
+/// The Download button of an open model on the empty word screen. Settings has its own icons (`ModelRow`); both ask
+/// the same question (`DownloadQuestion`).
 struct ModelDownloadButton<Label: View>: View {
     @Environment(AppModel.self) private var model
     let choice: ModelChoice
     @ViewBuilder let label: Label
-    @State private var asking = false
-    /// When the button was tapped: the other open models on the phone, and the bytes the download lacked then (0 when
-    /// there is room for all).
-    @State private var others: [ModelChoice] = []
-    @State private var lacking: Int64 = 0
+    @State private var question: DownloadQuestion?
 
     var body: some View {
-        Button { askToDownload() } label: { label }
+        Button { question = DownloadQuestion.ask(model, choice) } label: { label }
             .confirmationDialog(
-                model.t("Скачать модель \(choice.displayName)?", "Download model \(choice.displayName)?"),
-                isPresented: $asking,
-                titleVisibility: .visible
-            ) {
-                let names = nameList(others)
-                if lacking > 0 {
-                    Button(model.t("Удалить \(names) и скачать", "Delete \(names) and download"), role: .destructive) {
-                        model.download(choice, replacing: others, deleteFirst: true)
-                    }
-                } else {
-                    Button(model.t("Скачать и удалить \(names)", "Download and delete \(names)"), role: .destructive) {
-                        model.download(choice, replacing: others)
-                    }
-                    Button(others.count == 1
-                           ? model.t("Скачать и оставить обе", "Download and keep both")
-                           : model.t("Скачать и оставить все", "Download and keep all")) {
-                        model.download(choice, keeping: others)
-                    }
-                }
-                Button(model.t("Отмена", "Cancel"), role: .cancel) {}
-            } message: {
-                Text(message)
+                question?.title(model, choice) ?? "",
+                isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }),
+                titleVisibility: .visible,
+                presenting: question
+            ) { asked in
+                asked.actions(model, choice)
+            } message: { asked in
+                Text(asked.message(model))
             }
     }
+}
 
-    private func askToDownload() {
-        others = model.replaceableModels(for: choice)
+/// What downloading an open model asks when other open models are on the phone: delete them or keep them (the owner,
+/// 19 December 2026). When the phone has no room for all, it offers to delete them before the download; when even that
+/// leaves too little room, it does not ask, and the download says how much space it needs.
+struct DownloadQuestion {
+    /// When the button was tapped: the other open models on the phone, and the bytes the download lacked then (0 when
+    /// there is room for all).
+    let others: [ModelChoice]
+    let lacking: Int64
+
+    /// Begins the download when there is nothing to ask; otherwise returns the question. What a stopped download kept
+    /// counts as on the phone: the download goes on from it.
+    @MainActor static func ask(_ model: AppModel, _ choice: ModelChoice) -> DownloadQuestion? {
+        let others = model.replaceableModels(for: choice)
         let freeable = others.reduce(Int64(0)) { $0 + (model.storedBytes[$1] ?? 0) }
-        lacking = ModelProvider.spaceShortfall(for: choice, stored: model.storedBytes[choice] ?? 0)
-        if others.isEmpty || lacking > freeable { model.download(choice) } else { asking = true }
+        let have = (model.storedBytes[choice] ?? 0) + (model.pausedBytes[choice] ?? 0)
+        let lacking = ModelProvider.spaceShortfall(for: choice, stored: have)
+        if others.isEmpty || lacking > freeable {
+            model.download(choice)
+            return nil
+        }
+        ModelLog.note("download \(choice.rawValue): the question, others \(others.map(\.rawValue)), lacking \(lacking)")
+        return DownloadQuestion(others: others, lacking: lacking)
     }
 
-    private var message: String {
-        let names = nameList(others)
+    @MainActor func title(_ model: AppModel, _ choice: ModelChoice) -> String {
+        model.t("Скачать модель \(choice.displayName)?", "Download model \(choice.displayName)?")
+    }
+
+    @MainActor @ViewBuilder func actions(_ model: AppModel, _ choice: ModelChoice) -> some View {
+        let names = nameList(others, model)
+        if lacking > 0 {
+            Button(model.t("Удалить \(names) и скачать", "Delete \(names) and download"), role: .destructive) {
+                model.download(choice, replacing: others, deleteFirst: true)
+            }
+        } else {
+            Button(model.t("Скачать и удалить \(names)", "Download and delete \(names)"), role: .destructive) {
+                model.download(choice, replacing: others)
+            }
+            Button(others.count == 1
+                   ? model.t("Скачать и оставить обе", "Download and keep both")
+                   : model.t("Скачать и оставить все", "Download and keep all")) {
+                model.download(choice, keeping: others)
+            }
+        }
+        Button(model.t("Отмена", "Cancel"), role: .cancel) { ModelLog.note("download \(choice.rawValue): the question was cancelled") }
+    }
+
+    @MainActor func message(_ model: AppModel) -> String {
+        let names = nameList(others, model)
         let one = others.count == 1
         if lacking > 0 {
             return one
@@ -255,7 +357,7 @@ struct ModelDownloadButton<Label: View>: View {
     }
 
     /// "A", "A и B", "A, B и C".
-    private func nameList(_ models: [ModelChoice]) -> String {
+    @MainActor private func nameList(_ models: [ModelChoice], _ model: AppModel) -> String {
         let all = models.map(\.displayName)
         guard let last = all.last, all.count > 1 else { return all.first ?? "" }
         return all.dropLast().joined(separator: ", ") + model.t(" и ", " and ") + last
