@@ -23,3 +23,25 @@ app offers answered them in Russian, with the prompts the app uses. A large mode
 - `judge-scores.tsv`: the judge's points, one row per item.
 
 The runs were made with the `--answers` mode of `dicteval` (see `DictCore/Sources/dicteval/main.swift`).
+
+## 19 December 2026: the translation alone
+
+The prompt for a phrase asked for the translation and then one short note on grammar or usage, and the small models
+often made the note up. Since 19 December the model gives the translation only. Gemma 4 E2B and Gemma 4 E4B
+translated the 30 phrases again on the Mac with the new prompt (`runs/<model>-translation-only.tsv`). Another large
+model judged the old and the new answers of both models together, in a shuffled order and without the models' names,
+on two scales: the whole answer as the learner sees it, and the translation alone, as if no note followed it. Each
+scale gives 2, 1 or 0 points per phrase, 60 at most.
+
+| Model | Whole answer: before → after | Translation alone: before → after |
+|---|---|---|
+| Gemma 4 E4B (Mac) | 48 → 55 | 54 → 55 |
+| Gemma 4 E2B (Mac) | 45 → 54 | 50 → 54 |
+
+The notes cost the old answers 6 and 5 points. The translations did not get worse: the answers vary from run to run
+(the temperature is 0.3), and a few phrases came out better and a few worse. This judge is not the one of the first
+table, so its points for the old answers differ a little from those above.
+
+The files of this judgment are in `translation-only/`: the prompt the judge got, its input, the key (for each phrase,
+the order of the answers: `old` is `runs/<model>.tsv`, `new` is `runs/<model>-translation-only.tsv`) and its scores,
+one line per answer.

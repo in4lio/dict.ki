@@ -117,6 +117,11 @@ Gemma 4 E4B on the phone the 42 answers came without a refusal, in a median of 1
 was not judged. The models are listed in Settings in the order of this table. The inputs, the reference answers and
 the runs are in `experiments/answer-experiment/`.
 
+A phrase gets its translation only (19 December 2026). The prompt asked for one short note on grammar after it, and
+the small models made such notes up. Judged again together with the old answers, the whole answer rose from 45 to 54
+points of 60 with Gemma 4 E2B and from 48 to 55 with E4B, and the translation alone did not get worse. A question
+about the phrase still gets an answer.
+
 Gemma 4 E2B is the recommended model: it is fast and knows German grammar well, and it fits on more phones than E4B.
 Settings leaves out a model only when it surely cannot run on the phone: its files, loaded into memory whole, are
 larger than all the memory iOS gives the app there. A model that may fit can be tried. A download fetches the files
@@ -289,7 +294,8 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
 - Known misses of the search: English words that are also German words (`go`, `see`, `house`), short irregular
   Russian forms, inflected English forms.
 - On the phone only Gemma 4 E4B and the system's model were tested. The other open models were measured on a Mac.
-  The open models can invent explanations and grammar, and the system's model sometimes refuses harmless words.
+  The open models can invent grammar in their answers (a phrase no longer gets a note nobody asked for), and the
+  system's model sometimes refuses harmless words.
 - The trainer has two kinds of multiple-choice exercises.
 - Not verified: VoiceOver, and the self-test on the phone after the latest changes to the search.
 - The app has not been distributed through TestFlight or the App Store.

@@ -1,0 +1,42 @@
+P1	Ich habe keine Zeit.	У меня нет времени.	434
+P2	Es hängt davon ab, ob er kommt.	Зависит от того, придет ли он.	418
+P3	Kannst du mir bitte helfen?	Можешь мне помочь, пожалуйста?	400
+P4	Ich freue mich auf das Wochenende.	Я с нетерпением жду выходных.	415
+P5	Er hat mich gestern angerufen.	Он звонил мне вчера.	358
+P6	Wir müssen morgen früh aufstehen.	Мы должны встать завтра рано.	401
+P7	Das kommt nicht in Frage.	Это не входит в разряд возможности.	395
+P8	Ich bin damit einverstanden.	Я с этим согласен.	351
+P9	Sie kümmert sich um ihre Eltern.	Она заботится о своих родителях.	426
+P10	Könnten Sie das bitte wiederholen?	Не могли бы вы повторить это?	375
+P11	Ich habe mich an das Wetter gewöhnt.	Я привык к погоде.	389
+P12	Der Zug fährt um halb neun ab.	Поезд отправляется в половине девятого.	389
+P13	Obwohl es regnet, gehen wir spazieren.	Хотя идет дождь, мы гуляем.	425
+P14	Ich hätte gern einen Kaffee.	Я бы хотел кофе.	350
+P15	Er tut so, als ob er nichts wüsste.	Он ведёт себя так, как будто ничего не знает.	453
+P16	Das ist mir egal.	Мне всё равно.	329
+P17	Ich drücke dir die Daumen.	Я держу за тебя пальцы.	396
+P18	Wir haben uns lange nicht gesehen.	Мы давно не виделись.	371
+P19	Worauf wartest du?	На что ты ждешь?	394
+P20	Ich bin gerade dabei, das Essen zu kochen.	Я сейчас готовлю еду.	381
+P21	Sie hat den Termin leider absagen müssen.	Она, к сожалению, должна была отменить встречу.	427
+P22	Je mehr ich lerne, desto besser verstehe ich.	Чем больше я учу, тем лучше понимаю.	413
+P23	Mach dir keine Sorgen.	Не волнуйся.	337
+P24	Das Buch, das ich gerade lese, ist spannend.	Книга, которую я сейчас читаю, захватывающая.	456
+P25	Ich bin auf dem Weg nach Hause.	Я еду домой.	348
+P26	Er ist mit dem falschen Fuß aufgestanden.	Он встал с неправиной ногой.	430
+P27	Wann sind Sie geboren?	Когда вы родились?	339
+P28	Ich nehme an dem Kurs teil.	Я принимаю участие в курсе.	405
+P29	Lass uns das auf morgen verschieben.	Давай перенесем это на завтра.	384
+P30	Es tut mir leid, dass ich zu spät bin.	Мне жаль, что я опоздал.	422
+Q1	warten: С каким предлогом и падежом употребляется этот глагол?	глагол warten требует предлога auf с винительным падежом (Akkusativ).	720
+Q2	Mädchen: Почему это слово среднего рода?	Das Mädchen ist neutral. ⏎ Es beschreibt eine junge Frau oder eine weibliche Hausangestellte. ⏎ Beispiel: Er kam mit seinem Mädchen.	839
+Q3	helfen: Какой падеж требует этот глагол?	Требует Dativ. Пример: Ich habe ihnen bei der Reparatur des Wagens geholfen.	793
+Q4	gehen: Как образуется Perfekt этого глагола?	Perfekt образуется с помощью вспомогательного глагола sein и причастия прошедшего времени. ⏎ Key forms: geht · ging · ist gegangen.	1067
+Q5	kennen: Чем этот глагол отличается от wissen?	kennen bedeutet wissen oder bekannt sein. ⏎ Es ist oft persönlicher als wissen. ⏎ Beispiel: Ich kenne diesen Mann.	826
+Q6	interessieren: С каким предлогом употребляется sich interessieren?	с интерес. Используется с предлогом für + Akkusativ. Пример: Claudia interessiert sich für holländische Architektur.	877
+Q7	Tisch: Какое у этого слова множественное число?	Множественное число - die Tische.	699
+Q8	weil: Какой порядок слов после этого союза?	weil вводит придаточное предложение. ⏎ Hauptsatz kommt vor dem Nebensatz. ⏎ Пример: Ich kann nicht kommen, weil ich krank bin.	978
+Q9	denken: Какие у этого глагола формы прошедшего времени?	Формы прошедшего времени: denkt, dachte, hat gedacht.	730
+Q10	Angst: С каким предлогом употребляется это слово?	Слово die Angst управляется предлогом vor в дативе. Пример: Ich habe Angst vor großen Hunden.	776
+Q11	anrufen: Это отделяемый глагол? Приведи пример.	Это глагол. Пример: Ich habe ihn gerade angerufen.	815
+Q12	seit: Какой падеж после этого предлога?	seit используется как предлог. Он требует дательного падежа (Dativ) или винительного падежа (Akkusativ), в зависимости от контекста.	882
