@@ -168,38 +168,50 @@ public final class ModelProvider: @unchecked Sendable {
         return await MainActor.run { MLXDownloadProgress.shared.download(forModelID: id)?.fractionCompleted }
     }
 
-    /// Downloads (if needed) and loads an open model, after the memory check. Needs the network once. True when it
-    /// loaded the model now; false when the model was loaded already, or is not an open model.
-    @discardableResult
-    public func prepare(_ choice: ModelChoice) async throws -> Bool {
-        guard let m = mlx(choice), !Self.isSimulator else { return false }
-        let generation: Int? = lock.withLock { loaded.contains(choice) ? nil : unloads[choice, default: 0] }
-        guard let generation else { return false }
-        try Self.checkMemory(for: choice)
-        try Self.checkSpace(for: choice, stored: storedBytes(of: choice))
-        try await m.preload()
-        lock.withLock { if unloads[choice, default: 0] == generation { _ = loaded.insert(choice) } }
-        return true
+    /// What `prepare` did.
+    public enum Preparation: Sendable {
+        /// It loaded the model now.
+        case loaded
+        /// The model was loaded already, or there is nothing to load (Apple's model, the simulator).
+        case wasLoaded
+        /// The model was unloaded while it loaded: it does not count as loaded, and a newer operation settles.
+        case unloadedMeanwhile
     }
 
-    /// Downloads the files of an open model without loading it into memory; it is loaded when it is chosen
-    /// (`prepare`). The open models loaded now are unloaded first, so that the memory check counts their memory as
-    /// free: with Gemma 4 E2B loaded, Gemma 4 E4B was refused although it fits once E2B is gone. The files are the
-    /// ones the library's own loader fetches, into the same folder. Needs the network.
-    ///
-    /// `makingRoom` runs after the memory check and before the space check. It deletes the models the learner agreed
-    /// to delete before the download, so they go only for a model that can run on the phone. `checked` runs when the
-    /// checks have passed and the files are about to be fetched: the model in use may be loaded again then, since
-    /// the download itself takes no memory.
-    public func download(_ choice: ModelChoice, makingRoom: (@Sendable () async throws -> Void)? = nil,
-                         checked: (@Sendable () async -> Void)? = nil,
-                         progress: @escaping @Sendable (Double) -> Void) async throws {
-        guard let configuration = choice.mlxConfiguration, !Self.isSimulator else { return }
+    /// Downloads (if needed) and loads an open model, after the memory check. Needs the network once. A model whose
+    /// files are all there needs no free space: a full phone refused one that its files fill but for a rounding of the
+    /// catalogue size (the third review, 19 December 2026).
+    public func prepare(_ choice: ModelChoice) async throws -> Preparation {
+        guard let m = mlx(choice), !Self.isSimulator else { return .wasLoaded }
+        let generation: Int? = lock.withLock { loaded.contains(choice) ? nil : unloads[choice, default: 0] }
+        guard let generation else { return .wasLoaded }
+        try Self.checkMemory(for: choice)
+        if !isStoredInFull(choice) { try Self.checkSpace(for: choice, stored: storedBytes(of: choice)) }
+        try await m.preload()
+        return lock.withLock {
+            guard unloads[choice, default: 0] == generation else { return .unloadedMeanwhile }
+            loaded.insert(choice)
+            return .loaded
+        }
+    }
+
+    /// The checks before a download, run while nothing else loads. The open models loaded now are unloaded first, so
+    /// that the memory check counts their memory as free: with Gemma 4 E2B loaded, Gemma 4 E4B was refused although it
+    /// fits once E2B is gone. `makingRoom` runs after the memory check and before the space check: it deletes the
+    /// models the learner agreed to delete before the download, so they go only for a model that can run on the phone.
+    public func checkDownload(_ choice: ModelChoice, makingRoom: (@Sendable () async throws -> Void)? = nil) async throws {
+        guard choice.mlxConfiguration != nil, !Self.isSimulator else { return }
         await unloadAll()
         try Self.checkMemory(for: choice)
         try await makingRoom?()
         try Self.checkSpace(for: choice, stored: storedBytes(of: choice))
-        await checked?()
+    }
+
+    /// Downloads the files of an open model without loading it into memory, after `checkDownload`; the model is loaded
+    /// when it is chosen (`prepare`). The files are the ones the library's own loader fetches, into the same folder.
+    /// The download takes no memory. Needs the network.
+    public func fetch(_ choice: ModelChoice, progress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let configuration = choice.mlxConfiguration, !Self.isSimulator else { return }
         _ = try await MLXLMCommon.resolve(configuration: configuration, from: #hubDownloader(), useLatest: false) { p in
             progress(p.fractionCompleted)
         }

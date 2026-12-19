@@ -133,18 +133,20 @@ that is being written and unloads the models, so that their memory counts as fre
 refused when the estimate (files × 1.08 + 0.3 GB, in decimal gigabytes like the memory) is more than the memory left,
 and the download also when the phone lacks the space. A model that did not load says why in Settings and is not used
 until it is chosen again: an answer would load it without the check. Only the iPhone 17 Pro has been measured.
-Loads run one after another, and an answer waits for the load under way: an open model answers only once its
-load has passed the check. The app also waits until the answers being written have ended, not only stops them,
-since an answer holds its model in memory after the model is unloaded.
+Loads, the unloading and the checks before a download, and the deletion of the chosen model run one after another,
+and an answer waits for them: an open model answers only once its load has passed the check, and nothing loads a
+model while another operation unloads it. The app also waits until the answers being written have ended, not only
+stops them, since an answer holds its model in memory after the model is unloaded.
 
 When other open models are on the phone, Download asks whether to delete them (19 December 2026), in Settings and on
-the empty word screen alike. They go after the new model has loaded, so a failed download leaves them working, and
-when the new model does not load, the model chosen before comes back. When the phone has no room for both, they go
-before the download, once the memory check has passed. A download cut short leaves files of up to several gigabytes
-in the app's temporary folder; the app removes those of earlier runs when it starts. A model chosen while a
-download runs stays chosen, and then nothing is deleted for that download. Downloading a model again takes it off
-the deletions agreed for other downloads. A failed download says why on the model's row and keeps its Download
-button.
+the empty word screen alike. They go after the new model has loaded and written its first word, so a failed download
+leaves them working, and when the new model does not load or does not answer, the model chosen before comes back.
+When the phone has no room for both, they go before the download, once the memory check has passed. A download cut
+short leaves files of up to several gigabytes in the app's temporary folder; the app removes those of earlier runs
+when it starts. A model chosen while a download runs stays chosen, and then nothing is deleted for that download.
+Downloading a model again, or keeping it in the question of another download, takes it off the deletions agreed
+before, and each deletion checks the agreement again just before it. A failed download says why on the model's row
+and keeps its Download button.
 
 A switch that let the model look words up in the dictionary by itself was tried and removed: the model used it in
 0 of 4 cases.

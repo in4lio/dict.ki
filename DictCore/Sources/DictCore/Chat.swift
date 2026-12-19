@@ -69,15 +69,35 @@ extension DictEngine {
     /// writes one word to a short prompt instead: the library's own prewarm runs out of reach to its end, and it loads
     /// the model again if the model was unloaded meanwhile (the second review, 19 December 2026). The word is written
     /// as an answer (`Generations`), so choosing another model stops it and waits for it. Call it once the model has
-    /// loaded.
-    public func prewarm(model: any LanguageModel) {
+    /// loaded. The task tells whether the model answered. A model that has just downloaded must answer before the
+    /// models it replaces are deleted, because a model can load and still fail at its first answer (the third review).
+    @discardableResult
+    public func prewarm(model: any LanguageModel) -> Task<FirstAnswer, Never> {
         let session = LanguageModelSession(model: model, instructions: Self.resolverInstructions)
-        guard !(model is SystemLanguageModel) else { session.prewarm(); return }
+        guard !(model is SystemLanguageModel) else {
+            session.prewarm()
+            return Task { .answered }
+        }
         let word = stream(session, prompt: "Hallo", lang: .en, maxTokens: 1, remindLanguage: false)
-        Task {
-            do { for try await _ in word {} } catch {}
+        return Task {
+            do {
+                for try await _ in word {}
+                return Task.isCancelled ? .stopped : .answered
+            } catch is CancellationError {
+                return .stopped
+            } catch {
+                return .failed(error.localizedDescription)
+            }
         }
     }
+}
+
+/// How the one-word answer of `prewarm` ended.
+public enum FirstAnswer: Sendable {
+    case answered
+    /// Stopped before it ended: another model was chosen, or the models are about to be unloaded.
+    case stopped
+    case failed(String)
 }
 
 /// The answers the models are writing now, from `stream` and `answer`. A model stays in memory until its answer has

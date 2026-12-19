@@ -220,7 +220,7 @@ struct ModelDownloadButton<Label: View>: View {
                     Button(others.count == 1
                            ? model.t("Скачать и оставить обе", "Download and keep both")
                            : model.t("Скачать и оставить все", "Download and keep all")) {
-                        model.download(choice)
+                        model.download(choice, keeping: others)
                     }
                 }
                 Button(model.t("Отмена", "Cancel"), role: .cancel) {}

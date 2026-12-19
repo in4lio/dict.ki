@@ -153,7 +153,7 @@ if choice != .none {
     print("model status:", status)
     if choice.isMLX {
         let t = Date()
-        try await ModelProvider.shared.prepare(choice)
+        _ = try await ModelProvider.shared.prepare(choice)
         print(String(format: "model prepared in %.1fs", Date().timeIntervalSince(t)))
     } else if status != .ready {
         print("model not available on this machine"); exit(1)
