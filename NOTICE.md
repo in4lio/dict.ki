@@ -35,9 +35,9 @@ built. They are adaptations of Wiktionary content and are shared under CC BY-SA 
 them line by line. The model itself marked 779 lines as unsure, with `(?)`. In the app every such text carries a
 small mark that says a model prepared it.
 
-## The demo word set
+## Word sets
 
-`demo-set/` was written for this repository and may be used under the same licence as the code.
+The word sets the app ships with are not part of this repository since 25 December 2026.
 
 ## Language models
 

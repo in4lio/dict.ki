@@ -1,2 +1,0 @@
-# The namespace of these sets: a set is "demo.<name>", and the ids of its units in the app are made with it.
-demo

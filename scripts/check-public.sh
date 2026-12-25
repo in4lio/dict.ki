@@ -15,13 +15,9 @@ exec 2> >(hide >&2)
 report "paths that belong to the private repository are tracked" "$(git ls-files | grep -E \
   '^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)')"
 
-# Xcode ships every file under DictKI/, so the only files of sets there are the demo sets in Resources:
-# "demo.<name>", built from demo-set/wortschatz_<name>.md.
-report "a file of a word set in the app's folder that is not a demo set from demo-set/" "$(git ls-files 'DictKI/*.wortschatz' | \
-  while read -r f; do [[ $f =~ '^DictKI/Resources/demo\.[A-Za-z0-9_-]+\.wortschatz$' && -n "$(git --literal-pathspecs ls-files -- "demo-set/wortschatz_${${f:t:r}#demo.}.md")" ]] || echo "$f"; done)"
-
-# A link in a demo set could lead to private material while the names look right.
-report "a link among the demo sets" "$(git ls-files -s -- demo-set 'DictKI/*.wortschatz' | awk '$1 == "120000" { print $4 }')"
+# No word set is public since 25 December 2026: the demo sets the app ships with are built from private/demo-set into
+# DictKI/Resources, which git ignores there, and the owner's sets never go into the app.
+report "a word set is tracked" "$(git ls-files -- '*.wortschatz' 'demo-set/' 'wortschatz*.json' '*/wortschatz*.json')"
 
 report "account data, a home path or a secret" "$(git grep -n -I -E \
   'DEVELOPMENT_TEAM = [A-Z0-9]{6,}|<key>teamID</key>|/Users/[A-Za-z0-9_]+/|api[_-]?key *[:=]|BEGIN [A-Z ]*PRIVATE KEY|password *[:=]' \
@@ -87,7 +83,7 @@ fi
 report "an e-mail address outside the commit trailers" "$(git grep -n -I -E '[A-Za-z0-9._%+-]+@(gmail|icloud|me|yahoo|outlook|hotmail|proton|protonmail|mail)\.[a-z]+' \
   -- . ':!dict-build/ai' ':!dict-build/raw')"
 
-report "documentation that is not in English" "$(git grep -l -I -P '[А-Яа-яЁё]' -- '*.md' ':!demo-set' ':!dict-build/ai')"
+report "documentation that is not in English" "$(git grep -l -I -P '[А-Яа-яЁё]' -- '*.md' ':!dict-build/ai')"
 
 [[ $bad == 0 ]] && echo "check-public: nothing private is tracked"
 exit $bad

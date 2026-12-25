@@ -52,12 +52,13 @@ Every word is practised in a sentence — first I pick its meaning, then the Ger
 options are look-alikes from the same set, the same chapter first, so guessing doesn’t help, and anything I miss
 comes back before the session ends.
 
-For now the app ships with demo sets for level A1. Loading word sets online is already planned.
+The app comes with word sets for level A1, and more will load online soon. The sets aren't in this repository, so
+an app built from it starts with an empty trainer.
 
 <p>
   <img src="docs/screenshots/word-card.png" width="19%" alt="The word card for die Arbeit with its meanings and forms">
   <img src="docs/screenshots/sentence.png" width="19%" alt="A translated sentence and the words in it">
-  <img src="docs/screenshots/trainer-sets.png" width="19%" alt="Progress through the demo word sets">
+  <img src="docs/screenshots/trainer-sets.png" width="19%" alt="Progress through the A1 word sets">
   <img src="docs/screenshots/look-sapporo.png" width="19%" alt="The red article in the Sapporo theme">
   <img src="docs/screenshots/look-munich-dark.png" width="19%" alt="The word card in the dark appearance">
 </p>

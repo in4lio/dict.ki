@@ -23,9 +23,10 @@ it can be cached for good, and a catalog fetched before a new one still finds it
 them (private/server/deploy.sh keeps the files of the catalog it replaces).
 
 The public part is the demo sets the app ships with, DictKI/Resources/demo.*.wortschatz (--public names another folder).
-A file goes public only when its set is in a public namespace and the file is the one committed in this repository at
-HEAD, byte for byte, so nothing that is not already published reaches the public catalog. Any other set, the owner's own
-among them, goes only behind a link.
+Their sources are in the private repository, private/demo-set, since 25 December 2026. A file goes public only when its
+set is in a public namespace and the file is the one the build writes for the revision and the content recorded in
+private/demo-set/revisions.txt as committed at HEAD there, byte for byte, so nothing that is not committed reaches the
+public catalog. Any other set, the owner's own among them, goes only behind a link.
 
 A catalog lists, for every set: its id, revision and format, its title in German and Russian (and English when the set
 has one), its level when the set names one, the number of its
@@ -48,8 +49,11 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESOURCES = os.path.join(REPO, 'DictKI', 'Resources')
-# The namespaces whose sets may be public: the demo sets are built from demo-set/, which is public.
+# The namespaces whose sets may be public: the demo sets, which the app ships with.
 PUBLIC_NAMESPACES = ('demo',)
+# The private repository and, in it, the record of the demo sets' files: "<set id> <revision> <sha256 without revision>".
+PRIVATE = os.path.join(REPO, 'private')
+DEMO_REVISIONS = 'demo-set/revisions.txt'
 CATALOG_FORMAT = 1
 # The set file format the app reads (TrainerSetFile.format) and the largest file it reads (TrainerSetFile.maxBytes).
 SET_FORMATS = (2,)
@@ -139,19 +143,44 @@ def set_files(folder):
     return paths
 
 
-def committed(path):
-    """-> the bytes of this file at HEAD of this repository, or None when it is not committed there."""
-    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(REPO))
-    if rel.startswith('..'):
-        return None
+def committed_revisions():
+    """-> {set id: (revision, sha256)} of the demo sets as private/demo-set/revisions.txt records them at HEAD of the
+    private repository. Refuses when that file cannot be read there: then nothing goes public."""
     try:
-        return subprocess.run(['git', '-C', REPO, 'show', 'HEAD:' + rel], capture_output=True, check=True).stdout
-    except (subprocess.CalledProcessError, OSError):
-        return None
+        text = subprocess.run(['git', '-C', PRIVATE, 'show', 'HEAD:' + DEMO_REVISIONS],
+                              capture_output=True, check=True).stdout.decode('utf-8')
+    except (subprocess.CalledProcessError, OSError, UnicodeDecodeError):
+        raise Refused('private/%s: not committed at HEAD of the private repository, so no set goes public' % DEMO_REVISIONS)
+    recorded = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if fields and not line.startswith('#'):
+            if len(fields) != 3 or not (fields[1].isascii() and fields[1].isdigit()):
+                raise Refused('private/%s: a line is not "<set id> <revision> <sha256>"' % DEMO_REVISIONS)
+            recorded[fields[0]] = (int(fields[1]), fields[2])
+    return recorded
 
 
-def catalog(folder, public):
-    """-> (catalog document, [(file name, bytes)]) for the sets of a folder."""
+def as_built(data, recorded):
+    """Whether these are the very bytes the build writes for a set whose revision and content are recorded:
+    build-wortschatz.py writes the document compactly, format, id and revision first, and records the sha256 of the
+    document without its revision."""
+    doc = json.loads(data.decode('utf-8'))
+    revision, digest = recorded.get(doc['id'], (None, None))
+    rest = {k: v for k, v in doc.items() if k not in ('format', 'id', 'revision')}
+    final = dict(format=doc['format'], id=doc['id'], revision=doc['revision'], **rest)
+    content = {k: v for k, v in final.items() if k != 'revision'}
+    return (doc['revision'] == revision and data == (compact(final) + '\n').encode('utf-8')
+            and hashlib.sha256(compact(content).encode('utf-8')).hexdigest() == digest)
+
+
+def compact(document):
+    return json.dumps(document, ensure_ascii=False, separators=(',', ':'))
+
+
+def catalog(folder, public, recorded=None):
+    """-> (catalog document, [(file name, bytes)]) for the sets of a folder. A public folder is checked against
+    `recorded`, by default the demo sets' revisions committed in the private repository."""
     sets, seen = [], set()
     for path in set_files(folder):
         entry, data, order = read_set(path)
@@ -160,8 +189,11 @@ def catalog(folder, public):
             if not is_public:
                 raise Refused('%s: set %s is not in a public namespace (%s) and cannot go public'
                               % (path, entry['id'], ', '.join(PUBLIC_NAMESPACES)))
-            if committed(path) != data:
-                raise Refused('%s: not the file committed at HEAD; commit the demo sets before publishing them' % path)
+            if recorded is None:
+                recorded = committed_revisions()
+            if not as_built(data, recorded):
+                raise Refused('%s: not the file of the revision committed in private/%s; build the demo sets and '
+                              'commit them before publishing them' % (path, DEMO_REVISIONS))
         if entry['id'] in seen:
             raise Refused('%s: set %s twice' % (folder, entry['id']))
         seen.add(entry['id'])
@@ -193,7 +225,7 @@ def masked(text):
     return NAME_LIKE.sub('<link>', text)
 
 
-def make(out, public_folder, links):
+def make(out, public_folder, links, recorded=None):
     """Writes the whole layout into out, which must not exist: into a temporary folder first, then one rename."""
     if os.path.lexists(out):
         raise Refused('%s: exists; give a new folder' % out)
@@ -202,7 +234,7 @@ def make(out, public_folder, links):
         raise Refused('a link name is four lower-case words of 4 to 8 letters, joined by hyphens')
     if len(set(names)) != len(names):
         raise Refused('a link named twice')
-    parts = [('public', catalog(public_folder, True))]
+    parts = [('public', catalog(public_folder, True, recorded))]
     parts += [(os.path.join('links', name), catalog(folder, False)) for name, folder in links]
     parent = os.path.dirname(os.path.abspath(out))
     os.makedirs(parent, exist_ok=True)
@@ -231,6 +263,14 @@ def self_test():
                 'node': {'id': set_id, 'de': 'Titel', 'ru': 'Название', 'en': 'Title', 'units': [], 'children': []},
                 'units': [{'id': 'u%d' % i} for i in range(units)]}
 
+    def built(set_id, revision):
+        """-> (a set file as build-wortschatz.py writes it, its line in revisions.txt as (revision, sha256))."""
+        doc = set_doc(set_id, revision=revision)
+        final = dict(format=doc['format'], id=doc['id'], revision=revision,
+                     **{k: v for k, v in doc.items() if k not in ('format', 'id', 'revision')})
+        content = {k: v for k, v in final.items() if k != 'revision'}
+        return compact(final) + '\n', (revision, hashlib.sha256(compact(content).encode('utf-8')).hexdigest())
+
     def put(folder, name, doc):
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
@@ -258,7 +298,20 @@ def self_test():
         expect('public namespace' in (refused(lambda: catalog(own, True)) or ''), 'a set without namespace never goes public')
         demo = os.path.join(tmp, 'demo')
         put(demo, 'demo.x.wortschatz', set_doc('demo.x'))
-        expect('committed' in (refused(lambda: catalog(demo, True)) or ''), 'an uncommitted demo file never goes public')
+        expect('committed' in (refused(lambda: catalog(demo, True, {})) or ''), 'an uncommitted demo file never goes public')
+        pub = os.path.join(tmp, 'pub')
+        text, record = built('demo.x', 2)
+        put(pub, 'demo.x.wortschatz', text)
+        rec = {'demo.x': record}
+        expect(refused(lambda: catalog(pub, True, rec)) is None, 'a demo file as built for its committed revision goes public')
+        expect('committed' in (refused(lambda: catalog(pub, True, {'demo.x': (1, record[1])})) or ''),
+               'a demo file of another revision than the committed one never goes public')
+        expect('committed' in (refused(lambda: catalog(pub, True, {'demo.x': (2, '0' * 64)})) or ''),
+               'a demo file of other content than the committed one never goes public')
+        spaced = os.path.join(tmp, 'spaced')
+        put(spaced, 'demo.x.wortschatz', json.dumps(json.loads(text)))
+        expect('committed' in (refused(lambda: catalog(spaced, True, rec)) or ''),
+               'a demo file of the committed content in other bytes never goes public')
         bad = os.path.join(tmp, 'bad')
         put(bad, 'c.wortschatz', set_doc('d'))
         expect('must be named' in (refused(lambda: catalog(bad, False)) or ''), 'the file name must match the set')
@@ -296,9 +349,9 @@ def self_test():
         for wrong in ('owner', '0123456789abcdef' * 2, name.upper(), 'kiwi-tisch-wolke', name + '-brief', 'kiw-tisch-wolke-garten',
                       'kiwi-tisch-wolke-gartenzaun', 'kiwi_tisch_wolke_garten', 'kiwi-tisch-wölke-garten', 'kiwi--tisch-wolke-garten',
                       name + '\n', '../' + name, name + '/x'):
-            expect('link name' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [(wrong, own)])) or ''),
+            expect('link name' in (refused(lambda: make(os.path.join(tmp, 'o1'), pub, [(wrong, own)], rec)) or ''),
                    'a link name of %r is refused' % wrong)
-        expect('twice' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [(name, own), (name, own)])) or ''),
+        expect('twice' in (refused(lambda: make(os.path.join(tmp, 'o1'), pub, [(name, own), (name, own)], rec)) or ''),
                'a link named twice is refused')
         expect(shown(os.path.join('links', other), [name, other]) == 'link 2' and shown('public', [name]) == 'public',
                'a link is printed by its place, never by its name')
@@ -307,12 +360,12 @@ def self_test():
                and masked('tisch-wolke-garten, public/sets') == 'tisch-wolke-garten, public/sets',
                'a message is printed without a link')
         out = os.path.join(tmp, 'o2')
-        ok = refused(lambda: make(out, RESOURCES, [(name, own)]))
+        ok = refused(lambda: make(out, pub, [(name, own)], rec))
         expect(ok is None and os.path.isfile(os.path.join(out, 'public', 'catalog.json'))
                and os.path.isfile(os.path.join(out, 'links', name, first['file'])), 'the layout is written')
-        expect('exists' in (refused(lambda: make(out, RESOURCES, [])) or ''), 'an existing folder is never written into')
+        expect('exists' in (refused(lambda: make(out, pub, [], rec)) or ''), 'an existing folder is never written into')
         again = os.path.join(tmp, 'o3')
-        make(again, RESOURCES, [(name, own)])
+        make(again, pub, [(name, own)], rec)
         same = all(open(os.path.join(out, r), 'rb').read() == open(os.path.join(again, r), 'rb').read()
                    for r in ('public/catalog.json', 'links/%s/catalog.json' % name))
         expect(same, 'a second run writes the same catalogs')

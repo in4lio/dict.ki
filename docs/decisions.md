@@ -346,7 +346,9 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
   side is laid out, the app does not download yet; today a set that does not ship with the app reaches the phone as
   a file. The server holds no code and hands out static files: a catalog (`catalog.json`: id, revision, format,
   title, level, number of units, path, size and sha256 of every set file) and the set files themselves.
-  `scripts/make-catalog.py` writes them. Only demo sets go public, and only as committed. There is no key in the
+  `scripts/make-catalog.py` writes them. Only demo sets go public, and only as committed. Their sources left this
+  repository for the private one on 25 December 2026 (the owner's decision); the app still ships with them, and the
+  catalog takes a file only as its revision is committed there. There is no key in the
   app (25 December 2026): a key would raise questions at the App Store review, and nothing is sold. Any other set
   lies in a folder named by four random words, which nothing lists, and the link to it is the way in. The app will
   know two cases, the catalog and a set by its link.
