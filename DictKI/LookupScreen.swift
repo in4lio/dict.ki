@@ -13,8 +13,8 @@ struct LookupScreen: View {
     @State private var shownNotes: [String] = []
     /// A set was added: the trainer's first page opens once the alert is closed.
     @State private var trainerAfterNotes = false
-    /// Files of word sets opened while a study session was on screen. They are added when it ends, so that the words of
-    /// the session do not change under it.
+    /// Files of word sets, and links to sets, opened while a study session was on screen. They are taken when it ends,
+    /// so that the words of the session do not change under it.
     @State private var waitingSets: [URL] = []
     /// What is pushed onto the word screen: the trainer with its sets, groups and blocks, or the favourites. Each is
     /// a page of this stack, so it is left with the system's back button.
@@ -108,6 +108,10 @@ struct LookupScreen: View {
                 if arguments.contains("-autoimport"), let file = Automation.value("-autoimport") {
                     openSet(URL(fileURLWithPath: file))
                 }
+                // `-autolink <address>`: open a link to sets as a tap on it would; several, one after another.
+                if arguments.contains("-autolink"), let links = Automation.value("-autolink") {
+                    links.split(separator: " ").compactMap { URL(string: String($0)) }.forEach(openLink)
+                }
             }
             // `-autocleartap`: what a tap on the clear button does, the keyboard coming up included.
             .onChange(of: model.clearTaps) { model.next(); focus = .word }
@@ -117,15 +121,16 @@ struct LookupScreen: View {
         // Everything inside the stack, the trainer's pages included, reads the look from here.
         .environment(\.theme, theme)
         .tint(theme.controlTint)
-        // A file of a word set opened from Files or by AirDrop (the document type in DictKI-Info.plist). The alert hangs
-        // on the stack, not on the word screen: a set added there opens the trainer above it. It waits while Settings
-        // or a study session is on screen, since showing it from here would close them.
-        .onOpenURL { url in if url.isFileURL { openSet(url) } }
+        // A file of a word set opened from Files or by AirDrop (the document type in DictKI-Info.plist), or a link to
+        // sets tapped anywhere (a universal link: DictKI.entitlements and the file apple-app-site-association on the
+        // server). The alert hangs on the stack, not on the word screen: a set added there opens the trainer above it.
+        // It waits while Settings or a study session is on screen, since showing it from here would close them.
+        .onOpenURL { url in url.isFileURL ? openSet(url) : openLink(url) }
         .onChange(of: trainer.studyOnScreen) { _, studying in
             guard !studying else { return }
             let waiting = waitingSets
             waitingSets = []
-            waiting.forEach(openSet)
+            for url in waiting { url.isFileURL ? openSet(url) : openLink(url) }
         }
         .alert(model.t("Наборы слов", "Word sets"), isPresented: Binding(get: { !shownNotes.isEmpty }, set: { if !$0 { shownNotes = [] } })) {
             Button("OK", role: .cancel) {}
@@ -173,6 +178,23 @@ struct LookupScreen: View {
         let outcome = trainer.importSet(from: url)
         importNotes.append(outcome.message(model))
         if outcome.opensTrainer { trainerAfterNotes = true }
+    }
+
+    /// A link to word sets, "https://mobiusprompt.com/dict.ki/link/<name>/": the app keeps it, and Settings opens at
+    /// the word sets and brings the link's sets (`SetCatalog.arrivedLink`). It waits while a study session is on screen,
+    /// as a file of a set does. Any other address of the site says it leads to no sets.
+    private func openLink(_ url: URL) {
+        guard let name = TrainerCatalog.linkName(in: url) else {
+            importNotes.append(model.t("Эта ссылка не ведёт к наборам слов.", "This link does not lead to word sets."))
+            return
+        }
+        guard !trainer.studyOnScreen else {
+            waitingSets.append(url)
+            return
+        }
+        catalog.remember(name)
+        focus = nil
+        showSettings = true
     }
 
     private func toolbarIcon(_ name: String, width: CGFloat, drop: CGFloat = 0) -> some View {

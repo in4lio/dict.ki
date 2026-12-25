@@ -29,6 +29,54 @@ public struct TrainerCatalog: Sendable, Equatable {
     public static let maxBytes = 1 << 20
     static let maxSets = 1_000
 
+    // MARK: Links
+
+    /// The catalog behind a link: "link/<name>/catalog.json" beside the public catalog, with its sets beside it, as
+    /// the public sets lie beside theirs. Nothing lists the links: the name is what keeps their sets apart.
+    public static func linkCatalog(_ name: String, beside catalog: URL = address) -> URL {
+        catalog.deletingLastPathComponent().appending(path: "link/\(name)/catalog.json")
+    }
+
+    /// The name of a link to sets in the address a tap opened, "https://mobiusprompt.com/dict.ki/link/<name>/", with
+    /// or without the slash at the end, the site with "www." too. Nil for any other address: another site, a port (an
+    /// empty one too), a user, a host written with escapes, a path that goes on past the name, a name written with
+    /// escapes.
+    public static func linkName(in url: URL) -> String? {
+        // The authority as written, between "https://" and the path: Foundation takes "host:" and a port too large for
+        // a number as no port, and decodes escapes in the host.
+        let text = url.absoluteString
+        let start = "https://"
+        guard text.utf8.count > start.utf8.count, text.prefix(start.count).lowercased() == start else { return nil }
+        let authority = text.dropFirst(start.count).prefix { $0 != "/" && $0 != "?" && $0 != "#" }.lowercased()
+        guard authority == "mobiusprompt.com" || authority == "www.mobiusprompt.com",
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        var path = Substring(parts.percentEncodedPath)
+        if path.hasSuffix("/") { path.removeLast() }
+        let prefix = "/dict.ki/link/"
+        guard path.utf8.starts(with: prefix.utf8) else { return nil }
+        let name = String(path.dropFirst(prefix.count))
+        return isLinkName(name) ? name : nil
+    }
+
+    /// Words of the letters a to z and digits joined by single hyphens, as private/server/new-link-name.py makes them:
+    /// no dot, slash or percent sign, so that a name leads to its own folder and nowhere else.
+    public static func isLinkName(_ name: String) -> Bool {
+        let scalars = Array(name.unicodeScalars)
+        guard (1...maxLinkName).contains(scalars.count), scalars.first != "-", scalars.last != "-" else { return false }
+        return zip(scalars, scalars.dropFirst() + ["a"]).allSatisfy { scalar, next in
+            scalar == "-" ? next != "-" : ("a"..."z").contains(scalar) || ("0"..."9").contains(scalar)
+        }
+    }
+
+    /// A longer name is no name of a link.
+    public static let maxLinkName = 128
+
+    /// Whether a link may offer this set: not one of the sets the app ships with ("demo."), which only the public
+    /// catalog updates.
+    public static func linkMayOffer(_ entry: Entry) -> Bool {
+        !entry.id.utf8.starts(with: "demo.".utf8)
+    }
+
     public struct Entry: Sendable, Equatable, Identifiable {
         public let id: String
         public let revision: Int

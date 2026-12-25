@@ -5,5 +5,12 @@
 	<!-- Lets the system give the app more memory on devices that have it; the open models need it. -->
 	<key>com.apple.developer.kernel.increased-memory-limit</key>
 	<true/>
+	<!-- A tap on a link to word sets, https://mobiusprompt.com/dict.ki/link/<name>/, opens the app (universal links). The
+	     site says so in /.well-known/apple-app-site-association, which names this app. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:mobiusprompt.com</string>
+		<string>applinks:www.mobiusprompt.com</string>
+	</array>
 </dict>
 </plist>
