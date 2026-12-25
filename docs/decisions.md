@@ -238,10 +238,13 @@ The sets and runs are in `experiments/word-senses/`.
 - The verb of a set phrase gets its own ladder from the next day so it can come back even when the meaning
   is familiar. The builder checks the marked form and the model's three alternatives against the dictionary.
   Infinitives and participles stay as written. An unclear verb or a second valid answer rules out the gap.
-- For now the irregular verbs set checks the forms for er/sie/es on one ladder of their own. Präteritum comes
-  first, then alternates with Perfekt so both get practice. A retry keeps the tense. The first variant in the set
-  is the answer. Other forms in the set and dictionary are kept out of the wrong options, including a second
-  auxiliary or a form used with another meaning.
+- The forms for er/sie/es share one ladder. Präteritum comes first and alternates with Perfekt by default.
+  A retry keeps the tense. The first variant in the set is the answer. Other er/sie/es forms in the set and dictionary
+  are kept out of the wrong options, including a second auxiliary or a form used with another meaning.
+- Beginners need “er fährt” early. A sets folder with `present` in `tense.txt` pairs Präsens with Perfekt.
+  To practise endings and vowel changes, the wrong choices come from du, ich, ihr and wir of the same verb.
+  Similar verbs fill any places left when several persons share a form.
+  A verb without three safe Präsens alternatives keeps Präteritum, as does a folder with `past` or no file.
 - To practise word order and separable prefixes without typing, the learner builds a short German phrase from
   shuffled words and one or two extra tiles. It has its own ladder from the next day. For now only the reference
   order counts, ignoring final punctuation and the case of the first word. A missing English prompt hides the
@@ -335,6 +338,11 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
 - Whether the licence of the dictionary data (CC BY-SA 4.0) and the App Store's terms go together has not been
   settled.
 - Typed answers and answers checked by the model in the trainer.
-- Word sets downloaded from a server: public sets for everyone, personal ones behind a key. Planned, not built.
-  Today a set that does not ship with the app reaches the phone as a file.
+- Word sets downloaded from a server: public sets for everyone, personal ones behind a key. The server side is
+  laid out, the app does not download yet; today a set that does not ship with the app reaches the phone as a file.
+  The server holds no code and hands out static files: a catalog (`catalog.json`: id, revision, format, title,
+  number of units, path, size and sha256 of every set file) and the set files themselves.
+  `scripts/make-catalog.py` writes them. Only demo sets go public, and only as committed. A key's sets come only
+  with that key, sent in the `Authorization` header, never in a URL; without it the answer is 404, and nothing keeps
+  a copy of such an answer.
 - A review of the model-prepared content by a person.
