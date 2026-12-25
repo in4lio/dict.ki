@@ -11,6 +11,17 @@
 - tschüss — пока
 - auf Wiedersehen — до свидания
 
+### Fragen und Antworten — Вопросы и ответы — Questions and answers
+
+- ja — да
+- nein — нет
+- nicht — не
+- kein — никакой, не (при существительном)
+- wer — кто
+- wo — где
+- wann — когда
+- wie viel — сколько
+
 ### Ich stelle mich vor — Я представляюсь — Introducing myself
 
 - der Vorname, -n — имя
