@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(TrainerModel.self) private var trainer
+    @Environment(SetCatalog.self) private var catalog
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @AppStorage(TrainerSound.silentKey) private var silentStudy = false
@@ -97,6 +98,8 @@ struct SettingsScreen: View {
                     Text(question.message(model))
                 }
                 .task { await model.refreshStatuses() }
+                // The catalog of word sets on the server, read when Settings opens; never in the background.
+                .task { await catalog.refresh() }
                 // The sets are read here when the trainer has not read them yet, and again when their folder changed.
                 .onAppear {
                     trainer.load(lang: model.lang)

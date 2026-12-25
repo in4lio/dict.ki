@@ -3,12 +3,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The trainer's word sets in Settings, built like the list of models: a row for each set with its one action at the
-/// right edge. A set the app ships with can be hidden and shown again; a set added from a file can be deleted, and the
-/// progress of its words stays. The last row adds a set from a file. The owner wanted this here, not a swipe on the
-/// trainer's page (19 December 2026).
+/// right edge. A set the app ships with can be hidden and shown again; a set added from a file or downloaded can be
+/// deleted, and the progress of its words stays. The sets of the catalog of the server that the phone lacks stand among
+/// them with a button that downloads them, and a set the catalog has in a newer revision gets a button that updates it
+/// (the plan of the server, decided 25 December 2026: the catalog is in Settings, in this section). The last row adds a
+/// set from a file. The owner wanted this here, not a swipe on the trainer's page (19 December 2026).
 struct WordSetsSection: View {
     @Environment(AppModel.self) private var app
     @Environment(TrainerModel.self) private var trainer
+    @Environment(SetCatalog.self) private var catalog
     @Environment(\.theme) private var theme
     /// What became of a file of a set, or why a set was not deleted. Settings shows it: a row that is scrolled away or
     /// gone could not.
@@ -22,25 +25,77 @@ struct WordSetsSection: View {
         let namesakes = Self.repeated(sets.filter { !$0.isBroken }) { [$0.title, String($0.builtIn)] }
         // One section for each level, as on the trainer's page, "Word sets · B2" and "Word sets · A1"; the last one
         // ends with the row that adds a set, and the footer.
-        let found = LevelGroup.make(sets, level: \.level)
-        let groups = found.isEmpty ? [LevelGroup<TrainerModel.ListedSet>(level: nil, items: [])] : found
+        let found = LevelGroup.make(Self.items(sets, catalog.entries, trainer: trainer), level: \.level)
+        let groups = found.isEmpty ? [LevelGroup<Item>(level: nil, items: [])] : found
         ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
             let last = index == groups.count - 1
             Section {
-                ForEach(group.items) { set in
-                    WordSetRow(set: set, showsID: alike.contains(set.id), namesID: alike.contains(set.id) || namesakes.contains(set.id),
-                               note: $note)
+                ForEach(group.items) { item in
+                    switch item {
+                    case .listed(let set, let update):
+                        WordSetRow(set: set, update: update, showsID: alike.contains(set.id),
+                                   namesID: alike.contains(set.id) || namesakes.contains(set.id), note: $note)
+                    case .offered(let entry):
+                        CatalogSetRow(entry: entry, note: $note)
+                    }
                 }
                 if last { AddSetRow(note: $note).id(Self.lastRow) }
             } header: {
                 Text(Self.heading(group.level, first: index == 0, app: app))
             } footer: {
                 if last {
-                    Text(app.t("Встроенный набор можно только скрыть. Набор из файла удаляется, но прогресс его слов остаётся: если снова добавить файл, набор вернётся с прогрессом.",
-                               "A built-in set can only be hidden. A set from a file is deleted, but the progress of its words stays: add the file again and the set comes back with it."))
+                    Text(app.t("Встроенный набор можно только скрыть. Набор из файла или из каталога удаляется, но прогресс его слов остаётся: добавьте или загрузите набор снова, и он вернётся с прогрессом.",
+                               "A built-in set can only be hidden. A set from a file or from the catalog is deleted, but the progress of its words stays: add or download the set again and it comes back with it.")
+                         + (catalogNote.map { "\n\n" + $0 } ?? ""))
                 }
             }
             .listRowBackground(theme.surface)
+        }
+    }
+
+    /// A row of the section: a set the phone has, with the catalog's newer revision of it when there is one, or a set of
+    /// the catalog the phone lacks.
+    enum Item: Identifiable {
+        case listed(TrainerModel.ListedSet, update: TrainerCatalog.Entry?)
+        case offered(TrainerCatalog.Entry)
+
+        var id: String {
+            switch self {
+            case .listed(let set, _): return set.id
+            case .offered(let entry): return "catalog:" + entry.id
+            }
+        }
+
+        var level: String? {
+            switch self {
+            case .listed(let set, _): return set.level
+            case .offered(let entry): return entry.level
+            }
+        }
+    }
+
+    /// The sets of the phone in their order, then the sets of the catalog the phone has in no revision, in the
+    /// catalog's order. Until the trainer has read the sets nothing of the catalog is offered: every set would look
+    /// missing.
+    static func items(_ sets: [TrainerModel.ListedSet], _ entries: [TrainerCatalog.Entry], trainer: TrainerModel) -> [Item] {
+        guard trainer.setsRead else { return sets.map { .listed($0, update: nil) } }
+        let catalog = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let items: [Item] = sets.map { set in
+            guard !set.isBroken, let entry = catalog[set.id],
+                  TrainerCatalog.state(of: entry, phone: trainer.phoneRevision(of: set.id)) == .newer else { return .listed(set, update: nil) }
+            return .listed(set, update: entry)
+        }
+        let offered = entries.filter { entry in trainer.phoneRevision(of: entry.id) == nil && !sets.contains { $0.id == entry.id } }
+        return items + offered.map { .offered($0) }
+    }
+
+    /// Why the catalog is missing, when its reading failed and nothing was read before.
+    private var catalogNote: String? {
+        guard catalog.catalog == nil, let failure = catalog.failure else { return nil }
+        switch failure {
+        case .network: return app.t("Каталог наборов не открылся: нет связи с сервером.", "The catalog of sets did not open: no connection to the server.")
+        case .newerFormat: return app.t("Каталог наборов сделан для более новой версии приложения.", "The catalog of sets is made for a newer version of the app.")
+        case .damaged: return app.t("Каталог наборов не прочитался.", "The catalog of sets could not be read.")
         }
     }
 
@@ -96,6 +151,8 @@ struct WordSetRow: View {
     @Environment(TrainerModel.self) private var trainer
     @Environment(\.theme) private var theme
     let set: TrainerModel.ListedSet
+    /// The catalog's newer revision of the set: the row gets a button that downloads it.
+    let update: TrainerCatalog.Entry?
     /// Another row reads the same, so this one shows the set's id in its caption.
     let showsID: Bool
     /// Another set of the same kind has this title, so the question and VoiceOver name the set's id.
@@ -117,13 +174,17 @@ struct WordSetRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(set.title)
                     .foregroundStyle(hidden ? theme.placeholder : Color.primary)
-                Text(showsID ? Self.caption(set, app: app) + " · " + set.id : Self.caption(set, app: app))
+                Text(captionText)
                     .font(.caption)
                     .foregroundStyle(trouble ? Color.red : hidden ? theme.placeholder : theme.secondaryInk)
             }
             // VoiceOver reads the title and the caption together; the action stays a button of its own.
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
+            if let update {
+                SetDownloadButton(entry: update, icon: "arrow.down.circle",
+                                  label: app.t("Обновить набор \(name(set))", "Update the set \(name(set))"), note: $note)
+            }
             if let action { button(action) }
         }
         .confirmationDialog(
@@ -138,9 +199,18 @@ struct WordSetRow: View {
         } message: { listed in
             Text(listed.isBroken
                  ? app.t("Файл не открылся, тренажёр его не показывает.", "The file did not open, and the trainer does not show it.")
+                 : listed.fromCatalog
+                 ? app.t("Прогресс сохранится. Чтобы вернуть набор, загрузите его снова.", "The progress is kept. To bring the set back, download it again.")
                  : app.t("Прогресс сохранится. Чтобы вернуть набор, снова добавьте его файл.", "The progress is kept. To bring the set back, add its file again."))
         }
         .onAppear { if Automation.value("-autosetdelete") == set.id, action == .delete { deleting = set } }
+    }
+
+    /// The caption, with the set's id when another row reads the same, and a word when the catalog has a newer revision.
+    private var captionText: String {
+        var text = showsID ? Self.caption(set, app: app) + " · " + set.id : Self.caption(set, app: app)
+        if update != nil { text += app.t(" · есть обновление", " · update available") }
+        return text
     }
 
     /// The set's title, with its id when another set has that title, so that the question and VoiceOver tell them apart.
@@ -176,8 +246,10 @@ struct WordSetRow: View {
     static func caption(_ set: TrainerModel.ListedSet, app: AppModel) -> String {
         let words = WordCount.text(set.words, lang: app.lang)
         switch set.state {
+        case .shown where set.builtIn:
+            return set.updated ? app.t("встроенный, обновлён · \(words)", "built-in, updated · \(words)") : app.t("встроенный · \(words)", "built-in · \(words)")
         case .shown:
-            return set.builtIn ? app.t("встроенный · \(words)", "built-in · \(words)") : app.t("из файла · \(words)", "from a file · \(words)")
+            return set.fromCatalog ? app.t("из каталога · \(words)", "from the catalog · \(words)") : app.t("из файла · \(words)", "from a file · \(words)")
         case .hidden:
             return app.t("скрыт · \(words)", "hidden · \(words)")
         case .clashing(let other):
@@ -215,6 +287,111 @@ struct WordSetRow: View {
         .buttonStyle(.borderless)
         .tint(theme.tint)
         .accessibilityLabel(label)
+    }
+}
+
+/// A set of the catalog of the server that the phone lacks: its title, what it is, and a button that downloads it. A set
+/// of a newer format than this version of the app reads is listed without the button.
+private struct CatalogSetRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.theme) private var theme
+    let entry: TrainerCatalog.Entry
+    @Binding var note: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.de)
+                Text(caption).font(.caption).foregroundStyle(theme.secondaryInk)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            if entry.readable {
+                SetDownloadButton(entry: entry, icon: "icloud.and.arrow.down",
+                                  label: app.t("Загрузить набор \(entry.de)", "Download the set \(entry.de)"), note: $note)
+            }
+        }
+    }
+
+    private var caption: String {
+        guard entry.readable else { return app.t("нужна более новая версия приложения", "needs a newer version of the app") }
+        let words = WordCount.text(entry.units, lang: app.lang)
+        let size = entry.size < 1_000_000 ? app.t("\(max(entry.size / 1000, 1)) КБ", "\(max(entry.size / 1000, 1)) KB")
+            : String(format: app.t("%.1f МБ", "%.1f MB"), Double(entry.size) / 1_000_000)
+        return app.t("в каталоге · \(words) · \(size)", "in the catalog · \(words) · \(size)")
+    }
+}
+
+/// The button that downloads a set of the catalog, or its newer revision, in the slot at the right edge; a spinner in
+/// its place while the file comes. The set is checked against the catalog and taken as a file opened on the phone is.
+/// Nothing is said when it is added or updated, as the row shows it; anything else Settings says in its alert.
+struct SetDownloadButton: View {
+    @Environment(AppModel.self) private var app
+    @Environment(TrainerModel.self) private var trainer
+    @Environment(SetCatalog.self) private var catalog
+    @Environment(\.theme) private var theme
+    let entry: TrainerCatalog.Entry
+    let icon: String
+    let label: String
+    @Binding var note: String?
+    @ScaledMetric(relativeTo: .body) private var slot: CGFloat = 32
+
+    var body: some View {
+        let size = max(slot, 32)
+        Group {
+            if catalog.downloading.contains(entry.id) {
+                ProgressView().frame(width: size, height: size)
+                    .accessibilityLabel(app.t("Набор \(entry.de) загружается", "The set \(entry.de) is downloading"))
+            } else {
+                Button { start() } label: {
+                    Image(systemName: icon).frame(width: size, height: size).tapArea(6)
+                }
+                .buttonStyle(.borderless)
+                .tint(theme.tint)
+                .accessibilityLabel(label)
+            }
+        }
+        // `-autosetdownload <set>` taps it once a launch, where nothing can tap.
+        .onAppear {
+            if Automation.value("-autosetdownload") == entry.id, !Self.tapped {
+                Self.tapped = true
+                start()
+            }
+        }
+    }
+
+    @MainActor private static var tapped = false
+
+    private func start() {
+        Task {
+            let said = await Self.download(entry, catalog: catalog, trainer: trainer, app: app)
+            if let said { note = said }
+        }
+    }
+
+    /// Downloads a set and takes it. -> what Settings says, or nil when the row says it.
+    static func download(_ entry: TrainerCatalog.Entry, catalog: SetCatalog, trainer: TrainerModel, app: AppModel) async -> String? {
+        let failed = app.t("Набор «\(entry.de)» не загрузился: ", "The set “\(entry.de)” did not download: ")
+        do {
+            let (bytes, file) = try await catalog.download(entry)
+            let outcome = trainer.addDownloaded(bytes, file)
+            switch outcome {
+            case .added, .updated: return nil
+            default: return outcome.message(app)
+            }
+        } catch is CancellationError {
+            return nil
+        } catch TrainerSetError.newerFormat {
+            return failed + app.t("он сделан для более новой версии приложения.", "it is made for a newer version of the app.")
+        } catch is TrainerSetError {
+            return failed + app.t("файл набора повреждён.", "the file of the set is damaged.")
+        } catch is TrainerCatalogError {
+            return failed + app.t("пришёл не тот файл, что в каталоге.", "the file that came is not the one in the catalog.")
+        } catch SetCatalog.Failure.damaged {
+            return failed + app.t("пришёл не тот файл, что в каталоге.", "the file that came is not the one in the catalog.")
+        } catch {
+            return failed + app.t("нет связи с сервером.", "no connection to the server.")
+        }
     }
 }
 

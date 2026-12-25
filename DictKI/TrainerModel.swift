@@ -4,8 +4,9 @@ import Foundation
 import Observation
 
 /// The trainer's state in the app: the word sets and the learner's progress, saved after every change.
-/// The sets are the files the app ships with (DictKI/Resources/*.wortschatz) and files opened on the phone, kept in
-/// Application Support/Sets; `TrainerLibrary` decides which copy of a set is shown. Settings lists them all: a set the
+/// The sets are the files the app ships with (DictKI/Resources/*.wortschatz) and files opened on the phone or downloaded
+/// from the catalog of the server (`SetCatalog`), kept in Application Support/Sets; `TrainerLibrary` decides which copy
+/// of a set is shown. Settings lists them all: a set the
 /// app ships with can be hidden and shown again, the phone's copy of any other set can be deleted. The progress stays,
 /// so a set that comes back has it.
 /// Reading the sets never deletes progress: an exercise the shown copy of a set lacks only waits
@@ -50,12 +51,19 @@ final class TrainerModel {
     private var clashing: [TrainerSetFile] = []
     /// The folder of sets and the hidden sets as they were when the sets were read last.
     private var readState: String?
+    /// The sets whose copy on the phone came from the catalog of the server, not from a file: Settings says so, and
+    /// how to bring the set back after it is deleted.
+    private var catalogSets: Set<String> {
+        didSet { UserDefaults.standard.set(catalogSets.sorted(), forKey: Self.catalogKey) }
+    }
     private let progressURL = URL.applicationSupportDirectory.appending(path: "trainer-progress.json")
     private let setsFolder = URL.applicationSupportDirectory.appending(path: "Sets", directoryHint: .isDirectory)
     private static let hiddenKey = "trainerHiddenSets"
+    private static let catalogKey = "trainerCatalogSets"
 
     init() {
         hiddenSets = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
+        catalogSets = Set(UserDefaults.standard.stringArray(forKey: Self.catalogKey) ?? [])
         try? FileManager.default.createDirectory(at: progressURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard let saved = try? Data(contentsOf: progressURL) else { return }    // no file yet
         do {
@@ -222,6 +230,22 @@ final class TrainerModel {
         } catch {
             return .refused(error as? TrainerSetError ?? .unreadable)
         }
+        return take(bytes, file, fromCatalog: false)
+    }
+
+    /// Takes a set downloaded from the catalog of the server and checked against it (`TrainerCatalog.set`), as a file
+    /// opened on the phone is taken.
+    func addDownloaded(_ bytes: Data, _ file: TrainerSetFile) -> ImportOutcome {
+        take(bytes, file, fromCatalog: true)
+    }
+
+    /// The highest revision of a set the phone has, the app's own copy and the phone's together, hidden or not; nil when
+    /// it has none. The catalog compares its revision with it.
+    func phoneRevision(of id: String) -> Int? {
+        ((builtIn?.files ?? []) + imported.map(\.file)).filter { $0.id == id }.map(\.revision).max()
+    }
+
+    private func take(_ bytes: Data, _ file: TrainerSetFile, fromCatalog: Bool) -> ImportOutcome {
         // The folder as it is now: a copy that did not open when the sets were read last may open now.
         read()
         let shipped = builtInSets().files
@@ -256,6 +280,7 @@ final class TrainerModel {
             try? FileManager.default.removeItem(at: old.url)
         }
         hiddenSets.remove(file.id)
+        if fromCatalog { catalogSets.insert(file.id) } else { catalogSets.remove(file.id) }
         read()
         return newest == nil ? .added(file) : .updated(file)
     }
@@ -319,6 +344,12 @@ final class TrainerModel {
         let copies: [Copy]
         /// "A1", "B2", when the set names its level; Settings groups the sets by it, as the trainer does.
         var level: String? = nil
+        /// The revision of the copy the trainer shows.
+        var revision: Int = 0
+        /// The phone's copy came from the catalog of the server.
+        var fromCatalog = false
+        /// The app ships with the set, and the trainer shows a newer copy of it the phone holds.
+        var updated = false
 
         struct Copy: Equatable {
             let url: URL
@@ -330,6 +361,9 @@ final class TrainerModel {
             return false
         }
     }
+
+    /// Whether the sets have been read (`load`): until then the app's own sets are not known either.
+    var setsRead: Bool { builtIn != nil }
 
     /// Every set, the hidden ones in their places, in the trainer's order; then the files that did not open. Empty
     /// until the sets are read (`load`).
@@ -350,7 +384,10 @@ final class TrainerModel {
             if let shown = mine.firstIndex(where: { $0.file == entry.file }) { mine.append(mine.remove(at: shown)) }
             let copies = mine.map { copy($0.url) }
             return ListedSet(id: entry.id, title: entry.file.node.de, words: entry.file.units.count,
-                             builtIn: entry.hasBuiltIn, state: state, brokenFile: nil, copies: entry.hasBuiltIn ? [] : copies, level: entry.file.level)
+                             builtIn: entry.hasBuiltIn, state: state, brokenFile: nil, copies: entry.hasBuiltIn ? [] : copies,
+                             level: entry.file.level, revision: entry.file.revision,
+                             fromCatalog: entry.hasImported && catalogSets.contains(entry.id),
+                             updated: entry.hasBuiltIn && !entry.isBuiltIn)
         }
         let files = brokenFiles.map {
             ListedSet(id: "file:" + $0.url.lastPathComponent, title: $0.url.deletingPathExtension().lastPathComponent, words: 0,
@@ -397,7 +434,10 @@ final class TrainerModel {
             throw SetChanged()
         }
         for copy in set.copies { try FileManager.default.removeItem(at: copy.url) }
-        if set.brokenFile == nil { hiddenSets.remove(set.id) }
+        if set.brokenFile == nil {
+            hiddenSets.remove(set.id)
+            catalogSets.remove(set.id)
+        }
     }
 
     // MARK: Reading

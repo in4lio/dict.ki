@@ -128,11 +128,16 @@ public struct TrainerSetFile: Sendable, Equatable {
         (scalar.isASCII && CharacterSet.alphanumerics.contains(scalar)) || "_.-".unicodeScalars.contains(scalar)
     }
 
+    /// The id of a set: up to 100 ASCII letters, digits, "_", "." and "-", the first neither "." nor "-". The catalog
+    /// of the server names its sets by such ids too (`TrainerCatalog`).
+    static func isSetID(_ id: String) -> Bool {
+        guard id.count <= 100, let first = id.unicodeScalars.first, first != ".", first != "-" else { return false }
+        return id.unicodeScalars.allSatisfy(isNameScalar)
+    }
+
     /// What breaks the rules of a file of a set, or nil.
     private var problem: String? {
-        guard id.count <= 100, let first = id.unicodeScalars.first, first != ".", first != "-",
-              id.unicodeScalars.allSatisfy(Self.isNameScalar)
-        else { return "the id \"\(id)\" is not letters, digits, \"_\", \".\" and \"-\"" }
+        guard Self.isSetID(id) else { return "the id \"\(id)\" is not letters, digits, \"_\", \".\" and \"-\"" }
         guard node.id == id else { return "the set is \"\(node.id)\", the file says \"\(id)\"" }
         guard revision >= 1 else { return "revision \(revision)" }
         if let level, !Self.isLevel(level) { return "the level \"\(level)\" is not one of A1 to C2" }

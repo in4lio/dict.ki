@@ -52,8 +52,8 @@ Every word is practised in a sentence — first I pick its meaning, then the Ger
 options are look-alikes from the same set, the same chapter first, so guessing doesn’t help, and anything I miss
 comes back before the session ends.
 
-The app comes with word sets for level A1, and more will load online soon. The sets aren't in this repository, so
-an app built from it starts with an empty trainer.
+The app comes with word sets for level A1, and Settings downloads new sets and updates from my server. The sets
+aren't in this repository, so an app built from it starts with an empty trainer and gets them there.
 
 <p>
   <img src="docs/screenshots/word-card.png" width="19%" alt="The word card for die Arbeit with its meanings and forms">
