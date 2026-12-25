@@ -5,6 +5,7 @@ struct LookupScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(TrainerModel.self) private var trainer
     @Environment(SetCatalog.self) private var catalog
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showSettings = false
     /// The number of the last link opened when Settings began to close: closing drops the links up to it, and a link
     /// opened during the closing waits for Settings to open again.
@@ -96,6 +97,11 @@ struct LookupScreen: View {
             }
             // Only when it closes: a link opened during the closing opens Settings again, and must not lift the bound.
             .onChange(of: showSettings) { _, shown in if !shown { settingsClosedAt = catalog.lastArrival } }
+            // Nothing goes to the network in the background: leaving the app stops the downloads, as closing Settings
+            // does, and the readings of the catalogs, and nothing new begins until the app is back.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { catalog.pause() } else if phase == .active { catalog.resume() }
+            }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .trainer: TrainerScreen(path: $path)

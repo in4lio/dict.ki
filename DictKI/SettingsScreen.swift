@@ -7,7 +7,6 @@ struct SettingsScreen: View {
     @Environment(SetCatalog.self) private var catalog
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(TrainerSound.silentKey) private var silentStudy = false
     /// What became of a file of a set, or why a set was not deleted (`WordSetsSection`).
     @State private var setsNote: String?
@@ -140,9 +139,6 @@ struct SettingsScreen: View {
                     // the next link that came, if any, follows
                     catalog.finishArrival(arrival)
                 }
-                // Nothing goes to the network in the background: leaving the app stops the downloads, as closing Settings
-                // does, and the readings of the catalogs.
-                .onChange(of: scenePhase) { _, phase in if phase == .background { catalog.pause() } }
                 // The sets are read here when the trainer has not read them yet, and again when their folder changed.
                 .onAppear {
                     trainer.load(lang: model.lang)

@@ -61,6 +61,7 @@ final class SetCatalog {
     /// The sets of the downloads under way that have not been taken yet. They are not hidden or deleted meanwhile: the
     /// download would bring them back.
     private(set) var queued: Set<String> = []
+    private var paused = false
     @ObservationIgnored private var current: Task<Void, Never>?
     @ObservationIgnored private var readTask: Task<Void, Never>?
     /// How many readings have begun, and the number of the last one that ended. A reading reads the links kept when it
@@ -150,9 +151,13 @@ final class SetCatalog {
         if !links.contains(name) { links.append(name) }
         arrivedAt[name] = readingsBegun
         forgotten.remove(name)
-        if !arrivals.dropFirst().contains(where: { $0.name == name }) {
-            arrivalsMade += 1
-            arrivals.append(Arrival(name: name, number: arrivalsMade))
+        // a link that waits keeps its place with a new number, which closing Settings counts as new (`cancelDownloads`)
+        arrivalsMade += 1
+        let arrival = Arrival(name: name, number: arrivalsMade)
+        if let waiting = arrivals.indices.dropFirst().first(where: { arrivals[$0].name == name }) {
+            arrivals[waiting] = arrival
+        } else {
+            arrivals.append(arrival)
         }
     }
 
@@ -166,7 +171,7 @@ final class SetCatalog {
     /// Not while a download runs either: a set that comes while the catalogs are read is refused, as it may be gone from
     /// them (`read(for:)` waits for the download).
     func refresh() {
-        guard !reading, downloading == nil, !ProcessInfo.processInfo.arguments.contains("-autocatalogoff") else { return }
+        guard !paused, !reading, downloading == nil, !ProcessInfo.processInfo.arguments.contains("-autocatalogoff") else { return }
         reading = true
         readingsBegun += 1
         let number = readingsBegun
@@ -194,10 +199,13 @@ final class SetCatalog {
                 links.removeAll { $0 == name }
                 forgotten.insert(name)
             }
-            // Past the limit the oldest links go: only once this reading has read every link kept, each of them found,
-            // so that a new one the server does not have, or that did not answer, never pushes out one that works; and
-            // never a link whose sets Settings is about to bring.
-            if links.allSatisfy({ catalogs[.link($0)] != nil }) {
+            // Past the limit the oldest links go: only once this reading has found each link opened in this launch, and
+            // begun after it was opened last, so that a new one the server does not have, or that did not answer, never
+            // pushes out one that works; and never a link whose sets Settings is about to bring. A link kept from before
+            // was found then, and an old one that fails holds nothing up.
+            if links.allSatisfy({ name in
+                arrivedAt[name].map { catalogs[.link(name)] != nil && number > $0 } ?? true
+            }) {
                 let waiting = Set(arrivals.map(\.name))
                 while links.count > Self.maxLinks, let oldest = links.firstIndex(where: { !waiting.contains($0) }) {
                     links.remove(at: oldest)
@@ -227,9 +235,15 @@ final class SetCatalog {
 
     /// Reads the catalogs when Settings opens, once a download still under way, a cancelled one that has not stopped
     /// yet, has ended: a reading is not begun while it runs.
+    /// A reading under way is waited for and does instead, unless it was cancelled.
     func refreshWhenIdle() async {
-        while downloading != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
-        guard !Task.isCancelled else { return }
+        let before = lastReading
+        while !Task.isCancelled {
+            if let readTask { await readTask.value; continue }
+            if downloading != nil { try? await Task.sleep(for: .milliseconds(200)); continue }
+            break
+        }
+        guard !Task.isCancelled, lastReading == before else { return }
         refresh()
     }
 
@@ -238,7 +252,7 @@ final class SetCatalog {
 
     /// Whether a set can be downloaded now: not while another downloads, nor while the catalogs are read, as the set may
     /// be gone from them.
-    var canDownload: Bool { downloading == nil && !reading }
+    var canDownload: Bool { downloading == nil && !reading && !paused }
 
     /// Downloads the files of sets one after another and checks each against its catalog: its size, its sha256, a file
     /// of a set that keeps the rules, that set in that revision, and still so in the catalog. `take` gets the bytes and
@@ -294,10 +308,16 @@ final class SetCatalog {
         arrivals.removeAll { $0.number <= last ?? .max }
     }
 
-    /// Stops everything that goes to the network, the readings of the catalogs too: the app left the foreground.
+    /// Stops everything that goes to the network, the readings of the catalogs too, and begins nothing new until
+    /// `resume`: the app left the foreground. The app calls both, whether Settings is open or not.
     func pause() {
+        paused = true
         cancelDownloads()
         readTask?.cancel()
+    }
+
+    func resume() {
+        paused = false
     }
 
     private static func failure(_ error: Error) -> Failure {
