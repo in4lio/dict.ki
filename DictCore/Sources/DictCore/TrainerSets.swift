@@ -116,13 +116,12 @@ public struct TrainerSetFile: Sendable, Equatable {
         }
     }
 
-    /// A level is one line of 1 to 16 characters, without spaces at its ends: a heading, not a text.
-    /// scripts/make-catalog.py takes the same (`LEVEL`).
-    static func isLevel(_ level: String) -> Bool {
-        let breaks: (Unicode.Scalar) -> Bool = { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) || $0 == "\u{2028}" || $0 == "\u{2029}" }
-        return (1...16).contains(level.unicodeScalars.count) && !level.unicodeScalars.contains(where: breaks)
-            && level.trimmingCharacters(in: .whitespaces) == level
-    }
+    /// The levels a set may name, as scripts/build-wortschatz.py and scripts/make-catalog.py take them (`LEVELS`). A
+    /// free text could hold invisible characters, an empty heading or two headings that look the same (Astra's review
+    /// of 25 December 2026).
+    static let levels: Set<String> = ["A1", "A2", "B1", "B2", "C1", "C2"]
+
+    static func isLevel(_ level: String) -> Bool { levels.contains(level) }
 
     /// The letters of the id of a set or a unit: ASCII letters and digits, "_", "." and "-".
     private static func isNameScalar(_ scalar: Unicode.Scalar) -> Bool {
@@ -136,7 +135,7 @@ public struct TrainerSetFile: Sendable, Equatable {
         else { return "the id \"\(id)\" is not letters, digits, \"_\", \".\" and \"-\"" }
         guard node.id == id else { return "the set is \"\(node.id)\", the file says \"\(id)\"" }
         guard revision >= 1 else { return "revision \(revision)" }
-        if let level, !Self.isLevel(level) { return "the level \"\(level)\" is not one short line" }
+        if let level, !Self.isLevel(level) { return "the level \"\(level)\" is not one of A1 to C2" }
         guard !units.isEmpty else { return "the set has no units" }
         var own = Set<String>()
         for unit in units {

@@ -48,8 +48,8 @@ PUBLIC_NAMESPACES = ('demo',)
 CATALOG_FORMAT = 1
 # The set file format the app reads (TrainerSetFile.format) and the largest file it reads (TrainerSetFile.maxBytes).
 SET_FORMATS = (2,)
-# a level as the app takes it: one line of 1 to 16 characters
-LEVEL = re.compile(r'[^\x00-\x1f\x7f-\x9f\u2028\u2029]{1,16}')
+# the levels a set may name, as the app and build-wortschatz.py take them
+LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 MAX_BYTES = 32 << 20
 KEY_NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,31}')
 # The value of the Caddy map for a request without a known key (private/server/dictki.caddy): never a key's name.
@@ -99,9 +99,9 @@ def read_set(path):
     title = {lang: node.get(lang) for lang in ('de', 'ru', 'en') if isinstance(node.get(lang), str) and node[lang].strip()}
     if 'de' not in title or 'ru' not in title:
         raise Refused('%s: the set has no title in German and Russian' % name)
-    # The level is optional, a short line such as "A1"; the app refuses a set with any other (TrainerSetFile).
+    # The level is optional, one of A1 to C2; the app refuses a set with any other (TrainerSetFile).
     level = doc.get('level')
-    if level is not None and not (isinstance(level, str) and LEVEL.fullmatch(level) and level.strip() == level):
+    if level is not None and level not in LEVELS:
         raise Refused('%s: no valid level' % name)
     entry = {
         'id': set_id,
@@ -262,7 +262,7 @@ def self_test():
         put(leveled, 'e.wortschatz', dict(set_doc('e'), level='A1'))
         expect(catalog(leveled, False)[0]['sets'][0].get('level') == 'A1' and 'level' not in first,
                'a level goes into the catalog, and a set without one has none there')
-        for wrong in ('', ' A1', 'A1\nA2', 'A' * 17, 1):
+        for wrong in ('', ' A1', 'a1', 'B3', 'A1\nA2', 'A1\u200b', '\ud800', 'A' * 17, 1, ['A1']):
             put(bad, 'c.wortschatz', dict(set_doc('c'), level=wrong))
             expect('valid level' in (refused(lambda: catalog(bad, False)) or ''), 'a level of %r is refused, as by the app' % (wrong,))
         put(bad, 'c.wortschatz', set_doc('c', revision=0))

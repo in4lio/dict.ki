@@ -52,9 +52,9 @@ enum TrainerSetsCheck {
                && (try? TrainerSetFile(data: file("themen", units: two)))?.namespace == "",
                "a file of a set that keeps the rules opens, and its namespace is what stands before the last dot")
         expect(opened?.level == nil && (try? TrainerSetFile(data: file("demo.a", units: two, level: "A1")))?.level == "A1"
-               && ["", " A1", "A1\nA2", "A1\u{2028}", String(repeating: "A", count: 17)].allSatisfy { damaged(file("demo.a", units: two, level: $0)) }
+               && ["", " A1", "a1", "B3", "A1\nA2", "A1\u{200B}", "\u{2060}", String(repeating: "A", count: 17)].allSatisfy { damaged(file("demo.a", units: two, level: $0)) }
                && damaged(file("demo.a", units: two, level: 1)),
-               "a set names its level in one short line or not at all")
+               "a set names its level, one of A1 to C2, or none")
         // The shipped sets exercise only the older choice of tenses.
         func checkForms(_ wrong: [String]?) -> Bool {
             var tenses: [String: Any] = ["present": "wächst", "past": "wuchs", "perfect": "ist gewachsen",
