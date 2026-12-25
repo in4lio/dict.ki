@@ -105,7 +105,7 @@ struct SettingsScreen: View {
                 }
                 .task { await model.refreshStatuses() }
                 // The catalogs of word sets on the server, read when Settings opens; never in the background.
-                .task { catalog.refresh() }
+                .task { await catalog.refreshWhenIdle() }
                 // A link to sets just opened (LookupScreen): the list goes to the word sets, and once the catalogs are
                 // read, the link's sets that the phone lacks or has in an older revision come one after another, as
                 // their buttons would bring them. Closing Settings stops it, as it stops a download.
@@ -141,8 +141,8 @@ struct SettingsScreen: View {
                     catalog.finishArrival(arrival)
                 }
                 // Nothing goes to the network in the background: leaving the app stops the downloads, as closing Settings
-                // does.
-                .onChange(of: scenePhase) { _, phase in if phase == .background { catalog.cancelDownloads() } }
+                // does, and the readings of the catalogs.
+                .onChange(of: scenePhase) { _, phase in if phase == .background { catalog.pause() } }
                 // The sets are read here when the trainer has not read them yet, and again when their folder changed.
                 .onAppear {
                     trainer.load(lang: model.lang)

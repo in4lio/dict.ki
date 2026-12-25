@@ -6,6 +6,9 @@ struct LookupScreen: View {
     @Environment(TrainerModel.self) private var trainer
     @Environment(SetCatalog.self) private var catalog
     @State private var showSettings = false
+    /// The number of the last link opened when Settings began to close: closing drops the links up to it, and a link
+    /// opened during the closing waits for Settings to open again.
+    @State private var settingsClosedAt = 0
     /// What became of the files of word sets opened from Files or by AirDrop, until an alert shows it.
     @State private var importNotes: [String] = []
     /// The notes of the alert on screen. An alert keeps its text once it is up, so notes that come meanwhile wait for
@@ -88,7 +91,11 @@ struct LookupScreen: View {
                 .sharedBackgroundVisibility(.hidden)
             }
             // Closing Settings cancels a download under way (SetCatalog.cancelDownloads).
-            .sheet(isPresented: $showSettings, onDismiss: { catalog.cancelDownloads() }) { SettingsScreen().environment(\.theme, theme).tint(theme.controlTint) }
+            .sheet(isPresented: $showSettings, onDismiss: { catalog.cancelDownloads(arrivalsUpTo: settingsClosedAt) }) {
+                SettingsScreen().environment(\.theme, theme).tint(theme.controlTint)
+            }
+            // Only when it closes: a link opened during the closing opens Settings again, and must not lift the bound.
+            .onChange(of: showSettings) { _, shown in if !shown { settingsClosedAt = catalog.lastArrival } }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .trainer: TrainerScreen(path: $path)

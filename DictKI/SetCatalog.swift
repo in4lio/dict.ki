@@ -174,6 +174,12 @@ final class SetCatalog {
         let addresses = sources.map(address(of:))
         readTask = Task {
             let results = await Self.readAll(addresses, session: session)
+            // stopped when the app left the foreground (`pause`): what came is not taken, and the next reading begins anew
+            if Task.isCancelled {
+                reading = false
+                readTask = nil
+                return
+            }
             var catalogs: [Source: TrainerCatalog] = [:]
             var failures: [Source: Failure] = [:]
             for (source, result) in zip(sources, results) {
@@ -188,9 +194,10 @@ final class SetCatalog {
                 links.removeAll { $0 == name }
                 forgotten.insert(name)
             }
-            // Past the limit the oldest links go: only once this reading has read every link kept, so that one the server
-            // does not have has gone first, and never a link whose sets Settings is about to bring.
-            if links.allSatisfy({ sources.contains(.link($0)) }) {
+            // Past the limit the oldest links go: only once this reading has read every link kept, each of them found,
+            // so that a new one the server does not have, or that did not answer, never pushes out one that works; and
+            // never a link whose sets Settings is about to bring.
+            if links.allSatisfy({ catalogs[.link($0)] != nil }) {
                 let waiting = Set(arrivals.map(\.name))
                 while links.count > Self.maxLinks, let oldest = links.firstIndex(where: { !waiting.contains($0) }) {
                     links.remove(at: oldest)
@@ -217,6 +224,17 @@ final class SetCatalog {
             guard readTask != nil else { return }    // nothing is read (-autocatalogoff)
         }
     }
+
+    /// Reads the catalogs when Settings opens, once a download still under way, a cancelled one that has not stopped
+    /// yet, has ended: a reading is not begun while it runs.
+    func refreshWhenIdle() async {
+        while downloading != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+        guard !Task.isCancelled else { return }
+        refresh()
+    }
+
+    /// The number of the last link opened, for `cancelDownloads(arrivalsUpTo:)`.
+    var lastArrival: Int { arrivalsMade }
 
     /// Whether a set can be downloaded now: not while another downloads, nor while the catalogs are read, as the set may
     /// be gone from them.
@@ -269,9 +287,17 @@ final class SetCatalog {
     /// Stops the downloads under way, and the set that is coming is not taken; a link just opened brings no more sets.
     /// Settings calls it when it closes, so that a set never changes under a study session or after the learner has left
     /// the list. The downloads keep their slot until their work has stopped.
-    func cancelDownloads() {
+    /// `arrivalsUpTo`: only the links opened up to that number are dropped, those of the Settings that closed; a link
+    /// opened while it was closing waits for Settings to open again.
+    func cancelDownloads(arrivalsUpTo last: Int? = nil) {
         current?.cancel()
-        arrivals = []
+        arrivals.removeAll { $0.number <= last ?? .max }
+    }
+
+    /// Stops everything that goes to the network, the readings of the catalogs too: the app left the foreground.
+    func pause() {
+        cancelDownloads()
+        readTask?.cancel()
     }
 
     private static func failure(_ error: Error) -> Failure {
