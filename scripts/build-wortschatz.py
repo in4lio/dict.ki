@@ -15,12 +15,14 @@
                                                                # another folder of sets, another folder for its files
     /usr/bin/python3 -I scripts/build-wortschatz.py --self-test  # checks the build on sample lines
 
-Which sets: private/wortschatz when that folder is there (the owner's own sets; they are not part of the public
-repository), otherwise demo-set. --sets <folder> names another folder; it takes the sets, the prepared files and
-build/ from there.
+Which sets: private/wortschatz when that folder is there (the owner's own sets), otherwise private/demo-set (the demo
+sets the app ships with). Both are in the private repository, not in the public one. --sets <folder> names another
+folder; it takes the sets, the prepared files and build/ from there:
+
+    /usr/bin/python3 -I scripts/build-wortschatz.py --sets private/demo-set --report
 
 Which files for the app: one per set, "<set id>.wortschatz". The demo sets go into DictKI/Resources, and the app ships
-with them. Any other folder, the owner's own sets among them, goes into <folder>/build/app unless --out <folder> names
+with them; git ignores them there, as it ignores the dictionary. Any other folder, the owner's own sets among them, goes into <folder>/build/app unless --out <folder> names
 another; such files are opened on the phone from Files or by AirDrop, and the app keeps them beside the demo sets. A file
 holds one set: its tree of groups and blocks, and for every unit what the trainer shows and the options of its exercises.
 Its references stay inside the set, so that a set can be added and taken away on its own: the wrong options of a unit
@@ -38,7 +40,7 @@ the set comes out different. Of two copies of a set, the one the app ships with 
 keeps the one of the higher revision. Commit revisions.txt with the sets. A set that is no longer built loses its file
 but keeps its line, so that its revisions go on growing if it comes back. A set with no line ready for the app, a new
 one not prepared yet, gets no file; when its file from before is still there, the build stops and writes nothing.
-Only demo-set is built into DictKI/, whose every file the app ships.
+Only private/demo-set is built into DictKI/, whose every file the app ships.
 
 The preposition exercise of a word of the prepositions set leaves the first preposition out of its sentence. Its wrong
 options come from prepared/gaps.tsv: one line per unit, "<unit id> <TAB> <word> <TAB> <right> <TAB> <wrong, wrong, wrong>",
@@ -121,10 +123,10 @@ import tempfile
 import unicodedata
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# The owner's own sets are not part of the public repository: they lie in private/wortschatz when that folder is there.
-# Without it the script builds the demo set.
+# The owner's own sets and the demo sets are not part of the public repository: they lie in private/wortschatz and
+# private/demo-set when the private repository is there. Without the owner's sets the script builds the demo sets.
 PRIVATE_SETS = os.path.join(REPO, 'private', 'wortschatz')
-DEMO_SETS = os.path.join(REPO, 'demo-set')
+DEMO_SETS = os.path.join(REPO, 'private', 'demo-set')
 SETS = PRIVATE_SETS if os.path.isdir(PRIVATE_SETS) else DEMO_SETS
 OUT = os.path.join(SETS, 'build', 'sets.json')
 DICT = os.path.join(REPO, 'DictKI', 'Resources', 'dict.sqlite')
@@ -148,8 +150,8 @@ def app_folder_for(sets):
 
 
 def is_demo(sets):
-    """Whether a folder of sets is demo-set itself, the one folder built into the app: a real folder of the repository,
-    not a link, and never the owner's sets."""
+    """Whether a folder of sets is private/demo-set itself, the one folder built into the app: a real folder, not a
+    link, and never the owner's sets."""
     return not os.path.islink(DEMO_SETS) and same_folder(sets, DEMO_SETS) and not same_folder(sets, PRIVATE_SETS)
 
 
@@ -698,8 +700,8 @@ def write_tasks(groups):
                                              for n, e in enumerate((found or {}).get('examples') or [])) or '-'
                     government = '; '.join(item['government']) or ' '.join('+ ' + c for c in item['case']) or '-'
                     lines.append('\t'.join([key, meaning, kind, forms, government, candidates]))
-            with open(os.path.join(TASKS, '%s-%s.txt' % (group['file'], block['id'])), 'w', encoding='utf-8') as out:
-                out.write('\n'.join(lines) + '\n')
+            # whole, and a link under the name replaced, not followed
+            write_whole(os.path.join(TASKS, '%s-%s.txt' % (group['file'], block['id'])), '\n'.join(lines) + '\n')
             written += 1
     return written
 
@@ -2564,8 +2566,7 @@ def main():
     # task files among it, stays out of there, wherever a link would lead them
     outputs = [APP, OUT, TASKS] + [os.path.join(SETS, 'build', name) for name in ('', 'gap-tasks.tsv', 'verb-gap-tasks.tsv', 'question-tasks.tsv')]
     if not is_demo(SETS) and any(inside(place, os.path.join(REPO, 'DictKI')) for place in outputs):
-        sys.exit('only the demo sets are built into the app\'s folder, DictKI/: the app ships whatever stands there, and '
-                 'the public repository holds it')
+        sys.exit('only the demo sets are built into the app\'s folder, DictKI/: the app ships whatever stands there')
     # a folder of sets can give its own order of the sets
     if os.path.exists(os.path.join(SETS, 'order.txt')):
         with open(os.path.join(SETS, 'order.txt'), encoding='utf-8') as order:
@@ -2573,10 +2574,26 @@ def main():
         twice = sorted({name for name in SET_ORDER if SET_ORDER.count(name) > 1})
         if twice:
             sys.exit('%s: a set stands twice: %s' % (os.path.relpath(os.path.join(SETS, 'order.txt'), REPO), ', '.join(twice)))
+    self_testing = '--self-test' in sys.argv[1:]
+    if not self_testing and not os.path.isdir(SETS):
+        sys.exit('%s: no such folder of sets. The demo sets and the owner\'s own are in the private repository; '
+                 'name a folder of your own with --sets <folder>' % (os.path.relpath(SETS, REPO) if inside(SETS, REPO) else SETS))
+    if not os.path.isfile(DICT):
+        sys.exit('%s is missing: the build reads the dictionary; build it with dict-build/build_dict.py and put '
+                 'out/dict.sqlite there' % os.path.relpath(DICT, REPO))
     dictionary = Dictionary(DICT)
-    if '--self-test' in sys.argv[1:]:
+    if self_testing:
         sys.exit(1 if self_test(dictionary) else 0)
     namespace = read_namespace(SETS)
+    if is_demo(SETS):
+        # The one folder built into the app: its sets are "demo.<name>", and every file it reads lies inside it, so that
+        # a link can never bring other material into the app.
+        if namespace != 'demo':
+            sys.exit('%s: the demo sets have the namespace "demo"' % os.path.relpath(os.path.join(SETS, 'namespace.txt'), REPO))
+        links = [os.path.join(root, name) for root, folders, files in os.walk(SETS) for name in folders + files
+                 if os.path.islink(os.path.join(root, name))]
+        if links:
+            sys.exit('links among the demo sets, which the app ships with: %s' % ', '.join(os.path.relpath(l, REPO) for l in links))
     tense = read_tense(SETS)
     level = read_level(SETS)
     groups = read_sets(dictionary)
@@ -2622,9 +2639,7 @@ def main():
                 % os.path.relpath(SETS, REPO),
         'groups': groups,
     }
-    with open(OUT, 'w', encoding='utf-8') as out:
-        json.dump(document, out, ensure_ascii=False, indent=1)
-        out.write('\n')
+    write_whole(OUT, json.dumps(document, ensure_ascii=False, indent=1) + '\n')
     if '--report' in sys.argv[1:]:
         report(groups)
     if '--tasks' in sys.argv[1:]:

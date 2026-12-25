@@ -12,16 +12,34 @@ failed() { report "$1" "${2:-(it said nothing)}"; }
 # What the commands write to standard error goes through the same filter.
 exec 2> >(hide >&2)
 
-report "paths that belong to the private repository are tracked" "$(git ls-files | grep -E \
-  '^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)')"
-
-# Xcode ships every file under DictKI/, so the only files of sets there are the demo sets in Resources:
-# "demo.<name>", built from demo-set/wortschatz_<name>.md.
-report "a file of a word set in the app's folder that is not a demo set from demo-set/" "$(git ls-files 'DictKI/*.wortschatz' | \
-  while read -r f; do [[ $f =~ '^DictKI/Resources/demo\.[A-Za-z0-9_-]+\.wortschatz$' && -n "$(git --literal-pathspecs ls-files -- "demo-set/wortschatz_${${f:t:r}#demo.}.md")" ]] || echo "$f"; done)"
-
-# A link in a demo set could lead to private material while the names look right.
-report "a link among the demo sets" "$(git ls-files -s -- demo-set 'DictKI/*.wortschatz' | awk '$1 == "120000" { print $4 }')"
+# Paths that belong to the private repository.
+private_paths='^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)'
+# No word set is public since 25 December 2026: the demo sets the app ships with are built from private/demo-set into
+# DictKI/Resources, which git ignores there, and the owner's sets never go into the app. A file of a set, a folder of
+# sets or the source of one, wherever it stands and in any case of letters, as the file system of a Mac does not tell
+# them apart.
+set_paths='(^|/)(demo-set|wortschatz)/|\.wortschatz$|(^|/)wortschatz[^/]*\.(json|md)$'
+# paths <list of paths> <where>: reports the private ones and the word sets among them; grep failing is a finding too
+paths() {
+  local found
+  found=$(print -r -- "$1" | grep -E -e "$private_paths")
+  (( $? > 1 )) && failed "grep failed on the paths $2" "$found"
+  report "paths that belong to the private repository $2" "$found"
+  found=$(print -r -- "$1" | grep -i -E -e "$set_paths")
+  (( $? > 1 )) && failed "grep failed on the paths $2" "$found"
+  report "word sets $2" "$found"
+}
+if tracked=$(git ls-files 2>&1); then paths "$tracked" "are tracked"; else failed "cannot list the tracked files" "$tracked"; fi
+# A commit not yet pushed goes out whole, so a file added in one and deleted in the next is looked for too: in the
+# tree of every commit on a branch or HEAD that no remote has.
+if outgoing=$(git rev-list --branches HEAD --not --remotes 2>&1); then
+  for c in ${(f)outgoing}; do
+    if tree=$(git ls-tree -r --name-only "$c" 2>&1); then paths "$tree" "in commit ${c:0:9}, not yet pushed"
+    else failed "cannot read a commit not yet pushed" "${c:0:9}"; fi
+  done
+else
+  failed "cannot list the commits not yet pushed" "$outgoing"
+fi
 
 report "account data, a home path or a secret" "$(git grep -n -I -E \
   'DEVELOPMENT_TEAM = [A-Z0-9]{6,}|<key>teamID</key>|/Users/[A-Za-z0-9_]+/|api[_-]?key *[:=]|BEGIN [A-Z ]*PRIVATE KEY|password *[:=]' \
@@ -87,7 +105,7 @@ fi
 report "an e-mail address outside the commit trailers" "$(git grep -n -I -E '[A-Za-z0-9._%+-]+@(gmail|icloud|me|yahoo|outlook|hotmail|proton|protonmail|mail)\.[a-z]+' \
   -- . ':!dict-build/ai' ':!dict-build/raw')"
 
-report "documentation that is not in English" "$(git grep -l -I -P '[А-Яа-яЁё]' -- '*.md' ':!demo-set' ':!dict-build/ai')"
+report "documentation that is not in English" "$(git grep -l -I -P '[А-Яа-яЁё]' -- '*.md' ':!dict-build/ai')"
 
 [[ $bad == 0 ]] && echo "check-public: nothing private is tracked"
 exit $bad

@@ -1,9 +1,0 @@
-# The revision of each set of this folder and the sha256 of its file without the revision.
-# scripts/build-wortschatz.py raises a revision by one whenever the file of its set comes out
-# different; of two copies of a set the app keeps the one of the higher revision. Keep this
-# file with the sets.
-demo.nomen_verb_verbindungen 2 286018b869ebc655c423ce3e3d3355b0d002f1f0b25ae00cd6c3e385525a33a7
-demo.praepositionen 4 2e6bad56f5ddb5156f9f61c74d2813298f0df3976e51d9f59e5b58a12e561994
-demo.themen 3 ceb8fd0218b65e7ef44b3decef83de85b929276aa1f4edba2a46654151763647
-demo.trennbare_verben 2 289dafd546b5cde55cf2ebe8eb8b94822ab4fc43b36f83f6cede9f6d30e5936e
-demo.unregelmaessige_verben 3 9d1ce34dbba49e4c6f0a720c4fb3a58238f9032662ed1c9cc265676e35224287
