@@ -40,6 +40,9 @@ public struct TrainerSetFile: Sendable, Equatable {
     public let revision: Int
     /// The place of the set among the sets of its folder.
     public let order: Int
+    /// "A1", "B2": the level of the set when its folder names one. The trainer shows it as a heading above the set. A
+    /// file without it opens as before, and an older app reads a file with it, as a decoder passes over unknown keys.
+    public let level: String?
     public let node: TrainerNode
     public let units: [TrainerUnit]
 
@@ -53,6 +56,7 @@ public struct TrainerSetFile: Sendable, Equatable {
         let id: String
         let revision: Int
         let order: Int
+        let level: String?
         let node: TrainerNode
         let units: [TrainerUnit]
     }
@@ -90,6 +94,7 @@ public struct TrainerSetFile: Sendable, Equatable {
         id = file.id
         revision = file.revision
         order = file.order
+        level = file.level
         node = file.node
         units = file.units
         if let problem = problem { throw TrainerSetError.damaged(problem) }
@@ -111,6 +116,14 @@ public struct TrainerSetFile: Sendable, Equatable {
         }
     }
 
+    /// A level is one line of 1 to 16 characters, without spaces at its ends: a heading, not a text.
+    /// scripts/make-catalog.py takes the same (`LEVEL`).
+    static func isLevel(_ level: String) -> Bool {
+        let breaks: (Unicode.Scalar) -> Bool = { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) || $0 == "\u{2028}" || $0 == "\u{2029}" }
+        return (1...16).contains(level.unicodeScalars.count) && !level.unicodeScalars.contains(where: breaks)
+            && level.trimmingCharacters(in: .whitespaces) == level
+    }
+
     /// The letters of the id of a set or a unit: ASCII letters and digits, "_", "." and "-".
     private static func isNameScalar(_ scalar: Unicode.Scalar) -> Bool {
         (scalar.isASCII && CharacterSet.alphanumerics.contains(scalar)) || "_.-".unicodeScalars.contains(scalar)
@@ -123,6 +136,7 @@ public struct TrainerSetFile: Sendable, Equatable {
         else { return "the id \"\(id)\" is not letters, digits, \"_\", \".\" and \"-\"" }
         guard node.id == id else { return "the set is \"\(node.id)\", the file says \"\(id)\"" }
         guard revision >= 1 else { return "revision \(revision)" }
+        if let level, !Self.isLevel(level) { return "the level \"\(level)\" is not one short line" }
         guard !units.isEmpty else { return "the set has no units" }
         var own = Set<String>()
         for unit in units {

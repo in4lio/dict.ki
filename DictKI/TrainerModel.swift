@@ -317,6 +317,8 @@ final class TrainerModel {
         /// The files of the phone that deleting the set removes, the one the trainer shows last, each with its
         /// fingerprint when the sets were read.
         let copies: [Copy]
+        /// "A1", "B2", when the set names its level; Settings groups the sets by it, as the trainer does.
+        var level: String? = nil
 
         struct Copy: Equatable {
             let url: URL
@@ -348,7 +350,7 @@ final class TrainerModel {
             if let shown = mine.firstIndex(where: { $0.file == entry.file }) { mine.append(mine.remove(at: shown)) }
             let copies = mine.map { copy($0.url) }
             return ListedSet(id: entry.id, title: entry.file.node.de, words: entry.file.units.count,
-                             builtIn: entry.hasBuiltIn, state: state, brokenFile: nil, copies: entry.hasBuiltIn ? [] : copies)
+                             builtIn: entry.hasBuiltIn, state: state, brokenFile: nil, copies: entry.hasBuiltIn ? [] : copies, level: entry.file.level)
         }
         let files = brokenFiles.map {
             ListedSet(id: "file:" + $0.url.lastPathComponent, title: $0.url.deletingPathExtension().lastPathComponent, words: 0,

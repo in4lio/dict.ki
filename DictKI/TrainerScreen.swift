@@ -66,9 +66,17 @@ struct TrainerScreen: View {
                     // Only the sets are listed here, and data holds them in the same order. They are added, hidden
                     // and deleted in Settings, not here: the owner did not want a swipe to take a set away
                     // (19 December 2026).
-                    ForEach(trainer.shelf) { entry in
-                        NavigationLink(value: entry.file.node) { NodeRow(node: entry.file.node) }
-                            .listRowBackground(theme.surface)
+                    // Sets of one level under its heading, "B2" above the learner's sets and "A1" above the demo
+                    // ones: their titles repeat, "Themen" in both (the owner, 25 December 2026).
+                    ForEach(LevelGroup.make(trainer.shelf, level: \.file.level)) { group in
+                        Section {
+                            ForEach(group.items) { entry in
+                                NavigationLink(value: entry.file.node) { NodeRow(node: entry.file.node) }
+                                    .listRowBackground(theme.surface)
+                            }
+                        } header: {
+                            if let level = group.level { Text(level) }
+                        }
                     }
                     if trainer.shelf.isEmpty {
                         Text(app.t("Наборов нет. Добавить набор или показать скрытый можно в настройках.",
@@ -250,6 +258,26 @@ struct NodeScreen: View {
             let day = until.formatted(Date.FormatStyle(locale: Locale(identifier: app.lang == .ru ? "ru_RU" : "en_GB")).day().month(.wide))
             return app.t("Перерыв до \(day)", "Break until \(day)")
         }
+    }
+}
+
+/// The sets of one level, for a heading above them. Each level comes once, where its first set stands, and the sets keep
+/// their order inside it; sets that name no level form a group without a heading.
+struct LevelGroup<Item>: Identifiable {
+    let level: String?
+    let items: [Item]
+    /// A level is never empty (`TrainerSetFile`), so "" stands for none.
+    var id: String { level ?? "" }
+
+    static func make(_ items: [Item], level: (Item) -> String?) -> [LevelGroup] {
+        var order: [String] = []
+        var groups: [String: [Item]] = [:]
+        for item in items {
+            let key = level(item) ?? ""
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(item)
+        }
+        return order.map { LevelGroup(level: $0.isEmpty ? nil : $0, items: groups[$0] ?? []) }
     }
 }
 

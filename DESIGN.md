@@ -288,6 +288,7 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 - When 30 or more checks are due across sets, new words wait and the button says Repeat. No note explains it: one did, and it puzzled more than it helped.
 - Repetition mark: a small filled dot, `circle.fill` at the small image scale, in `due`; `subheadline` in a tree row and on the first page's block, `footnote` in a word row.
 - A "…" menu on every page holds one action, the reset of the progress below that page, confirmed by a system dialog.
+- The first page puts the sets of one level under a system section heading with the level, "B2", "A1" (the owner, 25 December 2026); sets without a level stand under none. Settings does the same with "Word sets · B2", "Word sets · A1", and "Other sets" for sets of no level after those.
 - Sets are not taken away on the trainer's pages: no swipe, no menu item. Settings adds, hides and deletes them (the owner, 19 December 2026). With no set shown the first page says so and points to Settings.
 - Rule: progress is always drawn as these squares, on every level and during a session. The study button has no status line under it.
 

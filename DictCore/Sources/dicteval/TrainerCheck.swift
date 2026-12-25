@@ -826,6 +826,7 @@ enum TrainerSelfCheck {
                && data.units.keys.allSatisfy { (checks[$0]?.contains(.form) == true) == formIDs.contains($0) },
                "only verbs with their forms, outside a word family, get the form check (\(verbs.count))")
         if demo {
+            expect(files.allSatisfy { $0.level == "A1" }, "every demo set is of level A1")
             let verbSets: Set<String> = ["demo.unregelmaessige_verben", "demo.trennbare_verben"]
             let irregular = Set(data.nodes.filter { verbSets.contains($0.id) }.flatMap { data.unitIDs(under: $0) })
             expect(!irregular.isEmpty && formIDs == irregular && verbs.allSatisfy { $0.tenses?.wrongPresent?.count == 3 },

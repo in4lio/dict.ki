@@ -206,6 +206,10 @@ The sets and runs are in `experiments/word-senses/`.
   and shown again there, a set from a file is deleted, and the progress of its words stays. The first part of
   a set's id, `demo` for the demo sets, keeps the ids of sets from different folders apart. Progress belongs to the id
   of a unit, whichever set brings it, so a set made by hand must not reuse the unit ids of another set.
+- A set may name its level, from `level.txt` of its folder: the demo sets are A1, the owner's B2. The trainer's
+  first page and Settings show the sets of one level under a heading with it, since titles repeat across levels:
+  both have a "Themen" (25 December 2026). The field is optional, so an older app opens such a file, and a set
+  without a level stands under no heading.
 - Each set holds one type of lines so far: topics, irregular verbs, verbs with prepositions or set phrases. A set may
   still mix them. The app picks a word's exercises by what was prepared for it, not by its set, and the build script
   reads a heading that names the type of the lines under it, "{praepositionen}" (18 December 2026).

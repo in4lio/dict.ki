@@ -61,6 +61,7 @@ as above, with the phrase, its exact verb form and three clearly wrong verbs in 
 For the irregular verbs the first form of each tense is the answer. Other er/sie/es forms in the set and the
 dictionary rule out wrong options, including the other auxiliary when the verb takes both. In the folder of sets,
 tense.txt can say "present" to alternate Präsens with Perfekt. "past" or no file keeps Präteritum and Perfekt.
+level.txt can name the level of the folder's sets, A1 to C2. The app shows it as a heading above them.
 For Präsens the build tries du, ich, ihr and wir in that order. Only unfilled places go to look-alikes.
 
 For the tile exercise, prepared/phrases.tsv adds an English prompt to a short pair. Each line holds the exact short
@@ -185,6 +186,8 @@ def inside(path, folder):
 APP = app_folder_for(SETS)
 # The format of a file for the app; the app opens the formats it knows and asks for a newer version for the others.
 FORMAT = 2
+# the levels a folder of sets may name in level.txt
+LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 EXTENSION = '.wortschatz'
 NAMESPACE = re.compile(r'[a-z][a-z0-9_]*')
 # what the app accepts as the id of a set: it names the set's file on the phone
@@ -854,6 +857,21 @@ def read_tense(folder):
     if tense not in ('present', 'past'):
         sys.exit('%s: expected one word, "present" or "past"' % os.path.relpath(path, REPO))
     return tense
+
+
+def read_level(folder):
+    """The level of the sets of a folder from its level.txt, or None without that file."""
+    path = os.path.join(folder, 'level.txt')
+    try:
+        with open(path, encoding='utf-8') as source:
+            level = source.read().strip()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeError) as error:
+        sys.exit('%s: cannot read the level: %s' % (os.path.relpath(path, REPO), error))
+    if level not in LEVELS:
+        sys.exit('%s: expected one level of %s' % (os.path.relpath(path, REPO), ', '.join(LEVELS)))
+    return level
 
 
 def set_id(namespace, name):
@@ -1707,7 +1725,7 @@ def one_unit_per_line(everywhere):
     return infos, first
 
 
-def write_app_file(groups, dictionary, namespace, tense):
+def write_app_file(groups, dictionary, namespace, tense, level=None):
     """-> (counts for the report, the file of each set for the app, without its revision). A set with no line ready
     for the app gets no file; main() decides what that means."""
     everywhere = app_units(groups)
@@ -1835,7 +1853,7 @@ def write_app_file(groups, dictionary, namespace, tense):
         else:
             assert len(mine) == 1, 'wortschatz_%s.md has several "## " groups and no "# " title' % name
             top = node(name, mine[0], units=[], children=block_nodes(name, mine[0], ids))
-        document = set_document(namespace, name, position, top, units)
+        document = set_document(namespace, name, position, top, units, level)
         # a warning, not a stop: a small set of one's own may have to live with fewer buttons
         count['few options'] += ['wortschatz_%s.md: %s' % (name, word) for word in few_options(document['units'])]
         sets.append(document)
@@ -1857,10 +1875,10 @@ def few_options(units):
     return few
 
 
-def set_document(namespace, name, position, top, units):
+def set_document(namespace, name, position, top, units, level=None):
     """-> the file of one set for the app, without its revision. The ids of its units carry the namespace, the ids of its
     groups and blocks stand under the id of the set, and a reference to a unit outside the set stops the build. The
-    units and nodes given stay as they are."""
+    units and nodes given stay as they are. A level, when the folder names one, follows the order."""
     top, units = copy.deepcopy(top), copy.deepcopy(units)
     ident = set_id(namespace, name)
     if not SET_ID.fullmatch(ident) or len(ident) > 100:
@@ -1886,7 +1904,11 @@ def set_document(namespace, name, position, top, units):
             walk(child)
 
     walk(top)
-    return {'format': FORMAT, 'id': ident, 'order': position, 'node': top, 'units': units}
+    document = {'format': FORMAT, 'id': ident, 'order': position}
+    if level:
+        document['level'] = level
+    document.update(node=top, units=units)
+    return document
 
 
 def compact(document):
@@ -2290,6 +2312,19 @@ def self_test(dictionary):
                 expect(False, 'accepted tense.txt with %r' % text)
             except SystemExit as error:
                 expect(all(word in str(error) for word in ('tense.txt', 'present', 'past')), 'unclear error: %s' % error)
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'level.txt')
+        expect(read_level(folder) is None, 'no level.txt gives no level')
+        for level in ('A1', 'B2'):
+            write_whole(path, level + '\n')
+            expect(read_level(folder) == level, 'level.txt names ' + level)
+        for text in ('', 'a1', 'B3', 'A1 B2', 'A1\nA2'):
+            write_whole(path, text)
+            try:
+                read_level(folder)
+                expect(False, 'accepted level.txt with %r' % text)
+            except SystemExit as error:
+                expect('level.txt' in str(error) and 'C2' in str(error), 'unclear error: %s' % error)
 
     pool, present_pool = dictionary.tense_pool(), dictionary.tense_pool(present=True)
     form_counts = collections.Counter()
@@ -2399,6 +2434,10 @@ def self_test(dictionary):
     top = {'id': 'themen', 'de': 'Themen', 'ru': 'Темы', 'units': [],
            'children': [{'id': 'themen/01-01', 'de': 'A', 'ru': 'А', 'units': ['a1', 'b2'], 'children': []}]}
     demo, plain_ids = set_document('demo', 'themen', 2, top, units), set_document('', 'themen', 2, top, units)
+    leveled = set_document('demo', 'themen', 2, top, units, 'A1')
+    expect(list(leveled)[:4] == ['format', 'id', 'order', 'level'] and leveled['level'] == 'A1' and 'level' not in demo
+           and dict(leveled, level=None) != demo and {k: v for k, v in leveled.items() if k != 'level'} == demo,
+           'a level stands after the order, and a set without one has no level')
     table, tisch, hund = demo['units'], app_unit_id('demo', 'a1'), app_unit_id('demo', 'b2')
     expect(demo['id'] == 'demo.themen' and demo['order'] == 2 and demo['node']['id'] == 'demo.themen'
            and demo['node']['children'][0]['id'] == 'demo.themen/01-01' and demo['node']['children'][0]['units'] == [tisch, hund]
@@ -2539,6 +2578,7 @@ def main():
         sys.exit(1 if self_test(dictionary) else 0)
     namespace = read_namespace(SETS)
     tense = read_tense(SETS)
+    level = read_level(SETS)
     groups = read_sets(dictionary)
     prepared, problems = load_prepared(groups, dictionary)
     if '--check' in sys.argv[1:]:
@@ -2554,7 +2594,7 @@ def main():
             print(line)
         print('%d files checked: %s' % (len(files), 'no problems' if not mine and not absent else '%d problems' % (len(mine) + len(absent))))
         sys.exit(1 if mine or absent else 0)
-    app, documents = write_app_file(groups, dictionary, namespace, tense)
+    app, documents = write_app_file(groups, dictionary, namespace, tense, level)
     built = {d['id'] for d in documents}
     waiting = sorted(name for name in (os.path.basename(p)[len('wortschatz_'):-len('.md')] for p in set_sources(SETS))
                      if set_id(namespace, name) not in built)
