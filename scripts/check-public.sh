@@ -16,8 +16,10 @@ report "paths that belong to the private repository are tracked" "$(git ls-files
   '^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)')"
 
 # No word set is public since 25 December 2026: the demo sets the app ships with are built from private/demo-set into
-# DictKI/Resources, which git ignores there, and the owner's sets never go into the app.
-report "a word set is tracked" "$(git ls-files -- '*.wortschatz' 'demo-set/' 'wortschatz*.json' '*/wortschatz*.json')"
+# DictKI/Resources, which git ignores there, and the owner's sets never go into the app. In any case of letters, as
+# the file system of a Mac does not tell them apart.
+report "a word set is tracked" "$(git ls-files -- ':(icase)*.wortschatz' ':(icase)demo-set/' ':(icase)wortschatz*.json' \
+  ':(icase)*/wortschatz*.json')"
 
 report "account data, a home path or a secret" "$(git grep -n -I -E \
   'DEVELOPMENT_TEAM = [A-Z0-9]{6,}|<key>teamID</key>|/Users/[A-Za-z0-9_]+/|api[_-]?key *[:=]|BEGIN [A-Z ]*PRIVATE KEY|password *[:=]' \
