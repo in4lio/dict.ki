@@ -23,7 +23,7 @@ HEAD, byte for byte, so nothing that is not already published reaches the public
 among them, goes only under a key.
 
 A catalog lists, for every set: its id, revision and format, its title in German and Russian (and English when the set
-has one), the number of its
+has one), its level when the set names one, the number of its
 units, and the path, size and sha256 of its file. The app compares the size and the hash before it installs a file. The
 output depends only on the files read, so a second run writes the same bytes. The checks here are the shape the app
 needs to list a set; whether the app can read and train it, dicteval --check-trainer decides, with the app's own code
@@ -48,6 +48,8 @@ PUBLIC_NAMESPACES = ('demo',)
 CATALOG_FORMAT = 1
 # The set file format the app reads (TrainerSetFile.format) and the largest file it reads (TrainerSetFile.maxBytes).
 SET_FORMATS = (2,)
+# the levels a set may name, as the app and build-wortschatz.py take them
+LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 MAX_BYTES = 32 << 20
 KEY_NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,31}')
 # The value of the Caddy map for a request without a known key (private/server/dictki.caddy): never a key's name.
@@ -97,11 +99,16 @@ def read_set(path):
     title = {lang: node.get(lang) for lang in ('de', 'ru', 'en') if isinstance(node.get(lang), str) and node[lang].strip()}
     if 'de' not in title or 'ru' not in title:
         raise Refused('%s: the set has no title in German and Russian' % name)
+    # The level is optional, one of A1 to C2; the app refuses a set with any other (TrainerSetFile).
+    level = doc.get('level')
+    if level is not None and level not in LEVELS:
+        raise Refused('%s: no valid level' % name)
     entry = {
         'id': set_id,
         'revision': revision,
         'format': fmt,
         'title': title,
+        **({'level': level} if level is not None else {}),
         'units': len(units),
         'size': len(data),
         'sha256': hashlib.sha256(data).hexdigest(),
@@ -251,6 +258,13 @@ def self_test():
         del broken['order']
         put(bad, 'c.wortschatz', broken)
         expect('valid order' in (refused(lambda: catalog(bad, False)) or ''), 'a set without its order is refused')
+        leveled = os.path.join(tmp, 'leveled')
+        put(leveled, 'e.wortschatz', dict(set_doc('e'), level='A1'))
+        expect(catalog(leveled, False)[0]['sets'][0].get('level') == 'A1' and 'level' not in first,
+               'a level goes into the catalog, and a set without one has none there')
+        for wrong in ('', ' A1', 'a1', 'B3', 'A1\nA2', 'A1\u200b', '\ud800', 'A' * 17, 1, ['A1']):
+            put(bad, 'c.wortschatz', dict(set_doc('c'), level=wrong))
+            expect('valid level' in (refused(lambda: catalog(bad, False)) or ''), 'a level of %r is refused, as by the app' % (wrong,))
         put(bad, 'c.wortschatz', set_doc('c', revision=0))
         expect('valid revision' in (refused(lambda: catalog(bad, False)) or ''), 'revision 0 is refused, as by the app')
         broken = set_doc('c')

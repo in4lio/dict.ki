@@ -11,12 +11,13 @@ enum TrainerSetsCheck {
              "wrong": wrong.map { ["unit": $0, "text": "das " + $0] }]
         }
         func file(_ id: String, revision: Int = 1, order: Int = 1, format: Any = 2, units: [[String: Any]],
-                  listed: [String]? = nil, node: String? = nil, block: String? = nil) -> Data {
+                  listed: [String]? = nil, node: String? = nil, block: String? = nil, level: Any? = nil) -> Data {
             let blockNode: [String: Any] = ["id": block ?? id + "/01-01", "de": "Block", "ru": "Блок", "children": [],
                                             "units": listed ?? units.map { $0["id"] as! String }]
             let top: [String: Any] = ["id": node ?? id, "de": "Set", "ru": "Набор", "children": [blockNode], "units": []]
-            return try! JSONSerialization.data(withJSONObject: ["format": format, "id": id, "revision": revision,
-                                                                "order": order, "node": top, "units": units])
+            var whole: [String: Any] = ["format": format, "id": id, "revision": revision, "order": order, "node": top, "units": units]
+            whole["level"] = level
+            return try! JSONSerialization.data(withJSONObject: whole)
         }
         func refusal(_ data: Data) -> TrainerSetError? {
             do {
@@ -50,6 +51,10 @@ enum TrainerSetsCheck {
         expect(refusal(good) == nil && opened?.namespace == "demo" && opened?.units.count == 2
                && (try? TrainerSetFile(data: file("themen", units: two)))?.namespace == "",
                "a file of a set that keeps the rules opens, and its namespace is what stands before the last dot")
+        expect(opened?.level == nil && (try? TrainerSetFile(data: file("demo.a", units: two, level: "A1")))?.level == "A1"
+               && ["", " A1", "a1", "B3", "A1\nA2", "A1\u{200B}", "\u{2060}", String(repeating: "A", count: 17)].allSatisfy { damaged(file("demo.a", units: two, level: $0)) }
+               && damaged(file("demo.a", units: two, level: 1)),
+               "a set names its level, one of A1 to C2, or none")
         // The shipped sets exercise only the older choice of tenses.
         func checkForms(_ wrong: [String]?) -> Bool {
             var tenses: [String: Any] = ["present": "wächst", "past": "wuchs", "perfect": "ist gewachsen",

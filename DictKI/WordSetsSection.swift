@@ -20,19 +20,34 @@ struct WordSetsSection: View {
         // one title name it in the question and for VoiceOver, whatever their captions say.
         let alike = Self.repeated(sets) { [$0.title, WordSetRow.caption($0, app: app)] }
         let namesakes = Self.repeated(sets.filter { !$0.isBroken }) { [$0.title, String($0.builtIn)] }
-        Section {
-            ForEach(sets) { set in
-                WordSetRow(set: set, showsID: alike.contains(set.id), namesID: alike.contains(set.id) || namesakes.contains(set.id),
-                           note: $note)
+        // One section for each level, as on the trainer's page, "Word sets · B2" and "Word sets · A1"; the last one
+        // ends with the row that adds a set, and the footer.
+        let found = LevelGroup.make(sets, level: \.level)
+        let groups = found.isEmpty ? [LevelGroup<TrainerModel.ListedSet>(level: nil, items: [])] : found
+        ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+            let last = index == groups.count - 1
+            Section {
+                ForEach(group.items) { set in
+                    WordSetRow(set: set, showsID: alike.contains(set.id), namesID: alike.contains(set.id) || namesakes.contains(set.id),
+                               note: $note)
+                }
+                if last { AddSetRow(note: $note).id(Self.lastRow) }
+            } header: {
+                Text(Self.heading(group.level, first: index == 0, app: app))
+            } footer: {
+                if last {
+                    Text(app.t("Встроенный набор можно только скрыть. Набор из файла удаляется, но прогресс его слов остаётся: если снова добавить файл, набор вернётся с прогрессом.",
+                               "A built-in set can only be hidden. A set from a file is deleted, but the progress of its words stays: add the file again and the set comes back with it."))
+                }
             }
-            AddSetRow(note: $note).id(Self.lastRow)
-        } header: {
-            Text(app.t("Наборы слов", "Word sets"))
-        } footer: {
-            Text(app.t("Встроенный набор можно только скрыть. Набор из файла удаляется, но прогресс его слов остаётся: если снова добавить файл, набор вернётся с прогрессом.",
-                       "A built-in set can only be hidden. A set from a file is deleted, but the progress of its words stays: add the file again and the set comes back with it."))
+            .listRowBackground(theme.surface)
         }
-        .listRowBackground(theme.surface)
+    }
+
+    /// "Word sets · B2"; sets of no level after those of a level are "Other sets".
+    private static func heading(_ level: String?, first: Bool, app: AppModel) -> String {
+        if let level { return app.t("Наборы слов · \(level)", "Word sets · \(level)") }
+        return first ? app.t("Наборы слов", "Word sets") : app.t("Другие наборы", "Other sets")
     }
 
     /// The id of the section's last row, to scroll to.

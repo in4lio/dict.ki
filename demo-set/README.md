@@ -13,6 +13,7 @@ and one example sentence. The app ships with them, so the trainer works from the
 - `namespace.txt`: the first part of the sets' ids, `demo`. The set of `wortschatz_themen.md` is `demo.themen`.
 - `revisions.txt`: the revision of each set. The build script raises it when the set's file comes out different.
 - `tense.txt`: `present`, so that the form exercise asks Präsens and Perfekt, the tenses a beginner learns first.
+- `level.txt`: `A1`. The app shows it as a heading above these sets.
 
 The content is original: the words were chosen and every sentence and translation was written for these sets. Nothing
 comes from a textbook or from another word list. It is free to use, change and share together with this repository.
