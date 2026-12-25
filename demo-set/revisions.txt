@@ -2,6 +2,8 @@
 # scripts/build-wortschatz.py raises a revision by one whenever the file of its set comes out
 # different; of two copies of a set the app keeps the one of the higher revision. Keep this
 # file with the sets.
-demo.praepositionen 2 f53638d0166934db3c34a273f2cc7cd9d96fdc4a494c25f35cc444ad2a4a2649
-demo.themen 1 ae1de221bd971890f59aa67dbd9bd54bdc545f997175c10b45b9dac8148679bb
-demo.unregelmaessige_verben 1 ef6f38ab51e5549bd9d9884188a23fb1b53dcd9abd4267cab6670374665bd41a
+demo.nomen_verb_verbindungen 1 3525bb57be623e0d659d1dddb89867669bf4254a27c195bca1e4a9eca313fd81
+demo.praepositionen 3 54228a4e33a3bf05348ff96a605571d49de171f2d0d5f81bf5100dc746300286
+demo.themen 2 0437c9c2d55fa407e6480af7514ef67c495a6e98b4f91a24b5170a3079ce8cca
+demo.trennbare_verben 1 a4248febffabc00ffd8e788217f21b4a91cb4d058b00d725ee52fd56930011ee
+demo.unregelmaessige_verben 2 49a8e19981a752da6cdd6b928d3552f92726bb1ebd56a072cc9d9e6ae3a897cb

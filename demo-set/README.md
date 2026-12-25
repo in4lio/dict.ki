@@ -1,20 +1,23 @@
-# Demo word set
+# Demo word sets
 
-A small word set for the trainer: 76 units of everyday German at about level A2 to B1, each with a Russian and an
-English meaning and one example sentence. With it the trainer in a copy of this repository is not empty.
+Five word sets for the trainer at level A1: 356 units of everyday German, each with a Russian and an English meaning
+and one example sentence. The app ships with them, so the trainer works from the first start, without a network.
 
-- `wortschatz_unregelmaessige_verben.md`: strong verbs, two blocks of eight.
-- `wortschatz_praepositionen.md`: verbs with a fixed preposition, two blocks of six.
-- `wortschatz_themen.md`: everyday words in three groups (in town, at work, shopping and cooking), two blocks of eight each.
+- `wortschatz_themen.md`: everyday words in twelve groups, from meeting people to the weather.
+- `wortschatz_unregelmaessige_verben.md`: irregular verbs, the modal verbs among them.
+- `wortschatz_trennbare_verben.md`: verbs with a prefix, the separable ones and a block of inseparable ones beside them.
+- `wortschatz_nomen_verb_verbindungen.md`: fixed phrases of a noun and a verb, such as "Hunger haben".
+- `wortschatz_praepositionen.md`: verbs with a fixed preposition, and the questions to ask about them.
 - `prepared/`: for every unit the English meaning, the sentence in three languages with the word marked, and for a verb a short sentence pair.
 - `order.txt`: the order of the sets in the app. `build/`: what the build script writes. It is not kept in git.
 - `namespace.txt`: the first part of the sets' ids, `demo`. The set of `wortschatz_themen.md` is `demo.themen`.
 - `revisions.txt`: the revision of each set. The build script raises it when the set's file comes out different.
+- `tense.txt`: `present`, so that the form exercise asks Präsens and Perfekt, the tenses a beginner learns first.
 
-The content is original: the words were chosen and every sentence and translation was written for this set. Nothing
+The content is original: the words were chosen and every sentence and translation was written for these sets. Nothing
 comes from a textbook or from another word list. It is free to use, change and share together with this repository.
 
-To rebuild and check the set (the script needs the dictionary, `DictKI/Resources/dict.sqlite`):
+To rebuild and check the sets (the script needs the dictionary, `DictKI/Resources/dict.sqlite`):
 
     /usr/bin/python3 -I scripts/build-wortschatz.py --sets demo-set --report
     DictCore/.xcbuild/Build/Products/Release/dicteval --check-trainer DictKI/Resources
