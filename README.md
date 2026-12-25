@@ -52,7 +52,7 @@ Every word is practised in a sentence — first I pick its meaning, then the Ger
 options are look-alikes from the same set, the same chapter first, so guessing doesn’t help, and anything I miss
 comes back before the session ends.
 
-For now the app ships with a small demo set. Loading word sets online is already planned.
+For now the app ships with demo sets for level A1. Loading word sets online is already planned.
 
 <p>
   <img src="docs/screenshots/word-card.png" width="19%" alt="The word card for die Arbeit with its meanings and forms">

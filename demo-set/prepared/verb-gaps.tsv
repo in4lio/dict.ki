@@ -1,8 +1,34 @@
 # The wrong forms for the verb exercise (scripts/build-wortschatz.py --verb-gap-tasks).
 # unit	phrase	right	wrong ("-" skips the exercise)
-44abfc7bbb6a	Verspätung haben	hat	trifft, übt, stellt
-f38a19481302	nach dem Weg fragen	gefragt	gegeben, gemacht, gestellt
-ab7321995328	Bescheid sagen	Sag	Nimm, Stell, Triff
-5c5c89b330d9	Überstunden machen	machen	treffen, stellen, üben
-01f51ff4eb57	Schlange stehen	stehen	geben, ziehen, treffen
-d007e1b414e3	den Tisch decken	decken	leisten, stehen, kommen
+93af9ddd083a	Hunger haben	hat	ist, gibt, nimmt
+801c1281bfea	Durst haben	hat	ist, gibt, bringt
+d35dd6eadcd7	Angst haben	hat	ist, gibt, steht
+b4147e17bf4b	Lust haben	Hast	Bist, Gibst, Nimmst
+2a313952a8a7	Zeit haben	hat	ist, kommt, steht
+d379e9a50050	frei haben	hat	findet, bringt, trifft
+7dcaf829185a	Geburtstag haben	hat	gibt, nimmt, bringt
+f946b0caa54b	Recht haben	hat	spielt, steht, bringt
+4ad32dda1767	Frühstück machen	macht	kommt, steht, spielt
+554976a9371b	Kaffee machen	macht	kommt, spielt, trifft
+2e82bce266e7	das Bett machen	macht	kommt, übt, spielt
+8b02399836e5	Zähne putzen	putzen	geben, kommen, spielen
+5a0e72d7ec55	Wäsche waschen	wäscht	kommt, steht, spielt
+b81dc3efe662	Geschirr spülen	spülen	kommen, stehen, spielen
+aabe920cdaed	sauber machen	macht	gibt, nimmt, steht
+183a1455be0a	ins Bett gehen	geht	hat, gibt, nimmt
+324bacb6bf04	zu Hause sein	bin	habe, komme, gebe
+8c19d464c459	nach Hause gehen	geht	hat, gibt, nimmt
+050dbaa6c855	nach Hause kommen	kommt	hat, gibt, steht
+621702932665	zur Arbeit fahren	fährt	hat, macht, gibt
+f84c1fa9e0d4	zu Fuß gehen	gehe	habe, mache, nehme
+713e668e3148	Auto fahren	fährt	hat, macht, nimmt
+401d1bd7b1ba	Rad fahren	fährt	hat, macht, spielt
+9aac15593fd5	ein Taxi nehmen	nimmt	macht, kommt, spielt
+66b159d5751f	Sport machen	macht	nimmt, kommt, steht
+a306866aec20	Fußball spielen	spielt	nimmt, gibt, kommt
+a328991c9b49	Musik hören	hört	nimmt, gibt, steht
+07e3280eb124	Fotos machen	macht	kommt, steht, spielt
+42459a66f76c	spazieren gehen	geht	hat, macht, nimmt
+229572cf9f36	essen gehen	gehen	haben, nehmen, spielen
+48757a5f074d	Urlaub machen	machen	geben, kommen, spielen
+0a371bb8d5bc	Spaß machen	macht	hat, ist, nimmt

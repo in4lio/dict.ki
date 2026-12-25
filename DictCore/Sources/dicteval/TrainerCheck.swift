@@ -776,9 +776,10 @@ enum TrainerSelfCheck {
                "the files of sets (\(files.count)) have ids of their own and share no unit")
         let data = TrainerData(sets: library.shown.map(\.file))
         // The demo sets, which the app ships with, are checked by samples as well.
-        // The checks of the demo content need the three demo sets, and nothing else beside them.
+        // The checks of the demo content need the five demo sets, and nothing else beside them.
         let demo = files.allSatisfy { $0.namespace == "demo" }
-            && Set(files.map(\.id)).isSuperset(of: ["demo.themen", "demo.unregelmaessige_verben", "demo.praepositionen"])
+            && Set(files.map(\.id)).isSuperset(of: ["demo.themen", "demo.unregelmaessige_verben", "demo.trennbare_verben",
+                                                    "demo.nomen_verb_verbindungen", "demo.praepositionen"])
         let all = data.nodes.flatMap { data.unitIDs(under: $0) }
         expect(!data.nodes.isEmpty && !all.isEmpty, "the data file has \(data.nodes.count) sets and \(Set(all).count) units")
         if let id = all.first {
@@ -825,8 +826,10 @@ enum TrainerSelfCheck {
                && data.units.keys.allSatisfy { (checks[$0]?.contains(.form) == true) == formIDs.contains($0) },
                "only verbs with their forms, outside a word family, get the form check (\(verbs.count))")
         if demo {
-            let irregular = Set(data.nodes.filter { $0.id == "demo.unregelmaessige_verben" }.flatMap { data.unitIDs(under: $0) })
-            expect(!irregular.isEmpty && formIDs == irregular, "every verb of the demo set has a form exercise")
+            let verbSets: Set<String> = ["demo.unregelmaessige_verben", "demo.trennbare_verben"]
+            let irregular = Set(data.nodes.filter { verbSets.contains($0.id) }.flatMap { data.unitIDs(under: $0) })
+            expect(!irregular.isEmpty && formIDs == irregular && verbs.allSatisfy { $0.tenses?.wrongPresent?.count == 3 },
+                   "every verb of the two demo verb sets has a form exercise, and it asks Präsens, as the demo is for beginners")
         }
         let badForms = verbs.filter { !validForms($0, data: data) }
         expect(badForms.isEmpty, "each rung asks one tense with its first answer and three distinct mistakes outside all variants"
@@ -979,10 +982,10 @@ enum TrainerSelfCheck {
                "a verb gap never takes an unmarked word or part of a word")
         let verbUnits = data.units.values.filter { $0.verbGap != nil }
         if demo {
-            let demo = ["Verspätung haben": "hat", "nach dem Weg fragen": "gefragt", "Bescheid sagen": "Sag",
-                        "Überstunden machen": "machen", "Schlange stehen": "stehen", "den Tisch decken": "decken"]
+            let demo = ["Lust haben": "Hast", "zu Hause sein": "bin", "Zähne putzen": "putzen", "ein Taxi nehmen": "nimmt",
+                        "zur Arbeit fahren": "fährt", "essen gehen": "gehen"]
             expect(demo.allSatisfy { phrase, form in verbUnits.contains { $0.de == phrase && $0.verbGap?.right == form } },
-                   "all six demo phrases ask for their verb in the form of the example")
+                   "six sample demo phrases ask for their verb in the form of the example")
         }
         let verbChecks = data.extraChecks
         expect(data.units.values.allSatisfy { (verbChecks[$0.id]?.contains(.verb) == true) == ($0.verbGap != nil) },
@@ -1037,7 +1040,7 @@ enum TrainerSelfCheck {
         }
         if demo {
             let right = questionUnits.compactMap { $0.question?.right }
-            expect(right.contains("Worauf") && right.contains("Womit") && right.contains("An wen") && right.contains("Bei wem")
+            expect(right.contains("Worauf") && right.contains("Wobei") && right.contains("An wen") && right.contains("Mit wem")
                    && !notes.isEmpty && notes.count < data.units.count,
                    "the demo covers wo-, wor-, both cases for people and words with and without a note")
         }
@@ -1105,15 +1108,15 @@ enum TrainerSelfCheck {
         if demo {
             // Samples, so that a build that stops writing references, or near words, does not pass unnoticed
             let demoUnit = { (de: String) in data.units.values.first { $0.de == de } }
-            let references = ["warten": "warten auf", "sich freuen": "sich freuen auf", "sich ärgern": "sich ärgern über",
-                              "der Fahrplan, Pl. Fahrpläne": "der Fahrplan", "das Gehalt, Pl. Gehälter": "das Gehalt",
-                              "nach dem Weg fragen": "nach dem Weg fragen", "Schlange stehen": "Schlange stehen", "lesen": "lesen"]
-            let otherWords = [("warten", "waren auf"), ("tragen", "trafen"), ("lesen", "loesen"), ("vergessen", "vergiessen"),
-                              ("verpassen", "verlassen"), ("der Topf, Pl. Töpfe", "der Kopf"),
-                              ("Schlange stehen", "Schlange sehen"), ("den Tisch decken", "den Fisch decken")]
-            let typos = [("Schlange stehen", "Schlange stehn"), ("warten", "warte auf"), ("sich ärgern", "sich aergen ueber"),
-                         ("Überstunden machen", "Überstunde machen")]
-            let grammar = [("nach dem Weg fragen", "nachh dem Weg fragen"), ("den Tisch decken", "dem Tisch decken")]
+            let references = ["warten": "warten auf", "fragen": "fragen nach", "der Saft, Pl. Säfte": "der Saft",
+                              "der Bruder, Pl. Brüder": "der Bruder", "nach Hause gehen": "nach Hause gehen",
+                              "Zähne putzen": "Zähne putzen", "aufstehen": "aufstehen", "lesen": "lesen"]
+            let otherWords = [("warten", "waren auf"), ("tragen", "trafen"), ("lesen", "loesen"), ("fragen", "tragen nach"),
+                              ("kalt", "alt"), ("der Saft, Pl. Säfte", "der Samt"),
+                              ("zu Fuß gehen", "zu Fuß sehen"), ("Zähne putzen", "Zähne nutzen")]
+            let typos = [("Zähne putzen", "Zähne putzn"), ("warten", "warte auf"), ("Musik hören", "Musik höre"),
+                         ("Rad fahren", "Rad faren")]
+            let grammar = [("nach Hause gehen", "nachh Hause gehen"), ("das Bett machen", "des Bett machen")]
             let missing = references.filter { demoUnit($0.key)?.typed?.text != $0.value }.map(\.key)
                 + otherWords.filter { de, typed in demoUnit(de)?.typed.map { TypedResult(checking: typed, against: $0).spelling } != .otherWord }.map { $0.1 }
                 + typos.filter { de, typed in demoUnit(de)?.typed.map { TypedResult(checking: typed, against: $0) }.map { $0.isRight && $0.spelling == .typo } != true }.map { $0.1 }
@@ -1215,17 +1218,16 @@ enum TrainerSelfCheck {
                + (bad.isEmpty ? "" : ": " + bad.prefix(5).map(\.de).joined(separator: ", ")))
         if demo {
             let samples: [String: (String, Set<String>)] = [
-                "träumen": ("einem", ["einen", "einer", "eines"]), "warten": ("eine", ["einem", "einer", "eines"]),
-                "denken": ("meine", ["meiner", "meinem", "meines"]), "sich freuen": ("die", ["der", "dem", "des"]),
-                "sich kümmern": ("den", ["der", "dem", "des"]), "aufhören": ("dem", ["des", "das", "die"]),
-                "sich bedanken": ("Ihnen", ["Sie", "Ihrer", "er"])
+                "warten": ("seine", ["seiner", "seinem", "seines"]), "denken": ("ihre", ["ihrer", "ihrem", "ihres"]),
+                "telefonieren": ("ihrer", ["ihre", "ihr", "ihres"]), "gratulieren": ("ihrem", ["ihr", "ihres", "ihre"]),
+                "fragen": ("dem", ["des", "das", "die"]), "helfen": ("den", ["die", "des", "das"])
             ]
             expect(samples.allSatisfy { word, sample in
                 cases.contains { $0.de == word && $0.caseGap?.right == sample.0 && Set($0.caseGap?.wrong ?? []) == sample.1 }
-            }, "the demo declines definite, indefinite and possessive articles and the formal pronoun, counting shared forms once")
+            }, "the demo declines definite and possessive articles in both cases and in the plural, counting shared forms once")
             let skipped = data.units.values.filter { $0.gap != nil && $0.caseGap == nil }
-            expect(Set(skipped.map(\.de)) == ["einladen", "gratulieren", "sich interessieren"],
-                   "only the two contractions and the bare noun keep just the preposition gap in the demo")
+            expect(Set(skipped.map(\.de)) == ["sich interessieren", "sich treffen"],
+                   "only the two bare nouns keep just the preposition gap in the demo")
         }
 
         // The build finds the siblings in all sets of a folder. A sibling of a set not given here is only checked to be
