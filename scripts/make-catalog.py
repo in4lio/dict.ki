@@ -13,8 +13,10 @@ The server holds no code: it hands out the files this script writes, as they are
     <folder>/links/<name>/catalog.json      the sets behind one link; anyone who has the link
     <folder>/links/<name>/sets/<set id>.<hash>.wortschatz
 
-A link is named by 32 random hex digits (openssl rand -hex 16). Nothing lists the links, so the name is what keeps
-those sets apart: keep it out of this repository. The app has no key (docs/decisions.md).
+A link is named by four random lower-case words of 4 to 8 letters, joined by hyphens. Nothing lists the links, so the
+name is what keeps those sets apart: keep it out of this repository. What this script prints names a link by its
+place among the --link arguments, and any four or more words joined by hyphens (or by %2D, a hyphen in a URL) become
+<link>, in its own messages and in those of its argument parser. The app has no key (docs/decisions.md).
 
 A set file is named by its content (the first 16 hex digits of its sha256), so a file once published never changes:
 it can be cached for good, and a catalog fetched before a new one still finds its files until the next deploy removes
@@ -54,8 +56,10 @@ SET_FORMATS = (2,)
 # the levels a set may name, as the app and build-wortschatz.py take them
 LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 MAX_BYTES = 32 << 20
-# the name of a link: 32 random hex digits, as openssl rand -hex 16 writes them
-LINK_NAME = re.compile(r'[0-9a-f]{32}')
+# the name of a link: four random lower-case words joined by hyphens
+LINK_NAME = re.compile(r'[a-z]{4,8}(?:-[a-z]{4,8}){3}')
+# what is hidden in a message: anything that looks like the name of a link, valid or not, in any case, also in a URL
+NAME_LIKE = re.compile(r'[a-z]+(?:(?:-|%2d)[a-z]+){3,}', re.I)
 SET_ID = re.compile(r'[a-z0-9_-]+(?:\.[a-z0-9_-]+)?')
 
 
@@ -178,14 +182,15 @@ def write_part(root, doc, files):
         f.write('\n')
 
 
-def shown(rel):
-    """A part as it may be printed: a link by the first digits of its name only."""
-    return rel if not rel.startswith('links' + os.sep) else 'link ' + rel[len('links' + os.sep):][:4] + '…'
+def shown(rel, names):
+    """A part as it may be printed: a link by its place among the links, never by its name."""
+    prefix = 'links' + os.sep
+    return rel if not rel.startswith(prefix) else 'link %d' % (names.index(rel[len(prefix):]) + 1)
 
 
 def masked(text):
-    """A message as it may be printed: a path below links/ names a link, so every 32 hex digits become <link>."""
-    return re.sub(r'[0-9a-f]{32}', '<link>', text)
+    """A message as it may be printed: a path below links/ names a link, so whatever looks like a name is <link>."""
+    return NAME_LIKE.sub('<link>', text)
 
 
 def make(out, public_folder, links):
@@ -194,7 +199,7 @@ def make(out, public_folder, links):
         raise Refused('%s: exists; give a new folder' % out)
     names = [name for name, _ in links]
     if not all(LINK_NAME.fullmatch(name) for name in names):
-        raise Refused('a link name is 32 lower-case hex digits: openssl rand -hex 16')
+        raise Refused('a link name is four lower-case words of 4 to 8 letters, joined by hyphens')
     if len(set(names)) != len(names):
         raise Refused('a link named twice')
     parts = [('public', catalog(public_folder, True))]
@@ -286,15 +291,21 @@ def self_test():
         os.makedirs(link)
         os.symlink(os.path.join(own, 'a.wortschatz'), os.path.join(link, 'a.wortschatz'))
         expect('regular file' in (refused(lambda: catalog(link, False)) or ''), 'a symbolic link to a set file is refused')
-        name = '0123456789abcdef' * 2
-        for wrong in ('owner', name.upper(), name[:-1], name + '0', '../' + name[3:]):
+        name = 'kiwi-tisch-wolke-garten'
+        other = 'brief-sonne-apfel-insel'
+        for wrong in ('owner', '0123456789abcdef' * 2, name.upper(), 'kiwi-tisch-wolke', name + '-brief', 'kiw-tisch-wolke-garten',
+                      'kiwi-tisch-wolke-gartenzaun', 'kiwi_tisch_wolke_garten', 'kiwi-tisch-wölke-garten', 'kiwi--tisch-wolke-garten',
+                      name + '\n', '../' + name, name + '/x'):
             expect('link name' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [(wrong, own)])) or ''),
                    'a link name of %r is refused' % wrong)
         expect('twice' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [(name, own), (name, own)])) or ''),
                'a link named twice is refused')
-        expect(shown(os.path.join('links', name)) == 'link 0123…' and shown('public') == 'public',
-               'a link is printed by the first digits of its name only')
-        expect(masked('/out/links/%s/sets' % name) == '/out/links/<link>/sets', 'a message is printed without a link')
+        expect(shown(os.path.join('links', other), [name, other]) == 'link 2' and shown('public', [name]) == 'public',
+               'a link is printed by its place, never by its name')
+        expect(masked('/out/links/%s/sets, %s=x, %s, %s' % (name, other, name.upper(), name.replace('-', '%2D', 1)))
+               == '/out/links/<link>/sets, <link>=x, <link>, <link>'
+               and masked('tisch-wolke-garten, public/sets') == 'tisch-wolke-garten, public/sets',
+               'a message is printed without a link')
         out = os.path.join(tmp, 'o2')
         ok = refused(lambda: make(out, RESOURCES, [(name, own)]))
         expect(ok is None and os.path.isfile(os.path.join(out, 'public', 'catalog.json'))
@@ -309,8 +320,16 @@ def self_test():
     return 1 if failures else 0
 
 
+class Parser(argparse.ArgumentParser):
+    """An argument parser whose refusals, which quote the arguments, never print a link."""
+
+    def error(self, message):
+        sys.stderr.write(masked('%s: error: %s\n' % (self.prog, message)))
+        sys.exit(2)
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser = Parser(description=__doc__.split('\n')[0])
     parser.add_argument('--out', help='a new folder for the layout')
     parser.add_argument('--public', default=RESOURCES, help='the folder of the public sets (default: the app resources)')
     parser.add_argument('--link', action='append', default=[], metavar='NAME=FOLDER', help='the sets behind one link')
@@ -333,8 +352,9 @@ def main():
         print('make-catalog: ' + masked(str(e)), file=sys.stderr)
         return 1
     for rel, doc in parts:
-        print('%-16s %d sets, %d units: %s' % (shown(rel), len(doc['sets']), sum(s['units'] for s in doc['sets']),
-                                              ', '.join('%s r%d' % (s['id'], s['revision']) for s in doc['sets'])))
+        print(masked('%-16s %d sets, %d units: %s' % (
+            shown(rel, [name for name, _ in links]), len(doc['sets']), sum(s['units'] for s in doc['sets']),
+            ', '.join('%s r%d' % (s['id'], s['revision']) for s in doc['sets']))))
     return 0
 
 

@@ -348,6 +348,6 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
   title, level, number of units, path, size and sha256 of every set file) and the set files themselves.
   `scripts/make-catalog.py` writes them. Only demo sets go public, and only as committed. There is no key in the
   app (25 December 2026): a key would raise questions at the App Store review, and nothing is sold. Any other set
-  lies in a folder named by 32 random hex digits, which nothing lists, and the link to it is the way in. The app will
+  lies in a folder named by four random words, which nothing lists, and the link to it is the way in. The app will
   know two cases, the catalog and a set by its link.
 - A review of the model-prepared content by a person.
