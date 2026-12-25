@@ -9,9 +9,13 @@
 The server holds no code: it hands out the files this script writes, as they are.
 
     <folder>/public/catalog.json            the sets anyone can download
-    <folder>/public/sets/<set id>.wortschatz
+    <folder>/public/sets/<set id>.<hash>.wortschatz
     <folder>/keys/<name>/catalog.json       the sets of one key, handed out only with that key
-    <folder>/keys/<name>/sets/<set id>.wortschatz
+    <folder>/keys/<name>/sets/<set id>.<hash>.wortschatz
+
+A set file is named by its content (the first 16 hex digits of its sha256), so a file once published never changes:
+it can be cached for good, and a catalog fetched before a new one still finds its files until the next deploy removes
+them (private/server/deploy.sh keeps the files of the catalog it replaces).
 
 The public part is the demo sets the app ships with, DictKI/Resources/demo.*.wortschatz (--public names another folder).
 A file goes public only when its set is in a public namespace and the file is the one committed in this repository at
@@ -21,7 +25,9 @@ among them, goes only under a key.
 A catalog lists, for every set: its id, revision and format, its title in German and Russian (and English when the set
 has one), the number of its
 units, and the path, size and sha256 of its file. The app compares the size and the hash before it installs a file. The
-output depends only on the files read, so a second run writes the same bytes.
+output depends only on the files read, so a second run writes the same bytes. The checks here are the shape the app
+needs to list a set; whether the app can read and train it, dicteval --check-trainer decides, with the app's own code
+(deploy.sh runs it on every file before copying).
 
 Standard library only.
 """
@@ -40,7 +46,12 @@ RESOURCES = os.path.join(REPO, 'DictKI', 'Resources')
 # The namespaces whose sets may be public: the demo sets are built from demo-set/, which is public.
 PUBLIC_NAMESPACES = ('demo',)
 CATALOG_FORMAT = 1
+# The set file format the app reads (TrainerSetFile.format) and the largest file it reads (TrainerSetFile.maxBytes).
+SET_FORMATS = (2,)
+MAX_BYTES = 32 << 20
 KEY_NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,31}')
+# The value of the Caddy map for a request without a known key (private/server/dictki.caddy): never a key's name.
+NO_KEY = 'nokey'
 SET_ID = re.compile(r'[a-z0-9_-]+(?:\.[a-z0-9_-]+)?')
 
 
@@ -56,6 +67,8 @@ def namespace(set_id):
 def read_set(path):
     """-> (the catalog entry without its path, the file's bytes). Refuses a file the app could not take as a set."""
     name = os.path.basename(path)
+    if os.path.getsize(path) > MAX_BYTES:
+        raise Refused('%s: larger than the app reads' % name)
     with open(path, 'rb') as f:
         data = f.read()
     try:
@@ -69,11 +82,16 @@ def read_set(path):
         raise Refused('%s: no valid set id' % name)
     if name != set_id + '.wortschatz':
         raise Refused('%s: the file of set %s must be named %s.wortschatz' % (name, set_id, set_id))
-    for field, value in (('revision', revision), ('format', fmt)):
-        if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+    order = doc.get('order')
+    for field, value in (('revision', revision), ('format', fmt), ('order', order)):
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < 1 << 31:
             raise Refused('%s: no valid %s' % (name, field))
+    if fmt not in SET_FORMATS:
+        raise Refused('%s: format %d; the app reads %s' % (name, fmt, ', '.join(map(str, SET_FORMATS))))
     if not isinstance(node, dict) or not isinstance(units, list) or not units:
         raise Refused('%s: no tree or no units' % name)
+    if not all(isinstance(u, dict) and isinstance(u.get('id'), str) and u['id'] for u in units):
+        raise Refused('%s: a unit without an id' % name)
     # The English title is optional in a set file, as it is in the source of a set.
     title = {lang: node.get(lang) for lang in ('de', 'ru', 'en') if isinstance(node.get(lang), str) and node[lang].strip()}
     if 'de' not in title or 'ru' not in title:
@@ -87,8 +105,7 @@ def read_set(path):
         'size': len(data),
         'sha256': hashlib.sha256(data).hexdigest(),
     }
-    order = doc.get('order')
-    return entry, data, (order if isinstance(order, int) and not isinstance(order, bool) else 1 << 30)
+    return entry, data, order
 
 
 def set_files(folder):
@@ -134,11 +151,11 @@ def catalog(folder, public):
         if entry['id'] in seen:
             raise Refused('%s: set %s twice' % (folder, entry['id']))
         seen.add(entry['id'])
-        entry['file'] = 'sets/%s.wortschatz' % entry['id']
+        entry['file'] = 'sets/%s.%s.wortschatz' % (entry['id'], entry['sha256'][:16])
         sets.append((order, entry['id'], entry, data))
     sets.sort(key=lambda s: (s[0], s[1]))
     doc = {'format': CATALOG_FORMAT, 'sets': [s[2] for s in sets]}
-    return doc, [(s[1] + '.wortschatz', s[3]) for s in sets]
+    return doc, [(s[2]['file'][len('sets/'):], s[3]) for s in sets]
 
 
 def write_part(root, doc, files):
@@ -157,8 +174,8 @@ def make(out, public_folder, keys):
         raise Refused('%s: exists; give a new folder' % out)
     names = [name for name, _ in keys]
     for name in names:
-        if not KEY_NAME.fullmatch(name):
-            raise Refused('%s: a key name is lower-case letters, digits and "-", at most 32' % name)
+        if not KEY_NAME.fullmatch(name) or name == NO_KEY:
+            raise Refused('%s: a key name is lower-case letters, digits and "-", at most 32, and not "%s"' % (name, NO_KEY))
     if len(set(names)) != len(names):
         raise Refused('a key named twice')
     parts = [('public', catalog(public_folder, True))]
@@ -208,8 +225,10 @@ def self_test():
         put(own, 'a.wortschatz', set_doc('a', units=3, order=1))
         doc, files = catalog(own, False)
         expect([s['id'] for s in doc['sets']] == ['a', 'b'], 'sets in the order of the files')
-        expect(doc['sets'][0]['units'] == 3 and doc['sets'][0]['file'] == 'sets/a.wortschatz', 'units and path')
-        data = dict(files)['a.wortschatz']
+        first = doc['sets'][0]
+        expect(first['units'] == 3 and first['file'] == 'sets/a.%s.wortschatz' % first['sha256'][:16],
+               'units, and a path named by the content')
+        data = dict(files)[first['file'][len('sets/'):]]
         expect(doc['sets'][0]['sha256'] == hashlib.sha256(data).hexdigest() and doc['sets'][0]['size'] == len(data),
                'size and hash of the file')
         expect('public namespace' in (refused(lambda: catalog(own, True)) or ''), 'a set without namespace never goes public')
@@ -223,16 +242,30 @@ def self_test():
         expect('not a set file' in (refused(lambda: catalog(bad, False)) or ''), 'a broken file is refused')
         put(bad, 'c.wortschatz', set_doc('c', units=0))
         expect('no units' in (refused(lambda: catalog(bad, False)) or ''), 'a set without units is refused')
+        broken = set_doc('c')
+        broken['units'] = [None]
+        put(bad, 'c.wortschatz', broken)
+        expect('without an id' in (refused(lambda: catalog(bad, False)) or ''), 'a unit without an id is refused')
+        broken = set_doc('c')
+        del broken['order']
+        put(bad, 'c.wortschatz', broken)
+        expect('valid order' in (refused(lambda: catalog(bad, False)) or ''), 'a set without its order is refused')
+        broken = set_doc('c')
+        broken['format'] = 3
+        put(bad, 'c.wortschatz', broken)
+        expect('the app reads' in (refused(lambda: catalog(bad, False)) or ''), 'a format the app does not read is refused')
         link = os.path.join(tmp, 'link')
         os.makedirs(link)
         os.symlink(os.path.join(own, 'a.wortschatz'), os.path.join(link, 'a.wortschatz'))
         expect('regular file' in (refused(lambda: catalog(link, False)) or ''), 'a link is refused')
         expect('key name' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [('Owner', own)])) or ''),
                'a key name is checked')
+        expect('key name' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [(NO_KEY, own)])) or ''),
+               'the name for no key is not a key name')
         out = os.path.join(tmp, 'o2')
         ok = refused(lambda: make(out, RESOURCES, [('owner', own)]))
         expect(ok is None and os.path.isfile(os.path.join(out, 'public', 'catalog.json'))
-               and os.path.isfile(os.path.join(out, 'keys', 'owner', 'sets', 'a.wortschatz')), 'the layout is written')
+               and os.path.isfile(os.path.join(out, 'keys', 'owner', first['file'])), 'the layout is written')
         expect('exists' in (refused(lambda: make(out, RESOURCES, [])) or ''), 'an existing folder is never written into')
         again = os.path.join(tmp, 'o3')
         make(again, RESOURCES, [('owner', own)])
