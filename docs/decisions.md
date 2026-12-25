@@ -335,6 +335,11 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
 - Whether the licence of the dictionary data (CC BY-SA 4.0) and the App Store's terms go together has not been
   settled.
 - Typed answers and answers checked by the model in the trainer.
-- Word sets downloaded from a server: public sets for everyone, personal ones behind a key. Planned, not built.
-  Today a set that does not ship with the app reaches the phone as a file.
+- Word sets downloaded from a server: public sets for everyone, personal ones behind a key. The server side is
+  laid out, the app does not download yet; today a set that does not ship with the app reaches the phone as a file.
+  The server holds no code and hands out static files: a catalog (`catalog.json`: id, revision, format, title,
+  number of units, path, size and sha256 of every set file) and the set files themselves.
+  `scripts/make-catalog.py` writes them. Only demo sets go public, and only as committed. A key's sets come only
+  with that key, sent in the `Authorization` header, never in a URL; without it the answer is 404, and nothing keeps
+  a copy of such an answer.
 - A review of the model-prepared content by a person.
