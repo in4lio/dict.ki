@@ -88,6 +88,34 @@ public enum ModelStatus: Sendable, Equatable {
     case notNeeded
 }
 
+/// Why a model cannot be used, as `ModelProvider.status` says it: in Russian, which is also the key, and in English.
+/// The app shows it in the language of its interface (`text`): the English interface showed the Russian (Astra's design
+/// review, 25 December 2026).
+public enum ModelReason {
+    public static let deviceNotEligible = "Устройство не поддерживает Apple Intelligence"
+    public static let appleIntelligenceOff = "Apple Intelligence выключен в Настройках"
+    public static let appleModelNotReady = "Модель Apple ещё загружается системой"
+    public static let appleUnavailable = "Модель Apple недоступна"
+    public static let simulator = "Открытые модели не работают в симуляторе"
+    public static let unknownModel = "Неизвестная модель"
+    public static let deviceNotCapable = "Устройство не поддерживает эту модель"
+
+    static let english: [String: String] = [
+        deviceNotEligible: "This device does not support Apple Intelligence",
+        appleIntelligenceOff: "Apple Intelligence is off in Settings",
+        appleModelNotReady: "The system is still downloading the Apple model",
+        appleUnavailable: "The Apple model is not available",
+        simulator: "Open models do not work in the simulator",
+        unknownModel: "Unknown model",
+        deviceNotCapable: "This device does not support this model",
+    ]
+
+    /// The reason in the language of the interface. A reason the app wrote itself is already in it, and stays.
+    public static func text(_ why: String, _ lang: ExplainLang) -> String {
+        lang == .en ? english[why] ?? why : why
+    }
+}
+
 /// Creates and tracks the on-device language models behind one interface.
 public final class ModelProvider: @unchecked Sendable {
     public static let shared = ModelProvider()
@@ -137,14 +165,14 @@ public final class ModelProvider: @unchecked Sendable {
         case .apple:
             switch SystemLanguageModel.default.availability {
             case .available: return .ready
-            case .unavailable(.deviceNotEligible): return .unavailable("Устройство не поддерживает Apple Intelligence")
-            case .unavailable(.appleIntelligenceNotEnabled): return .unavailable("Apple Intelligence выключен в Настройках")
-            case .unavailable(.modelNotReady): return .unavailable("Модель Apple ещё загружается системой")
-            case .unavailable: return .unavailable("Модель Apple недоступна")
+            case .unavailable(.deviceNotEligible): return .unavailable(ModelReason.deviceNotEligible)
+            case .unavailable(.appleIntelligenceNotEnabled): return .unavailable(ModelReason.appleIntelligenceOff)
+            case .unavailable(.modelNotReady): return .unavailable(ModelReason.appleModelNotReady)
+            case .unavailable: return .unavailable(ModelReason.appleUnavailable)
             }
         default:
-            if Self.isSimulator { return .unavailable("Открытые модели не работают в симуляторе") }
-            guard let m = mlx(choice) else { return .unavailable("Неизвестная модель") }
+            if Self.isSimulator { return .unavailable(ModelReason.simulator) }
+            guard let m = mlx(choice) else { return .unavailable(ModelReason.unknownModel) }
             let stored = isStoredInFull(choice)
             switch await m.availability {
             case .available:
@@ -157,7 +185,7 @@ public final class ModelProvider: @unchecked Sendable {
             // A failed download is reported by the app when it fails. Afterwards the model is simply not downloaded,
             // and that status is the one that offers the Download button again.
             case .unavailable(.modelNotDownloaded), .unavailable(.downloadFailed): return .needsDownload
-            case .unavailable(.deviceNotCapable): return .unavailable("Устройство не поддерживает эту модель")
+            case .unavailable(.deviceNotCapable): return .unavailable(ModelReason.deviceNotCapable)
             }
         }
     }
