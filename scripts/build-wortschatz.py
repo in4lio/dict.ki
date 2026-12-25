@@ -700,8 +700,8 @@ def write_tasks(groups):
                                              for n, e in enumerate((found or {}).get('examples') or [])) or '-'
                     government = '; '.join(item['government']) or ' '.join('+ ' + c for c in item['case']) or '-'
                     lines.append('\t'.join([key, meaning, kind, forms, government, candidates]))
-            with open(os.path.join(TASKS, '%s-%s.txt' % (group['file'], block['id'])), 'w', encoding='utf-8') as out:
-                out.write('\n'.join(lines) + '\n')
+            # whole, and a link under the name replaced, not followed
+            write_whole(os.path.join(TASKS, '%s-%s.txt' % (group['file'], block['id'])), '\n'.join(lines) + '\n')
             written += 1
     return written
 
@@ -2574,13 +2574,26 @@ def main():
         twice = sorted({name for name in SET_ORDER if SET_ORDER.count(name) > 1})
         if twice:
             sys.exit('%s: a set stands twice: %s' % (os.path.relpath(os.path.join(SETS, 'order.txt'), REPO), ', '.join(twice)))
-    dictionary = Dictionary(DICT)
-    if '--self-test' in sys.argv[1:]:
-        sys.exit(1 if self_test(dictionary) else 0)
-    if not os.path.isdir(SETS):
+    self_testing = '--self-test' in sys.argv[1:]
+    if not self_testing and not os.path.isdir(SETS):
         sys.exit('%s: no such folder of sets. The demo sets and the owner\'s own are in the private repository; '
                  'name a folder of your own with --sets <folder>' % os.path.relpath(SETS, REPO))
+    if not os.path.isfile(DICT):
+        sys.exit('%s is missing: the build reads the dictionary; build it with dict-build/build_dict.py and put '
+                 'out/dict.sqlite there' % os.path.relpath(DICT, REPO))
+    dictionary = Dictionary(DICT)
+    if self_testing:
+        sys.exit(1 if self_test(dictionary) else 0)
     namespace = read_namespace(SETS)
+    if is_demo(SETS):
+        # The one folder built into the app: its sets are "demo.<name>", and every file it reads lies inside it, so that
+        # a link can never bring other material into the app.
+        if namespace != 'demo':
+            sys.exit('%s: the demo sets have the namespace "demo"' % os.path.relpath(os.path.join(SETS, 'namespace.txt'), REPO))
+        links = [os.path.join(root, name) for root, folders, files in os.walk(SETS) for name in folders + files
+                 if os.path.islink(os.path.join(root, name))]
+        if links:
+            sys.exit('links among the demo sets, which the app ships with: %s' % ', '.join(os.path.relpath(l, REPO) for l in links))
     tense = read_tense(SETS)
     level = read_level(SETS)
     groups = read_sets(dictionary)
@@ -2626,9 +2639,7 @@ def main():
                 % os.path.relpath(SETS, REPO),
         'groups': groups,
     }
-    with open(OUT, 'w', encoding='utf-8') as out:
-        json.dump(document, out, ensure_ascii=False, indent=1)
-        out.write('\n')
+    write_whole(OUT, json.dumps(document, ensure_ascii=False, indent=1) + '\n')
     if '--report' in sys.argv[1:]:
         report(groups)
     if '--tasks' in sys.argv[1:]:

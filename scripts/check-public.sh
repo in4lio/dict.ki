@@ -12,14 +12,34 @@ failed() { report "$1" "${2:-(it said nothing)}"; }
 # What the commands write to standard error goes through the same filter.
 exec 2> >(hide >&2)
 
-report "paths that belong to the private repository are tracked" "$(git ls-files | grep -E \
-  '^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)')"
-
+# Paths that belong to the private repository.
+private_paths='^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)'
 # No word set is public since 25 December 2026: the demo sets the app ships with are built from private/demo-set into
-# DictKI/Resources, which git ignores there, and the owner's sets never go into the app. In any case of letters, as
-# the file system of a Mac does not tell them apart.
-report "a word set is tracked" "$(git ls-files -- ':(icase)*.wortschatz' ':(icase)demo-set/' ':(icase)wortschatz*.json' \
-  ':(icase)*/wortschatz*.json')"
+# DictKI/Resources, which git ignores there, and the owner's sets never go into the app. A file of a set, a folder of
+# sets or the source of one, wherever it stands and in any case of letters, as the file system of a Mac does not tell
+# them apart.
+set_paths='(^|/)(demo-set|wortschatz)/|\.wortschatz$|(^|/)wortschatz[^/]*\.(json|md)$'
+# paths <list of paths> <where>: reports the private ones and the word sets among them; grep failing is a finding too
+paths() {
+  local found
+  found=$(print -r -- "$1" | grep -E -e "$private_paths")
+  (( $? > 1 )) && failed "grep failed on the paths $2" "$found"
+  report "paths that belong to the private repository $2" "$found"
+  found=$(print -r -- "$1" | grep -i -E -e "$set_paths")
+  (( $? > 1 )) && failed "grep failed on the paths $2" "$found"
+  report "a word set $2" "$found"
+}
+if tracked=$(git ls-files 2>&1); then paths "$tracked" "are tracked"; else failed "cannot list the tracked files" "$tracked"; fi
+# A commit not yet pushed goes out whole, so a file added in one and deleted in the next is looked for too: in the
+# tree of every commit on a branch or HEAD that no remote has.
+if outgoing=$(git rev-list --branches HEAD --not --remotes 2>&1); then
+  for c in ${(f)outgoing}; do
+    if tree=$(git ls-tree -r --name-only "$c" 2>&1); then paths "$tree" "in commit ${c:0:9}, not yet pushed"
+    else failed "cannot read a commit not yet pushed" "${c:0:9}"; fi
+  done
+else
+  failed "cannot list the commits not yet pushed" "$outgoing"
+fi
 
 report "account data, a home path or a secret" "$(git grep -n -I -E \
   'DEVELOPMENT_TEAM = [A-Z0-9]{6,}|<key>teamID</key>|/Users/[A-Za-z0-9_]+/|api[_-]?key *[:=]|BEGIN [A-Z ]*PRIVATE KEY|password *[:=]' \

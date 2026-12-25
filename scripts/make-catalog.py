@@ -53,7 +53,8 @@ RESOURCES = os.path.join(REPO, 'DictKI', 'Resources')
 PUBLIC_NAMESPACES = ('demo',)
 # The private repository and, in it, the record of the demo sets' files: "<set id> <revision> <sha256 without revision>".
 PRIVATE = os.path.join(REPO, 'private')
-DEMO_REVISIONS = 'demo-set/revisions.txt'
+DEMO_FOLDER = 'demo-set'
+DEMO_REVISIONS = DEMO_FOLDER + '/revisions.txt'
 CATALOG_FORMAT = 1
 # The set file format the app reads (TrainerSetFile.format) and the largest file it reads (TrainerSetFile.maxBytes).
 SET_FORMATS = (2,)
@@ -143,14 +144,33 @@ def set_files(folder):
     return paths
 
 
-def committed_revisions():
-    """-> {set id: (revision, sha256)} of the demo sets as private/demo-set/revisions.txt records them at HEAD of the
-    private repository. Refuses when that file cannot be read there: then nothing goes public."""
+def private_commit(commit='HEAD'):
+    """-> the full id of a commit of the private repository, which must be private/ itself: when private/ is a plain
+    folder, git would find the public repository above it."""
     try:
-        text = subprocess.run(['git', '-C', PRIVATE, 'show', 'HEAD:' + DEMO_REVISIONS],
+        top = subprocess.run(['git', '-C', PRIVATE, 'rev-parse', '--show-toplevel'], capture_output=True, check=True).stdout
+        sha = subprocess.run(['git', '-C', PRIVATE, 'rev-parse', '--verify', '--quiet', commit + '^{commit}'],
+                             capture_output=True, check=True).stdout
+    except (subprocess.CalledProcessError, OSError):
+        raise Refused('private/: no private repository, or no commit %s in it, so no set goes public' % commit)
+    if not os.path.samefile(top.decode('utf-8', 'replace').strip(), PRIVATE):
+        raise Refused('private/ is not the private repository itself, so no set goes public')
+    return sha.decode('ascii').strip()
+
+
+def committed_revisions(commit='HEAD'):
+    """-> ({set id: (revision, sha256)} of the demo sets as private/demo-set/revisions.txt records them at a commit of
+    the private repository, {the ids of the sets whose sources are there}). A set no longer built keeps its line in
+    revisions.txt, so only a set with its source at that commit goes public. Refuses when the file cannot be read: then
+    nothing goes public."""
+    sha = private_commit(commit)
+    try:
+        text = subprocess.run(['git', '-C', PRIVATE, 'show', '%s:%s' % (sha, DEMO_REVISIONS)],
                               capture_output=True, check=True).stdout.decode('utf-8')
+        listed = subprocess.run(['git', '-C', PRIVATE, 'ls-tree', '--name-only', sha, DEMO_FOLDER + '/'],
+                                capture_output=True, check=True).stdout.decode('utf-8')
     except (subprocess.CalledProcessError, OSError, UnicodeDecodeError):
-        raise Refused('private/%s: not committed at HEAD of the private repository, so no set goes public' % DEMO_REVISIONS)
+        raise Refused('private/%s: not committed at %s of the private repository, so no set goes public' % (DEMO_REVISIONS, commit))
     recorded = {}
     for line in text.splitlines():
         fields = line.split()
@@ -158,7 +178,9 @@ def committed_revisions():
             if len(fields) != 3 or not (fields[1].isascii() and fields[1].isdigit()):
                 raise Refused('private/%s: a line is not "<set id> <revision> <sha256>"' % DEMO_REVISIONS)
             recorded[fields[0]] = (int(fields[1]), fields[2])
-    return recorded
+    sources = {'demo.' + name[len(DEMO_FOLDER + '/wortschatz_'):-len('.md')] for name in listed.splitlines()
+               if name.startswith(DEMO_FOLDER + '/wortschatz_') and name.endswith('.md')}
+    return {k: v for k, v in recorded.items() if k in sources}
 
 
 def as_built(data, recorded):
@@ -170,8 +192,12 @@ def as_built(data, recorded):
     rest = {k: v for k, v in doc.items() if k not in ('format', 'id', 'revision')}
     final = dict(format=doc['format'], id=doc['id'], revision=doc['revision'], **rest)
     content = {k: v for k, v in final.items() if k != 'revision'}
-    return (doc['revision'] == revision and data == (compact(final) + '\n').encode('utf-8')
-            and hashlib.sha256(compact(content).encode('utf-8')).hexdigest() == digest)
+    try:
+        return (doc['revision'] == revision and data == (compact(final) + '\n').encode('utf-8')
+                and hashlib.sha256(compact(content).encode('utf-8')).hexdigest() == digest)
+    except UnicodeError:
+        # a text that JSON allows and UTF-8 does not, such as half of a surrogate pair: never what the build writes
+        return False
 
 
 def compact(document):
@@ -180,7 +206,7 @@ def compact(document):
 
 def catalog(folder, public, recorded=None):
     """-> (catalog document, [(file name, bytes)]) for the sets of a folder. A public folder is checked against
-    `recorded`, by default the demo sets' revisions committed in the private repository."""
+    `recorded`, by default the demo sets' revisions committed at HEAD of the private repository."""
     sets, seen = [], set()
     for path in set_files(folder):
         entry, data, order = read_set(path)
@@ -229,6 +255,11 @@ def make(out, public_folder, links, recorded=None):
     """Writes the whole layout into out, which must not exist: into a temporary folder first, then one rename."""
     if os.path.lexists(out):
         raise Refused('%s: exists; give a new folder' % out)
+    # Xcode ships every file under DictKI/, and a layout holds the sets behind the links, the owner's among them.
+    app = os.path.realpath(os.path.join(REPO, 'DictKI'))
+    where = os.path.realpath(os.path.dirname(os.path.abspath(out)))
+    if where == app or where.startswith(app + os.sep):
+        raise Refused('%s: inside DictKI/, whose every file the app ships; give a folder elsewhere' % out)
     names = [name for name, _ in links]
     if not all(LINK_NAME.fullmatch(name) for name in names):
         raise Refused('a link name is four lower-case words of 4 to 8 letters, joined by hyphens')
@@ -312,6 +343,14 @@ def self_test():
         put(spaced, 'demo.x.wortschatz', json.dumps(json.loads(text)))
         expect('committed' in (refused(lambda: catalog(spaced, True, rec)) or ''),
                'a demo file of the committed content in other bytes never goes public')
+        halved = os.path.join(tmp, 'halved')
+        odd = dict(json.loads(text))
+        odd['node'] = dict(odd['node'], de='Titel \ud800')
+        put(halved, 'demo.x.wortschatz', json.dumps(odd))
+        expect('committed' in (refused(lambda: catalog(halved, True, rec)) or ''),
+               'a demo file with half of a surrogate pair is refused, not a traceback')
+        expect('inside DictKI' in (refused(lambda: make(os.path.join(REPO, 'DictKI', 'preview'), pub, [], rec)) or ''),
+               'a layout is never written inside DictKI/, which the app ships')
         bad = os.path.join(tmp, 'bad')
         put(bad, 'c.wortschatz', set_doc('d'))
         expect('must be named' in (refused(lambda: catalog(bad, False)) or ''), 'the file name must match the set')
@@ -386,6 +425,8 @@ def main():
     parser.add_argument('--out', help='a new folder for the layout')
     parser.add_argument('--public', default=RESOURCES, help='the folder of the public sets (default: the app resources)')
     parser.add_argument('--link', action='append', default=[], metavar='NAME=FOLDER', help='the sets behind one link')
+    parser.add_argument('--demo-commit', default='HEAD', metavar='COMMIT',
+                        help='the commit of the private repository whose revisions.txt the public sets must match')
     parser.add_argument('--self-test', action='store_true')
     args = parser.parse_args()
     if args.self_test:
@@ -399,7 +440,7 @@ def main():
             parser.error('--link takes NAME=FOLDER')
         links.append((name, folder))
     try:
-        parts = make(args.out, args.public, links)
+        parts = make(args.out, args.public, links, committed_revisions(args.demo_commit))
     except (Refused, OSError) as e:
         # an error of the file system names a path, and a path below links/ names a link
         print('make-catalog: ' + masked(str(e)), file=sys.stderr)
