@@ -2577,7 +2577,7 @@ def main():
     self_testing = '--self-test' in sys.argv[1:]
     if not self_testing and not os.path.isdir(SETS):
         sys.exit('%s: no such folder of sets. The demo sets and the owner\'s own are in the private repository; '
-                 'name a folder of your own with --sets <folder>' % os.path.relpath(SETS, REPO))
+                 'name a folder of your own with --sets <folder>' % (os.path.relpath(SETS, REPO) if inside(SETS, REPO) else SETS))
     if not os.path.isfile(DICT):
         sys.exit('%s is missing: the build reads the dictionary; build it with dict-build/build_dict.py and put '
                  'out/dict.sqlite there' % os.path.relpath(DICT, REPO))

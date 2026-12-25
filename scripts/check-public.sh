@@ -27,7 +27,7 @@ paths() {
   report "paths that belong to the private repository $2" "$found"
   found=$(print -r -- "$1" | grep -i -E -e "$set_paths")
   (( $? > 1 )) && failed "grep failed on the paths $2" "$found"
-  report "a word set $2" "$found"
+  report "word sets $2" "$found"
 }
 if tracked=$(git ls-files 2>&1); then paths "$tracked" "are tracked"; else failed "cannot list the tracked files" "$tracked"; fi
 # A commit not yet pushed goes out whole, so a file added in one and deleted in the next is looked for too: in the
