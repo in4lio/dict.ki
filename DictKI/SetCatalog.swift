@@ -39,11 +39,21 @@ final class SetCatalog {
     private(set) var links: [String] {
         didSet { UserDefaults.standard.set(links, forKey: Self.linksKey) }
     }
-    /// The links just opened, in the order they came, each once. Settings brings their sets, one link after another,
-    /// and takes each off when it is done (`finishArrival`).
-    private(set) var arrivals: [String] = []
+    /// A link just opened: its name, and a number of its own, so that a tap on a link while Settings is bringing its
+    /// sets is a new arrival and is not lost.
+    struct Arrival: Equatable {
+        let name: String
+        let number: Int
+    }
+    /// The links just opened, in the order they came. Settings brings their sets, one link after another, and takes
+    /// each off when it is done (`finishArrival`). A link that waits already is not put in twice.
+    private(set) var arrivals: [Arrival] = []
     /// The link whose sets Settings brings now.
-    var arrivedLink: String? { arrivals.first }
+    var arrival: Arrival? { arrivals.first }
+    @ObservationIgnored private var arrivalsMade = 0
+    /// The links this launch forgot because the server no longer has them, until they are opened again: Settings says
+    /// so of such a link, though a later reading no longer has its failure.
+    private(set) var forgotten: Set<String> = []
     private(set) var reading = false
     /// The set whose file is downloading now, until its work has stopped, a cancelled one's too. One set downloads at a
     /// time: the files are small, and two at once would only hold twice the memory.
@@ -139,18 +149,24 @@ final class SetCatalog {
         guard TrainerCatalog.isLinkName(name) else { return }
         if !links.contains(name) { links.append(name) }
         arrivedAt[name] = readingsBegun
-        if !arrivals.contains(name) { arrivals.append(name) }
+        forgotten.remove(name)
+        if !arrivals.dropFirst().contains(where: { $0.name == name }) {
+            arrivalsMade += 1
+            arrivals.append(Arrival(name: name, number: arrivalsMade))
+        }
     }
 
     /// Settings has brought the sets of a link, or said why not.
-    func finishArrival(_ name: String) {
-        arrivals.removeAll { $0 == name }
+    func finishArrival(_ arrival: Arrival) {
+        arrivals.removeAll { $0 == arrival }
     }
 
     /// Reads the catalogs, unless a reading is under way. It belongs to the catalog, not to Settings, so that closing
     /// Settings does not cut it off half way. `-autocatalogoff` leaves them unread, as without a network.
+    /// Not while a download runs either: a set that comes while the catalogs are read is refused, as it may be gone from
+    /// them (`read(for:)` waits for the download).
     func refresh() {
-        guard !reading, !ProcessInfo.processInfo.arguments.contains("-autocatalogoff") else { return }
+        guard !reading, downloading == nil, !ProcessInfo.processInfo.arguments.contains("-autocatalogoff") else { return }
         reading = true
         readingsBegun += 1
         let number = readingsBegun
@@ -170,9 +186,16 @@ final class SetCatalog {
             // next reading answers for it. Its failure stays until the next reading, for the footer and Settings.
             for case .link(let name) in sources where failures[.link(name)] == .missing && number > arrivedAt[name, default: 0] {
                 links.removeAll { $0 == name }
+                forgotten.insert(name)
             }
-            // Past the limit the oldest links go, now that the links that do not exist are gone.
-            if links.count > Self.maxLinks { links.removeFirst(links.count - Self.maxLinks) }
+            // Past the limit the oldest links go: only once this reading has read every link kept, so that one the server
+            // does not have has gone first, and never a link whose sets Settings is about to bring.
+            if links.allSatisfy({ sources.contains(.link($0)) }) {
+                let waiting = Set(arrivals.map(\.name))
+                while links.count > Self.maxLinks, let oldest = links.firstIndex(where: { !waiting.contains($0) }) {
+                    links.remove(at: oldest)
+                }
+            }
             self.catalogs = catalogs
             self.failures = failures
             lastReading = number
@@ -185,10 +208,14 @@ final class SetCatalog {
     /// when it began before the link was opened, the catalogs are read again. Only then: a second reading would no
     /// longer see a link the first found gone, and forgot. Nothing new is read once the caller is cancelled.
     func read(for name: String) async {
-        if let readTask { await readTask.value }
-        guard !Task.isCancelled, lastReading <= arrivedAt[name, default: 0] else { return }
-        refresh()
-        if let readTask { await readTask.value }
+        while !Task.isCancelled {
+            if let readTask { await readTask.value; continue }
+            // a download under way ends first: a reading while it runs would refuse the sets it brings
+            if downloading != nil { try? await Task.sleep(for: .milliseconds(200)); continue }
+            guard lastReading <= arrivedAt[name, default: 0] else { return }
+            refresh()
+            guard readTask != nil else { return }    // nothing is read (-autocatalogoff)
+        }
     }
 
     /// Whether a set can be downloaded now: not while another downloads, nor while the catalogs are read, as the set may
@@ -210,6 +237,7 @@ final class SetCatalog {
         current = Task {
             var said: [String] = []
             for (offer, url) in jobs {
+                if Task.isCancelled { break }
                 downloading = offer.id
                 var result: Result<(Data, TrainerSetFile), Error>
                 if !self.offers.contains(offer) {
@@ -217,6 +245,7 @@ final class SetCatalog {
                     result = .failure(Failure.gone)
                 } else {
                     do {
+                        try Task.checkCancellation()
                         result = .success(try await Self.receive(offer.entry, from: url, session: session))
                     } catch {
                         result = .failure(error)

@@ -137,13 +137,15 @@ struct WordSetsSection: View {
         }?.id
     }
 
-    /// A link just opened (`SetCatalog.arrivedLink`), once the catalogs are read: the sets of its catalog that the phone
+    /// A link just opened (`SetCatalog.arrival`), once the catalogs are read: the sets of its catalog that the phone
     /// lacks or has in an older revision, to download one after another, or what to say when there is none.
     static func arrived(_ name: String, catalog: SetCatalog, trainer: TrainerModel, app: AppModel) -> (download: [SetCatalog.Offer], note: String?) {
         let failed = app.t("Наборы по ссылке не загрузились: ", "The sets of the link did not download: ")
         switch catalog.failures[.link(name)] {
         case .network?: return ([], failed + app.t("нет связи с сервером.", "no connection to the server."))
         case .missing?: return ([], app.t("По этой ссылке на сервере ничего нет.", "The server has nothing at this link."))
+        case nil where catalog.forgotten.contains(name):
+            return ([], app.t("По этой ссылке на сервере ничего нет.", "The server has nothing at this link."))
         case .newerFormat?: return ([], failed + app.t("они сделаны для более новой версии приложения.", "they are made for a newer version of the app."))
         case .damaged?, .gone?: return ([], failed + app.t("каталог ссылки не прочитался.", "the catalog of the link could not be read."))
         case nil: break
@@ -289,6 +291,12 @@ struct WordSetRow: View {
     }
 
     private func delete(_ listed: TrainerModel.ListedSet) {
+        // The question may have been asked before its download was queued: the download would bring the set back.
+        guard !catalog.queued.contains(listed.id) else {
+            note = app.t("Набор «\(name(listed))» сейчас загружается и не удалён. Удалить его можно, когда загрузка закончится.",
+                         "The set “\(name(listed))” is downloading and was not deleted. It can be deleted once the download has ended.")
+            return
+        }
         note = WordSetsSection.delete(listed, name: name(listed), trainer: trainer, app: app)
     }
 

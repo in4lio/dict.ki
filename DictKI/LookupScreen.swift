@@ -181,7 +181,7 @@ struct LookupScreen: View {
     }
 
     /// A link to word sets, "https://mobiusprompt.com/dict.ki/link/<name>/": the app keeps it, and Settings opens at
-    /// the word sets and brings the link's sets (`SetCatalog.arrivedLink`). It waits while a study session is on screen,
+    /// the word sets and brings the link's sets (`SetCatalog.arrival`). It waits while a study session is on screen,
     /// as a file of a set does. Any other address of the site says it leads to no sets.
     private func openLink(_ url: URL) {
         guard let name = TrainerCatalog.linkName(in: url) else {

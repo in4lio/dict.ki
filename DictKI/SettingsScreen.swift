@@ -7,6 +7,7 @@ struct SettingsScreen: View {
     @Environment(SetCatalog.self) private var catalog
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(TrainerSound.silentKey) private var silentStudy = false
     /// What became of a file of a set, or why a set was not deleted (`WordSetsSection`).
     @State private var setsNote: String?
@@ -108,20 +109,19 @@ struct SettingsScreen: View {
                 // A link to sets just opened (LookupScreen): the list goes to the word sets, and once the catalogs are
                 // read, the link's sets that the phone lacks or has in an older revision come one after another, as
                 // their buttons would bring them. Closing Settings stops it, as it stops a download.
-                .task(id: catalog.arrivedLink) {
-                    guard let name = catalog.arrivedLink else { return }
+                .task(id: catalog.arrival?.number) {
+                    guard let arrival = catalog.arrival else { return }
+                    let name = arrival.name
                     try? await Task.sleep(for: .milliseconds(600))
                     withAnimation { proxy.scrollTo(WordSetsSection.lastRow, anchor: .bottom) }
-                    // A download under way, another link's or a button's, ends first: one set downloads at a time, and
-                    // a reading while it runs would refuse the sets it brings. After the reading too: a button may have
-                    // started one meanwhile.
+                    // The reading waits for a download under way, another link's or a button's; after it a button may
+                    // have started one, which ends first: one set downloads at a time.
                     @MainActor func downloadsEnd() async {
                         while catalog.downloading != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
                     }
-                    await downloadsEnd()
                     await catalog.read(for: name)
                     await downloadsEnd()
-                    guard !Task.isCancelled, catalog.arrivedLink == name else { return }
+                    guard !Task.isCancelled, catalog.arrival == arrival else { return }
                     trainer.load(lang: model.lang)
                     let (offers, said) = WordSetsSection.arrived(name, catalog: catalog, trainer: trainer, app: model)
                     if let said { setsNote = said }
@@ -138,8 +138,11 @@ struct SettingsScreen: View {
                     guard !Task.isCancelled else { return }
                     if !offers.isEmpty { showLinkSets() }
                     // the next link that came, if any, follows
-                    catalog.finishArrival(name)
+                    catalog.finishArrival(arrival)
                 }
+                // Nothing goes to the network in the background: leaving the app stops the downloads, as closing Settings
+                // does.
+                .onChange(of: scenePhase) { _, phase in if phase == .background { catalog.cancelDownloads() } }
                 // The sets are read here when the trainer has not read them yet, and again when their folder changed.
                 .onAppear {
                     trainer.load(lang: model.lang)
