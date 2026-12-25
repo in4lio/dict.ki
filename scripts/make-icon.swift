@@ -1,4 +1,6 @@
 // Draws the dict.ki app icon: the letter "ä" inside one speech bubble.
+// The letter is Inter SemiBold (https://rsms.me/inter/, SIL Open Font License 1.1), which must be installed on the Mac.
+// Until 26 December 2026 it was the system font, whose licence does not cover app icons.
 // Usage: swift scripts/make-icon.swift <colours: blue|dark|light> <output.png> [bubble: square|round]
 // The icon in the app is the "blue" variant with the round bubble:
 //   swift scripts/make-icon.swift blue DictKI/Assets.xcassets/AppIcon.appiconset/icon-1024.png round
@@ -87,12 +89,18 @@ fill(shape, top: look.bubbleTop, bottom: look.bubbleBottom)
 // Letter, centred in the body of the bubble by its real outline.
 // The circle leaves less room at the corners of the letter, so the letter is a little smaller in it.
 let letterSize: CGFloat = round ? 540 : 590
-let font = CTFontCreateUIFontForLanguage(.system, letterSize, nil)!
-let bold = CTFontCreateCopyWithSymbolicTraits(font, letterSize, nil, .traitBold, .traitBold) ?? font
+// CoreText puts another font in place of a missing one without a word, so the name is checked.
+let face = "Inter-SemiBold"
+let letterFont = CTFontCreateWithName(face as CFString, letterSize, nil)
+guard (CTFontCopyPostScriptName(letterFont) as String) == face else {
+    print("Inter SemiBold is not installed: get it from https://rsms.me/inter/"); exit(1)
+}
 var characters = Array("ä".utf16)
 var glyphs = [CGGlyph](repeating: 0, count: characters.count)
-CTFontGetGlyphsForCharacters(bold, &characters, &glyphs, characters.count)
-let outline = CTFontCreatePathForGlyph(bold, glyphs[0], nil)!
+CTFontGetGlyphsForCharacters(letterFont, &characters, &glyphs, characters.count)
+let thin = CTFontCreatePathForGlyph(letterFont, glyphs[0], nil)!
+// A 10-point outline with sharp corners brings SemiBold to the weight of the bold letter the icon had.
+let outline = thin.union(thin.copy(strokingWithWidth: 10, lineCap: .butt, lineJoin: .miter, miterLimit: 4))
 let bounds = outline.boundingBoxOfPath
 // The letter sits a little above the middle of the body: the tail adds weight below.
 let letterLift: CGFloat = 16

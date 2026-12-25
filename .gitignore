@@ -11,6 +11,9 @@ xcuserdata/
 
 # Large data that GitHub does not accept (see README, "Getting the dictionary")
 DictKI/Resources/dict.sqlite
+# The licence texts of the libraries, collected before each build by scripts/make-licenses.py: some name their
+# authors' e-mail addresses, which the public repository does not take.
+DictKI/Resources/licenses.json
 dict-build/out/
 dict-build/raw/dewiktionary-de/
 dict-build/raw/enwiktionary-de/

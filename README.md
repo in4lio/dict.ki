@@ -96,4 +96,5 @@ See the [experiments, test results and known limits](docs/decisions.md).
 ## Licences
 
 The code is under the [MIT licence](LICENSE). The dictionary data is derived from Wiktionary and shared
-under CC BY-SA 4.0. See [NOTICE.md](NOTICE.md) for sources and attribution.
+under CC BY-SA 4.0: the built dictionary is in the [release](https://github.com/in4lio/dict.ki/releases/tag/dictionary-2026-12-11).
+See [NOTICE.md](NOTICE.md) for sources and attribution.
