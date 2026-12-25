@@ -32,6 +32,10 @@ if [[ $BUILD == 1 ]]; then
   [[ -f private/signing.env ]] && source private/signing.env
   TEAM=()
   [[ -n "${DEVELOPMENT_TEAM:-}" ]] && TEAM=(DEVELOPMENT_TEAM=$DEVELOPMENT_TEAM)
+  # The licence texts of the libraries go into the app (its page "Licences and sources"), from the checkouts this
+  # build uses: the packages are resolved first, then the texts collected.
+  xcodebuild -resolvePackageDependencies -project DictKI.xcodeproj -scheme DictKI -derivedDataPath .xcbuild-app >/dev/null
+  /usr/bin/python3 -I scripts/make-licenses.py .xcbuild-app/SourcePackages/checkouts
   xcodebuild -project DictKI.xcodeproj -scheme DictKI -configuration Release \
     -destination 'generic/platform=iOS' -derivedDataPath .xcbuild-app \
     -skipMacroValidation -skipPackagePluginValidation -allowProvisioningUpdates $TEAM build | grep -E "error:|BUILD" || true

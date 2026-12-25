@@ -13,6 +13,8 @@ struct SettingsScreen: View {
     /// The question a model row asked. The list shows it, outside the rows (the owner, 19 December 2026: in the
     /// question that the row of a model not downloaded in full showed, no button answered).
     @State private var modelQuestion: ModelQuestion?
+    /// `-autosettingslicenses` opens the page of licences, where nothing can tap.
+    @State private var showLicenses = ProcessInfo.processInfo.arguments.contains("-autosettingslicenses")
 
     var body: some View {
         @Bindable var model = model
@@ -80,6 +82,8 @@ struct SettingsScreen: View {
                         } else {
                             Text(model.loadError ?? "—").font(.footnote)
                         }
+                        // the dictionary's licence in full, the word sets', the models', and the libraries' texts
+                        NavigationLink(model.t("Лицензии и источники", "Licences and sources")) { LicensesScreen() }
                     }
                     .listRowBackground(theme.surface)
                 }
@@ -88,6 +92,7 @@ struct SettingsScreen: View {
                 .themedList(theme)
                 .navigationTitle(model.t("Настройки", "Settings"))
                 .navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(isPresented: $showLicenses) { LicensesScreen() }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button(model.t("Готово", "Done")) { dismiss() } } }
                 // On the list, not on a row of the sets: a row scrolled away or gone could not show it.
                 .alert(model.t("Наборы слов", "Word sets"), isPresented: Binding(get: { setsNote != nil }, set: { if !$0 { setsNote = nil } })) {

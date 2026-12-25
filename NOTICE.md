@@ -27,6 +27,10 @@ Wiktionary text is available under the Creative Commons Attribution-ShareAlike 4
 adaptation of those works and is shared under CC BY-SA 4.0. The same attribution is stored inside the database
 (table `meta`).
 
+The built database, as the app ships it, is published under CC BY-SA 4.0 as the release
+[dictionary-2026-12-11](https://github.com/in4lio/dict.ki/releases/tag/dictionary-2026-12-11) of this repository
+(`dict.sqlite.zip`). The App Store terms do not apply to it.
+
 ## Content prepared by a language model
 
 The files in `dict-build/ai/` (glosses, translations of examples and expressions, prepositions and cases) and
@@ -37,16 +41,25 @@ small mark that says a model prepared it.
 
 ## Word sets
 
-The word sets the app ships with are not part of this repository since 25 December 2026.
+The word sets the app ships with, five A1 sets, are not part of this repository since 25 December 2026. They were
+written for dict.ki, without textbooks or published word lists, and are licensed under CC BY-SA 4.0. Some of their
+fields, word forms and wrong answers among them, are taken from the dictionary.
 
 ## Language models
 
-The app can use the system's on-device model or download an open model (Gemma 4 E4B, Gemma 4 E2B, Qwen 3 4B,
-Qwen 3.5 2B) to the phone. No model weights are part of this repository. Each model comes under its own terms from
-its publisher.
+The app can use the system's on-device model or download an open model to the phone from Hugging Face
+(mlx-community): Gemma 4 E4B and E2B by Google, Qwen 3 4B and Qwen 3.5 2B by Alibaba Cloud, all under Apache 2.0. No
+model weights are part of this repository or of the app. Each model comes under its own terms from its publisher.
 
 ## Swift packages
 
 `DictCore` depends on [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm),
 [swift-huggingface](https://github.com/huggingface/swift-huggingface) and
-[swift-transformers](https://github.com/huggingface/swift-transformers), each under its own licence.
+[swift-transformers](https://github.com/huggingface/swift-transformers), and through them on further packages, under
+MIT, Apache 2.0 and BSD licences. The app's page "Licences and sources" shows the full licence texts of every library
+compiled into it. `scripts/make-licenses.py` collects them from the packages before each build.
+
+## App icon
+
+The letter of the app icon is drawn from [Inter](https://rsms.me/inter/) SemiBold, under the SIL Open Font License
+1.1 (`scripts/make-icon.swift`).
