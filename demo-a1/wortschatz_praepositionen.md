@@ -2,9 +2,9 @@
 
 ### Mit Akkusativ — С винительным падежом — With the accusative
 
-- warten · auf + Akk. — ждать кого-либо, что-либо
+- warten · auf + Akk. — ждать кого-то, чего-то
 - sich freuen · auf + Akk. — с нетерпением ждать чего-либо, радоваться предстоящему
-- sich freuen · über + Akk. — радоваться чему-либо, быть рад чему-либо
+- sich freuen · über + Akk. — радоваться тому, что уже есть или случилось
 - denken · an + Akk. — думать о ком-либо, о чём-либо
 - sprechen · über + Akk. — говорить о ком-либо, о чём-либо
 - sich interessieren · für + Akk. — интересоваться кем-либо, чем-либо

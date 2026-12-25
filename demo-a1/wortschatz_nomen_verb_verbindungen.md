@@ -8,7 +8,7 @@
 - Lust haben — хотеться, иметь желание
 - Zeit haben — иметь время, быть свободным
 - frei haben — иметь выходной, не работать
-- Geburtstag haben — быть именинником
+- Geburtstag haben — у кого-то день рождения
 - Recht haben — быть правым
 
 ### Der Tag zu Hause — День дома — A day at home

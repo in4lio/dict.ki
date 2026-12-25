@@ -1,4 +1,4 @@
-## Verben mit Vorsilbe — Глаголы с приставками — Verbs with prefixes
+## Verben mit Vorsilbe — Глаголы с приставками — Verbs with prefixes {unregelmaessige_verben}
 
 ### Von morgens bis abends — С утра до вечера — From morning till night
 
@@ -46,7 +46,7 @@
 
 ### Untrennbare Vorsilben — Неотделяемые приставки — Inseparable prefixes
 
-- bezahlen · bezahlt, bezahlte, hat bezahlt — платить, оплачивать
+- bezahlen · bezahlt, bezahlte, hat bezahlt — оплачивать, платить за что-то
 - besuchen · besucht, besuchte, hat besucht — навещать, посещать
 - bekommen · bekommt, bekam, hat bekommen — получать
 - verstehen · versteht, verstand, hat verstanden — понимать

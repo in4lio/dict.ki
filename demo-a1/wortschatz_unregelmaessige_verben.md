@@ -13,14 +13,14 @@
 
 ### Modalverben, wissen und kennen — Модальные глаголы, wissen и kennen — Modal verbs, wissen and kennen
 
-- können · kann, konnte, hat gekonnt — мочь, уметь
-- müssen · muss, musste, hat gemusst — быть должным, приходиться
-- wollen · will, wollte, hat gewollt — хотеть
-- dürfen · darf, durfte, hat gedurft — иметь право, иметь разрешение
-- sollen · soll, sollte, hat gesollt — быть должным (по чужой воле)
-- mögen · mag, mochte, hat gemocht — любить, нравиться
-- wissen · weiß, wusste, hat gewusst — знать
-- kennen · kennt, kannte, hat gekannt — быть знакомым, знать
+- können · kann, konnte, hat gekonnt / hat … können — мочь, уметь
+- müssen · muss, musste, hat gemusst / hat … müssen — надо, приходится
+- wollen · will, wollte, hat gewollt / hat … wollen — хотеть
+- dürfen · darf, durfte, hat gedurft / hat … dürfen — иметь право, иметь разрешение
+- sollen · soll, sollte, hat gesollt / hat … sollen — следует, должен (по чужому слову)
+- mögen · mag, mochte, hat gemocht — любить (что-то, кого-то)
+- wissen · weiß, wusste, hat gewusst — знать (факт, ответ)
+- kennen · kennt, kannte, hat gekannt — знать (человека, место), быть знакомым
 
 ### Vokalwechsel e zu i, ie — Смена гласной e на i, ie — Vowel change e to i, ie
 

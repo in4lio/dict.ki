@@ -13,7 +13,7 @@
 
 ### Ich stelle mich vor — Я представляюсь — Introducing myself
 
-- der Name, -n — имя
+- der Vorname, -n — имя
 - der Nachname, -n — фамилия
 - die Adresse, -n — адрес
 - die Telefonnummer, -n — номер телефона
@@ -25,13 +25,13 @@
 ### Ich lerne Deutsch — Я учу немецкий — I am learning German
 
 - die Sprache, -n — язык
-- Deutsch — немецкий язык
-- Russisch — русский язык
+- auf Deutsch — по-немецки
+- auf Russisch — по-русски
 - sagen — сказать, говорить
 - gut — хороший, хорошо
 - langsam — медленный, медленно
 - wie bitte? — простите, что?
-- Entschuldigung — извините, простите
+- entschuldigen Sie — извините, простите
 
 ## Familie und Menschen — Семья и люди — Family and people
 
@@ -100,7 +100,7 @@
 - der Kaffee — кофе
 - der Tee — чай
 - die Milch — молоко
-- der Saft — сок
+- der Saft, Pl. Säfte — сок
 - das Bier — пиво
 - das Glas, Pl. Gläser — стакан, бокал
 - die Tasse, -n — чашка
@@ -123,7 +123,7 @@
 - der Supermarkt, Pl. Supermärkte — супермаркет
 - das Geschäft, -e — магазин
 - kaufen — покупать
-- brauchen — нуждаться, быть нужным
+- brauchen — нуждаться в ком-то, в чём-то
 - suchen — искать
 - der Apfel, Pl. Äpfel — яблоко
 - das Kilo, – — килограмм, кило
@@ -199,7 +199,7 @@
 - weit — далеко
 - in der Nähe — поблизости, рядом
 
-## Zeit und Zahlen — Время и числа — Time and numbers
+## Zeit und Kalender — Время и календарь — Time and calendar
 
 ### Die Woche — Неделя — The week
 
@@ -217,7 +217,7 @@
 - die Uhr, -en — часы
 - die Stunde, -n — час
 - die Minute, -n — минута
-- halb — половина
+- halb acht — половина восьмого
 - jetzt — сейчас, теперь
 - früh — рано, ранний
 - spät — поздно, поздний
@@ -279,7 +279,7 @@
 - die Tablette, -n — таблетка
 - krank — больной
 - gesund — здоровый
-- das Fieber — температура, жар
+- das Fieber — высокая температура, жар
 - gute Besserung — скорейшего выздоровления
 
 ## Freizeit — Свободное время — Free time
