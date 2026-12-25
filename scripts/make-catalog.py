@@ -83,8 +83,9 @@ def read_set(path):
     if name != set_id + '.wortschatz':
         raise Refused('%s: the file of set %s must be named %s.wortschatz' % (name, set_id, set_id))
     order = doc.get('order')
-    for field, value in (('revision', revision), ('format', fmt), ('order', order)):
-        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < 1 << 31:
+    # The least values the app takes (TrainerSetFile): a revision and a format from 1, an order from 0.
+    for field, value, least in (('revision', revision, 1), ('format', fmt, 1), ('order', order, 0)):
+        if not isinstance(value, int) or isinstance(value, bool) or not least <= value < 1 << 31:
             raise Refused('%s: no valid %s' % (name, field))
     if fmt not in SET_FORMATS:
         raise Refused('%s: format %d; the app reads %s' % (name, fmt, ', '.join(map(str, SET_FORMATS))))
@@ -250,6 +251,8 @@ def self_test():
         del broken['order']
         put(bad, 'c.wortschatz', broken)
         expect('valid order' in (refused(lambda: catalog(bad, False)) or ''), 'a set without its order is refused')
+        put(bad, 'c.wortschatz', set_doc('c', revision=0))
+        expect('valid revision' in (refused(lambda: catalog(bad, False)) or ''), 'revision 0 is refused, as by the app')
         broken = set_doc('c')
         broken['format'] = 3
         put(bad, 'c.wortschatz', broken)
