@@ -81,9 +81,12 @@ struct WordSetsSection: View {
         guard trainer.setsRead else { return sets.map { .listed($0, update: nil) } }
         let catalog = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let items: [Item] = sets.map { set in
-            guard !set.isBroken, let entry = catalog[set.id],
-                  TrainerCatalog.state(of: entry, phone: trainer.phoneRevision(of: set.id)) == .newer else { return .listed(set, update: nil) }
-            return .listed(set, update: entry)
+            // A hidden set is offered no update: the learner set it aside. Shown again, it gets the button.
+            guard !set.isBroken, set.state != .hidden, let entry = catalog[set.id] else { return .listed(set, update: nil) }
+            switch TrainerCatalog.state(of: entry, phone: trainer.phoneRevision(of: set.id)) {
+            case .newer, .needsNewerApp: return .listed(set, update: entry)
+            case .absent, .current: return .listed(set, update: nil)
+            }
         }
         let offered = entries.filter { entry in trainer.phoneRevision(of: entry.id) == nil && !sets.contains { $0.id == entry.id } }
         return items + offered.map { .offered($0) }
@@ -95,7 +98,7 @@ struct WordSetsSection: View {
         switch failure {
         case .network: return app.t("Каталог наборов не открылся: нет связи с сервером.", "The catalog of sets did not open: no connection to the server.")
         case .newerFormat: return app.t("Каталог наборов сделан для более новой версии приложения.", "The catalog of sets is made for a newer version of the app.")
-        case .damaged: return app.t("Каталог наборов не прочитался.", "The catalog of sets could not be read.")
+        case .damaged, .gone: return app.t("Каталог наборов не прочитался.", "The catalog of sets could not be read.")
         }
     }
 
@@ -149,9 +152,11 @@ struct WordSetsSection: View {
 struct WordSetRow: View {
     @Environment(AppModel.self) private var app
     @Environment(TrainerModel.self) private var trainer
+    @Environment(SetCatalog.self) private var catalog
     @Environment(\.theme) private var theme
     let set: TrainerModel.ListedSet
-    /// The catalog's newer revision of the set: the row gets a button that downloads it.
+    /// The catalog's newer revision of the set: the row gets a button that downloads it, or, when this version of the
+    /// app cannot read its file, a word that the update waits for a newer one.
     let update: TrainerCatalog.Entry?
     /// Another row reads the same, so this one shows the set's id in its caption.
     let showsID: Bool
@@ -181,7 +186,7 @@ struct WordSetRow: View {
             // VoiceOver reads the title and the caption together; the action stays a button of its own.
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            if let update {
+            if let update, update.readable {
                 SetDownloadButton(entry: update, icon: "arrow.down.circle",
                                   label: app.t("Обновить набор \(name(set))", "Update the set \(name(set))"), note: $note)
             }
@@ -209,7 +214,10 @@ struct WordSetRow: View {
     /// The caption, with the set's id when another row reads the same, and a word when the catalog has a newer revision.
     private var captionText: String {
         var text = showsID ? Self.caption(set, app: app) + " · " + set.id : Self.caption(set, app: app)
-        if update != nil { text += app.t(" · есть обновление", " · update available") }
+        if let update {
+            text += update.readable ? app.t(" · есть обновление", " · update available")
+                : app.t(" · обновление требует новой версии приложения", " · the update needs a newer version of the app")
+        }
         return text
     }
 
@@ -287,6 +295,8 @@ struct WordSetRow: View {
         .buttonStyle(.borderless)
         .tint(theme.tint)
         .accessibilityLabel(label)
+        // While its update comes the set stays as it is: hidden or deleted now, it would come back with the update.
+        .disabled(catalog.downloading == set.id)
     }
 }
 
@@ -339,7 +349,7 @@ struct SetDownloadButton: View {
     var body: some View {
         let size = max(slot, 32)
         Group {
-            if catalog.downloading.contains(entry.id) {
+            if catalog.downloading == entry.id {
                 ProgressView().frame(width: size, height: size)
                     .accessibilityLabel(app.t("Набор \(entry.de) загружается", "The set \(entry.de) is downloading"))
             } else {
@@ -349,6 +359,8 @@ struct SetDownloadButton: View {
                 .buttonStyle(.borderless)
                 .tint(theme.tint)
                 .accessibilityLabel(label)
+                // one set at a time, and none while the catalog is read
+                .disabled(!catalog.canDownload)
             }
         }
         // `-autosetdownload <set>` taps it once a launch, where nothing can tap.
@@ -362,31 +374,34 @@ struct SetDownloadButton: View {
 
     @MainActor private static var tapped = false
 
+    /// Downloads the set; once it has come and been checked, takes it and says what Settings says. Closing Settings
+    /// cancels the download, and then nothing is taken or said.
     private func start() {
-        Task {
-            let said = await Self.download(entry, catalog: catalog, trainer: trainer, app: app)
-            if let said { note = said }
+        let (entry, trainer, app, note) = (entry, trainer, app, $note)
+        catalog.download(entry) { result in
+            if let said = Self.take(result, of: entry, trainer: trainer, app: app) { note.wrappedValue = said }
         }
     }
 
-    /// Downloads a set and takes it. -> what Settings says, or nil when the row says it.
-    static func download(_ entry: TrainerCatalog.Entry, catalog: SetCatalog, trainer: TrainerModel, app: AppModel) async -> String? {
+    /// Takes a downloaded set. -> what Settings says, or nil when the row says it.
+    static func take(_ result: Result<(Data, TrainerSetFile), Error>, of entry: TrainerCatalog.Entry, trainer: TrainerModel,
+                     app: AppModel) -> String? {
         let failed = app.t("Набор «\(entry.de)» не загрузился: ", "The set “\(entry.de)” did not download: ")
         do {
-            let (bytes, file) = try await catalog.download(entry)
+            let (bytes, file) = try result.get()
             let outcome = trainer.addDownloaded(bytes, file)
             switch outcome {
             case .added, .updated: return nil
             default: return outcome.message(app)
             }
-        } catch is CancellationError {
-            return nil
         } catch TrainerSetError.newerFormat {
             return failed + app.t("он сделан для более новой версии приложения.", "it is made for a newer version of the app.")
         } catch is TrainerSetError {
             return failed + app.t("файл набора повреждён.", "the file of the set is damaged.")
         } catch is TrainerCatalogError {
             return failed + app.t("пришёл не тот файл, что в каталоге.", "the file that came is not the one in the catalog.")
+        } catch SetCatalog.Failure.gone {
+            return failed + app.t("его больше нет в каталоге.", "it is no longer in the catalog.")
         } catch SetCatalog.Failure.damaged {
             return failed + app.t("пришёл не тот файл, что в каталоге.", "the file that came is not the one in the catalog.")
         } catch {

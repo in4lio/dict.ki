@@ -69,7 +69,8 @@ public struct TrainerCatalog: Sendable, Equatable {
         for (index, value) in sets.enumerated() {
             guard let entry = Self.entry(value) else { throw TrainerCatalogError.damaged("set \(index + 1) breaks the rules of a catalog") }
             guard seen.insert(entry.id).inserted else { throw TrainerCatalogError.damaged("the set \(entry.id) stands twice") }
-            entries.append(entry)
+            // A file of an older format than the app reads is passed over: the app refuses it, and no newer app would help.
+            if entry.format >= TrainerSetFile.format { entries.append(entry) }
         }
         self.entries = entries
     }
@@ -100,14 +101,17 @@ public struct TrainerCatalog: Sendable, Equatable {
               let size = integer(object["size"]), (1...TrainerSetFile.maxBytes).contains(size),
               let sha256 = object["sha256"] as? String, sha256.count == 64,
               sha256.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }),
-              let file = object["file"] as? String, file == "sets/\(id).\(sha256.prefix(16)).\(TrainerSetFile.fileExtension)"
+              let file = object["file"] as? String
         else { return nil }
+        // Byte for byte: Swift compares strings as Unicode does, and to it a Kelvin sign equals a capital K.
+        let expected = "sets/\(id).\(sha256.prefix(16)).\(TrainerSetFile.fileExtension)"
+        guard file.utf8.elementsEqual(expected.utf8) else { return nil }
         let en = title["en"].flatMap(text)
         guard title["en"] == nil || en != nil else { return nil }
         let level = object["level"] as? String
         guard object["level"] == nil || level.map({ TrainerSetFile.isLevel($0) }) == true else { return nil }
         return Entry(id: id, revision: revision, format: format, de: de, ru: ru, en: en, level: level, units: units,
-                     size: size, sha256: sha256, file: file)
+                     size: size, sha256: sha256, file: expected)
     }
 
     /// The set in a file downloaded for `entry`: of the size and sha256 the catalog names, a file of a set that keeps
@@ -128,14 +132,15 @@ public struct TrainerCatalog: Sendable, Equatable {
         case current
         /// The catalog has a newer revision: the set can be updated.
         case newer
-        /// The file is of a newer format than this version of the app reads.
+        /// The file the phone lacks, or the newer revision of the set the phone has, is of a newer format than this
+        /// version of the app reads.
         case needsNewerApp
     }
 
     /// `revision`: the highest revision of the set on the phone, the app's own copy and the phone's together, or nil.
     public static func state(of entry: Entry, phone revision: Int?) -> State {
         if let revision, revision >= entry.revision { return .current }
-        guard entry.readable else { return revision == nil ? .needsNewerApp : .current }
+        guard entry.readable else { return .needsNewerApp }
         return revision == nil ? .absent : .newer
     }
 }

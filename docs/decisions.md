@@ -212,8 +212,9 @@ The sets and runs are in `experiments/word-senses/`.
   without a level stands under no heading.
 - Settings lists the catalog of the server too, among the sets of the phone (25 December 2026): a set the phone lacks
   has a button that downloads it, a set the catalog has in a newer revision one that updates it. The catalog is read
-  when Settings opens and a set downloads when its button is tapped; nothing goes to the network in the background,
-  and a request carries no cookie and no id of the phone. A downloaded file is taken only as the catalog names it, by
+  each time Settings opens and a set downloads when its button is tapped; closing Settings stops a download, so a set
+  never changes under a study session. Nothing goes to the network in the background, a request carries no cookie and
+  no id of the phone, and no redirect is followed. A downloaded file is taken only as the catalog names it, by
   its size and sha256, as that set in that revision, and then as a file opened on the phone is taken: the progress of
   its words stays, a newer copy of a set the app ships with stands in for it, and deleting the set keeps the
   progress. Without a network the trainer works as before.

@@ -99,7 +99,7 @@ struct SettingsScreen: View {
                 }
                 .task { await model.refreshStatuses() }
                 // The catalog of word sets on the server, read when Settings opens; never in the background.
-                .task { await catalog.refresh() }
+                .task { catalog.refresh() }
                 // The sets are read here when the trainer has not read them yet, and again when their folder changed.
                 .onAppear {
                     trainer.load(lang: model.lang)

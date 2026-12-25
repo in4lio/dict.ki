@@ -387,7 +387,8 @@ final class TrainerModel {
                              builtIn: entry.hasBuiltIn, state: state, brokenFile: nil, copies: entry.hasBuiltIn ? [] : copies,
                              level: entry.file.level, revision: entry.file.revision,
                              fromCatalog: entry.hasImported && catalogSets.contains(entry.id),
-                             updated: entry.hasBuiltIn && !entry.isBuiltIn)
+                             // a copy of a higher revision than the app's own; at the same revision the phone's is shown
+                             updated: entry.file.revision > (builtIn.files.filter { $0.id == entry.id }.map(\.revision).max() ?? .max))
         }
         let files = brokenFiles.map {
             ListedSet(id: "file:" + $0.url.lastPathComponent, title: $0.url.deletingPathExtension().lastPathComponent, words: 0,

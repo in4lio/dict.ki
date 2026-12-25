@@ -56,6 +56,10 @@ PRIVATE = os.path.join(REPO, 'private')
 DEMO_FOLDER = 'demo-set'
 DEMO_REVISIONS = DEMO_FOLDER + '/revisions.txt'
 CATALOG_FORMAT = 1
+# What the app reads of a catalog (TrainerCatalog.maxSets and maxBytes): a larger one it refuses whole.
+MAX_SETS = 1000
+MAX_CATALOG_BYTES = 1 << 20
+MAX_TEXT = 2000
 # The set file format the app reads (TrainerSetFile.format) and the largest file it reads (TrainerSetFile.maxBytes).
 SET_FORMATS = (2,)
 # the levels a set may name, as the app and build-wortschatz.py take them
@@ -110,6 +114,9 @@ def read_set(path):
     title = {lang: node.get(lang) for lang in ('de', 'ru', 'en') if isinstance(node.get(lang), str) and node[lang].strip()}
     if 'de' not in title or 'ru' not in title:
         raise Refused('%s: the set has no title in German and Russian' % name)
+    # the app reads a title of up to 2000 UTF-16 units (TrainerSetFile.maxText)
+    if any(len(t.encode('utf-16-le', 'surrogatepass')) // 2 > MAX_TEXT for t in title.values()):
+        raise Refused('%s: a title longer than the app reads' % name)
     # The level is optional, one of A1 to C2; the app refuses a set with any other (TrainerSetFile).
     level = doc.get('level')
     if level is not None and level not in LEVELS:
@@ -153,7 +160,16 @@ def private_commit(commit='HEAD'):
                              capture_output=True, check=True).stdout
     except (subprocess.CalledProcessError, OSError):
         raise Refused('private/: no private repository, or no commit %s in it, so no set goes public' % commit)
-    if not os.path.samefile(top.decode('utf-8', 'replace').strip(), PRIVATE):
+    if not os.path.samefile(top.decode('utf-8', 'replace').strip(), PRIVATE) or os.path.samefile(PRIVATE, REPO):
+        raise Refused('private/ is not the private repository itself, so no set goes public')
+    # nor a worktree of the public repository
+    try:
+        common = [subprocess.run(['git', '-C', where, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                                 capture_output=True, check=True).stdout.decode('utf-8', 'replace').strip()
+                  for where in (PRIVATE, REPO)]
+    except (subprocess.CalledProcessError, OSError):
+        raise Refused('private/: cannot tell its repository from the public one, so no set goes public')
+    if os.path.samefile(common[0], common[1]):
         raise Refused('private/ is not the private repository itself, so no set goes public')
     return sha.decode('ascii').strip()
 
@@ -167,10 +183,18 @@ def committed_revisions(commit='HEAD'):
     try:
         text = subprocess.run(['git', '-C', PRIVATE, 'show', '%s:%s' % (sha, DEMO_REVISIONS)],
                               capture_output=True, check=True).stdout.decode('utf-8')
-        listed = subprocess.run(['git', '-C', PRIVATE, 'ls-tree', '--name-only', sha, DEMO_FOLDER + '/'],
+        listed = subprocess.run(['git', '-C', PRIVATE, 'ls-tree', '-z', sha, DEMO_FOLDER + '/'],
                                 capture_output=True, check=True).stdout.decode('utf-8')
     except (subprocess.CalledProcessError, OSError, UnicodeDecodeError):
         raise Refused('private/%s: not committed at %s of the private repository, so no set goes public' % (DEMO_REVISIONS, commit))
+    # Only plain files count: a link or a folder in the place of a source, or of revisions.txt, is none of them.
+    regular = set()
+    for item in listed.split('\0'):
+        meta, _, name = item.partition('\t')
+        if meta.split(' ')[:2] in (['100644', 'blob'], ['100755', 'blob']):
+            regular.add(name)
+    if DEMO_REVISIONS not in regular:
+        raise Refused('private/%s: not a plain file at %s of the private repository, so no set goes public' % (DEMO_REVISIONS, commit))
     recorded = {}
     for line in text.splitlines():
         fields = line.split()
@@ -178,7 +202,7 @@ def committed_revisions(commit='HEAD'):
             if len(fields) != 3 or not (fields[1].isascii() and fields[1].isdigit()):
                 raise Refused('private/%s: a line is not "<set id> <revision> <sha256>"' % DEMO_REVISIONS)
             recorded[fields[0]] = (int(fields[1]), fields[2])
-    sources = {'demo.' + name[len(DEMO_FOLDER + '/wortschatz_'):-len('.md')] for name in listed.splitlines()
+    sources = {'demo.' + name[len(DEMO_FOLDER + '/wortschatz_'):-len('.md')] for name in regular
                if name.startswith(DEMO_FOLDER + '/wortschatz_') and name.endswith('.md')}
     return {k: v for k, v in recorded.items() if k in sources}
 
@@ -227,7 +251,15 @@ def catalog(folder, public, recorded=None):
         sets.append((order, entry['id'], entry, data))
     sets.sort(key=lambda s: (s[0], s[1]))
     doc = {'format': CATALOG_FORMAT, 'sets': [s[2] for s in sets]}
+    if len(sets) > MAX_SETS or len(catalog_text(doc).encode('utf-8')) > MAX_CATALOG_BYTES:
+        raise Refused('%s: more than %d sets or %d bytes of catalog, which the app does not read'
+                      % (folder, MAX_SETS, MAX_CATALOG_BYTES))
     return doc, [(s[2]['file'][len('sets/'):], s[3]) for s in sets]
+
+
+def catalog_text(doc):
+    """The catalog as catalog.json holds it."""
+    return json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
 
 
 def write_part(root, doc, files):
@@ -236,8 +268,7 @@ def write_part(root, doc, files):
         with open(os.path.join(root, 'sets', name), 'wb') as f:
             f.write(data)
     with open(os.path.join(root, 'catalog.json'), 'w', encoding='utf-8') as f:
-        json.dump(doc, f, ensure_ascii=False, indent=1, sort_keys=True)
-        f.write('\n')
+        f.write(catalog_text(doc))
 
 
 def shown(rel, names):
@@ -253,13 +284,31 @@ def masked(text):
 
 def make(out, public_folder, links, recorded=None):
     """Writes the whole layout into out, which must not exist: into a temporary folder first, then one rename."""
-    if os.path.lexists(out):
+    # The folder as the file system finds it, links and ".." after them resolved; it is the one written, too.
+    target = os.path.realpath(out)
+    if os.path.lexists(target):
         raise Refused('%s: exists; give a new folder' % out)
-    # Xcode ships every file under DictKI/, and a layout holds the sets behind the links, the owner's among them.
-    app = os.path.realpath(os.path.join(REPO, 'DictKI'))
-    where = os.path.realpath(os.path.dirname(os.path.abspath(out)))
-    if where == app or where.startswith(app + os.sep):
-        raise Refused('%s: inside DictKI/, whose every file the app ships; give a folder elsewhere' % out)
+    # Xcode ships every file under DictKI/, and a layout holds the sets behind the links, the owner's among them. Every
+    # folder above the layout is compared with DictKI/ as a file, so that "dictki" on a Mac counts as DictKI/ too.
+    app = os.path.join(REPO, 'DictKI')
+    # Without DictKI/ in the checkout its place is still the app's: below the folder that is the repository, as a file,
+    # whatever its name is spelt, the folder named "dictki" in any case of letters.
+    if not os.path.exists(app):
+        below = target
+        while os.path.dirname(below) != below:
+            parent = os.path.dirname(below)
+            if os.path.exists(parent) and os.path.samefile(parent, REPO):
+                if os.path.basename(below).lower() == 'dictki':
+                    raise Refused('%s: inside DictKI/, whose every file the app ships; give a folder elsewhere' % out)
+                break
+            below = parent
+    above = os.path.dirname(target)
+    while True:
+        if os.path.exists(above) and os.path.exists(app) and os.path.samefile(above, app):
+            raise Refused('%s: inside DictKI/, whose every file the app ships; give a folder elsewhere' % out)
+        if os.path.dirname(above) == above:
+            break
+        above = os.path.dirname(above)
     names = [name for name, _ in links]
     if not all(LINK_NAME.fullmatch(name) for name in names):
         raise Refused('a link name is four lower-case words of 4 to 8 letters, joined by hyphens')
@@ -267,13 +316,13 @@ def make(out, public_folder, links, recorded=None):
         raise Refused('a link named twice')
     parts = [('public', catalog(public_folder, True, recorded))]
     parts += [(os.path.join('links', name), catalog(folder, False)) for name, folder in links]
-    parent = os.path.dirname(os.path.abspath(out))
+    parent = os.path.dirname(target)
     os.makedirs(parent, exist_ok=True)
     work = tempfile.mkdtemp(prefix='.catalog-', dir=parent)
     try:
         for rel, (doc, files) in parts:
             write_part(os.path.join(work, rel), doc, files)
-        os.rename(work, out)
+        os.rename(work, target)
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
         raise
@@ -351,6 +400,22 @@ def self_test():
                'a demo file with half of a surrogate pair is refused, not a traceback')
         expect('inside DictKI' in (refused(lambda: make(os.path.join(REPO, 'DictKI', 'preview'), pub, [], rec)) or ''),
                'a layout is never written inside DictKI/, which the app ships')
+        if os.path.exists(os.path.join(REPO, 'dictki')):
+            expect('inside DictKI' in (refused(lambda: make(os.path.join(REPO, 'dictki', 'preview'), pub, [], rec)) or ''),
+                   'nor inside it named in other letters, as a Mac allows')
+        os.symlink(os.path.join(REPO, 'DictKI', 'Resources'), os.path.join(tmp, 'into-app'))
+        expect('inside DictKI' in (refused(lambda: make(os.path.join(tmp, 'into-app', '..', 'preview'), pub, [], rec)) or ''),
+               'nor inside it through a link and ".." after it')
+        many = os.path.join(tmp, 'many')
+        put(many, 'x.a.wortschatz', set_doc('x.a'))
+        put(many, 'x.b.wortschatz', set_doc('x.b'))
+        saved = MAX_SETS
+        globals()['MAX_SETS'] = 1
+        try:
+            over = refused(lambda: catalog(many, False))
+        finally:
+            globals()['MAX_SETS'] = saved
+        expect('does not read' in (over or ''), 'a catalog larger than the app reads is refused')
         bad = os.path.join(tmp, 'bad')
         put(bad, 'c.wortschatz', set_doc('d'))
         expect('must be named' in (refused(lambda: catalog(bad, False)) or ''), 'the file name must match the set')

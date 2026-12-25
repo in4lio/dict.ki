@@ -197,13 +197,14 @@ enum TrainerSetsCheck {
             if case .damaged = catalogRefusal(catalog([entry])) { return true }
             return false
         }
-        let read = try? TrainerCatalog(data: catalog([catalogEntry(level: "A1"), catalogEntry("x.b", format: 3)]))
+        let read = try? TrainerCatalog(data: catalog([catalogEntry(level: "A1"), catalogEntry("x.old", format: 1),
+                                                       catalogEntry("x.b", format: 3)]))
         let first = read?.entries.first
         expect(read?.entries.map(\.id) == ["demo.a", "x.b"] && first?.de == "Set" && first?.ru == "Набор" && first?.en == "Set"
                && first?.level == "A1" && first?.readable == true && read?.entries.last?.readable == false
                && first?.url(beside: TrainerCatalog.address).absoluteString
                    == "https://mobiusprompt.com/dict.ki/sets/demo.a.\(digest.prefix(16)).wortschatz",
-               "a catalog lists its sets in its order, a set of a newer format too, each file beside the catalog")
+               "a catalog lists its sets in its order, a set of a newer format too, one of an older format not, each file beside the catalog")
         expect(catalogRefusal(catalog([], format: 2)) == .newerFormat(2) && catalogRefusal(Data("[]".utf8)) == .unreadable
                && catalogRefusal(Data("{\"format\": true, \"sets\": []}".utf8)) == .unreadable
                && catalogRefusal(Data(count: TrainerCatalog.maxBytes + 1)) == .unreadable
@@ -228,8 +229,11 @@ enum TrainerSetsCheck {
             ("an English title that is no text", catalogEntry(title: ["de": "Set", "ru": "Набор", "en": 1])),
             ("a level that is not one of A1 to C2", catalogEntry(level: "a1")),
             ("no units", catalogEntry(units: 0)),
+            ("the path in another spelling of the same letters, a Kelvin sign for K",
+             catalogEntry("demo.K", file: "sets/demo.\u{212A}.\(digest.prefix(16)).wortschatz")),
         ]
         let passed = wrongEntries.filter { !catalogDamaged($0.1) }.map(\.0)
+            + (catalogDamaged(catalogEntry("demo.K")) ? ["the set demo.K with its own path"] : [])
         expect(passed.isEmpty, "a set of the catalog that breaks its rules makes it damaged: \(passed.isEmpty ? "all refused" : passed.joined(separator: ", "))")
         if let first {
             let taken = try? TrainerCatalog.set(in: fileData, for: first)
@@ -247,8 +251,10 @@ enum TrainerSetsCheck {
             let newer = read!.entries[1]
             expect(TrainerCatalog.state(of: first, phone: nil) == .absent && TrainerCatalog.state(of: first, phone: 3) == .current
                    && TrainerCatalog.state(of: first, phone: 5) == .current && TrainerCatalog.state(of: first, phone: 2) == .newer
-                   && TrainerCatalog.state(of: newer, phone: nil) == .needsNewerApp && TrainerCatalog.state(of: newer, phone: 1) == .current,
-                   "a set of the catalog is downloaded when the phone lacks it, updated when the catalog's is newer; a newer format waits for the app")
+                   && TrainerCatalog.state(of: newer, phone: nil) == .needsNewerApp
+                   && TrainerCatalog.state(of: newer, phone: newer.revision - 1) == .needsNewerApp
+                   && TrainerCatalog.state(of: newer, phone: newer.revision) == .current,
+                   "a set of the catalog is downloaded when the phone lacks it, updated when the catalog's is newer; a newer format, new or an update, waits for the app")
         }
     }
 }
