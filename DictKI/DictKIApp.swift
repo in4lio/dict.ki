@@ -85,6 +85,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   -autosettingsfooter   with -autosettings: scroll to the footer of the word sets
 ///   -autoimport <file>    open a file of a word set, as Files or AirDrop would; an alert says what became of it
 ///   -autoimportok         close the alert about an opened file of a set after two seconds, as a tap on OK would
+///   -autolink <address>   open a link to sets ("https://mobiusprompt.com/dict.ki/link/<name>/") as a tap on it would;
+///                         several, separated by spaces, one after another; with -autocatalog its catalog is read
+///                         beside that one
 ///   -autotrainerstudy     with -autotrainer and -autotrainernode: start a session in that block
 ///   -autotrainerskipview  in a session: skip the viewing pass and go to the exercises
 ///   -autotrainerchoose <n> in a session: choose option n (0 to 3) of the first exercise

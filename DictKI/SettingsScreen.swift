@@ -42,13 +42,18 @@ struct SettingsScreen: View {
                     }
                     .listRowBackground(theme.surface)
 
+                    // The footer says what the switch does as it stands: said only of the switch on, it read as if a
+                    // session had sound with the switch off (the owner and Astra's design review, 25 December 2026).
                     Section {
-                        Toggle(model.t("Заниматься без звука", "Study without sound"), isOn: $silentStudy).tint(model.theme.tint)
+                        Toggle(model.t("Заниматься всегда без звука", "Always study without sound"), isOn: $silentStudy).tint(model.theme.tint)
                     } header: {
                         Text(model.t("Тренажёр", "Word trainer"))
                     } footer: {
-                        Text(model.t("Слова не озвучиваются сами, упражнения на слух заменяются обычными, и о звуке приложение не спрашивает.",
-                                     "Words are not read aloud by themselves, listening exercises turn into the usual ones, and the app does not ask about the sound."))
+                        Text(silentStudy
+                             ? model.t("Слова не озвучиваются автоматически, упражнения на слух заменяются письменными, и о включении звука приложение не спрашивает.",
+                                       "Words are not read aloud automatically, listening exercises become written ones, and the app does not ask to turn the sound on.")
+                             : model.t("Каждое занятие начинается без звука. Включить его на одно занятие можно кнопкой с динамиком или на первом упражнении на слух.",
+                                       "Every session starts without sound. The speaker button, or the first listening exercise, turns it on for that session."))
                     }
                     .listRowBackground(theme.surface)
 
@@ -98,8 +103,42 @@ struct SettingsScreen: View {
                     Text(question.message(model))
                 }
                 .task { await model.refreshStatuses() }
-                // The catalog of word sets on the server, read when Settings opens; never in the background.
-                .task { catalog.refresh() }
+                // The catalogs of word sets on the server, read when Settings opens; never in the background.
+                .task { await catalog.refreshWhenIdle() }
+                // A link to sets just opened (LookupScreen): the list goes to the word sets, and once the catalogs are
+                // read, the link's sets that the phone lacks or has in an older revision come one after another, as
+                // their buttons would bring them. Closing Settings stops it, as it stops a download.
+                .task(id: catalog.arrival?.number) {
+                    guard let arrival = catalog.arrival else { return }
+                    let name = arrival.name
+                    try? await Task.sleep(for: .milliseconds(600))
+                    withAnimation { proxy.scrollTo(WordSetsSection.lastRow, anchor: .bottom) }
+                    // The reading waits for a download under way, another link's or a button's; after it a button may
+                    // have started one, which ends first: one set downloads at a time.
+                    @MainActor func downloadsEnd() async {
+                        while catalog.downloading != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+                    }
+                    await catalog.read(for: name)
+                    await downloadsEnd()
+                    guard !Task.isCancelled, catalog.arrival == arrival else { return }
+                    trainer.load(lang: model.lang)
+                    let (offers, said) = WordSetsSection.arrived(name, catalog: catalog, trainer: trainer, app: model)
+                    if let said { setsNote = said }
+                    // The link's first set near the top, its level's heading above it: the add row at the bottom showed
+                    // the A1 sets and hid the ones that came (Astra's design review, 25 December 2026). Once more when
+                    // they have come: a set the phone lacks stands after the phone's, and moves to its level's place.
+                    func showLinkSets() {
+                        guard let first = WordSetsSection.firstRow(of: name, catalog: catalog, trainer: trainer) else { return }
+                        withAnimation { proxy.scrollTo(first, anchor: UnitPoint(x: 0.5, y: 0.15)) }
+                    }
+                    showLinkSets()
+                    SetDownloadButton.download(offers, catalog: catalog, trainer: trainer, app: model, note: $setsNote)
+                    await downloadsEnd()
+                    guard !Task.isCancelled else { return }
+                    if !offers.isEmpty { showLinkSets() }
+                    // the next link that came, if any, follows
+                    catalog.finishArrival(arrival)
+                }
                 // The sets are read here when the trainer has not read them yet, and again when their folder changed.
                 .onAppear {
                     trainer.load(lang: model.lang)

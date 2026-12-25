@@ -256,5 +256,36 @@ enum TrainerSetsCheck {
                    && TrainerCatalog.state(of: newer, phone: newer.revision) == .current,
                    "a set of the catalog is downloaded when the phone lacks it, updated when the catalog's is newer; a newer format, new or an update, waits for the app")
         }
+
+        // Links to sets: the address a tap opens, and the catalog behind it
+        let site = "https://mobiusprompt.com/dict.ki/link/"
+        let links: [(String, String?)] = [
+            (site + "eins-zwei-drei-vier/", "eins-zwei-drei-vier"), (site + "eins-zwei-drei-vier", "eins-zwei-drei-vier"),
+            ("https://www.mobiusprompt.com/dict.ki/link/probe/", "probe"), ("HTTPS://MobiusPrompt.com/dict.ki/link/probe/", "probe"),
+            (site + "probe/?from=mail#top", "probe"), (site + "a1", "a1"),
+            ("http://mobiusprompt.com/dict.ki/link/probe/", nil), ("https://mobiusprompt.com:8443/dict.ki/link/probe/", nil),
+            ("https://user@mobiusprompt.com/dict.ki/link/probe/", nil), ("https://example.com/dict.ki/link/probe/", nil),
+            ("https://mobiusprompt.com.example.com/dict.ki/link/probe/", nil), (site, nil), (site + "/", nil),
+            (site + "probe/catalog.json", nil), (site + "probe/sets/x.wortschatz", nil), (site + "..", nil),
+            (site + "%2e%2e", nil), (site + "eins%2Dzwei", nil), (site + "Probe/", nil), (site + "pro_be/", nil),
+            (site + "-probe/", nil), (site + "probe-/", nil), (site + "eins--zwei/", nil), (site + "probe%2F..", nil),
+            (site + String(repeating: "a", count: TrainerCatalog.maxLinkName + 1), nil),
+            ("https://mobiusprompt.com/dict.ki/links/probe/", nil), ("https://mobiusprompt.com/dict.ki/link-probe/", nil),
+            ("https://mobiusprompt.com/DICT.KI/link/probe/", nil), ("https://mobiusprompt.com/x/dict.ki/link/probe/", nil),
+            ("https://mobiusprompt.com:/dict.ki/link/probe/", nil), ("https://mobiusprompt.com:443/dict.ki/link/probe/", nil),
+            ("https://mobiusprompt.com:18446744073709551616/dict.ki/link/probe/", nil),
+            ("https://mobiusprompt%2Ecom/dict.ki/link/probe/", nil), ("https://@mobiusprompt.com/dict.ki/link/probe/", nil),
+            ("https://user:pw@mobiusprompt.com/dict.ki/link/probe/", nil), ("https://mobiusprompt.com./dict.ki/link/probe/", nil),
+            ("mobiusprompt.com/dict.ki/link/probe/", nil), ("https:mobiusprompt.com/dict.ki/link/probe/", nil),
+        ]
+        let misread = links.filter { address, name in URL(string: address).flatMap { TrainerCatalog.linkName(in: $0) } != name }
+        expect(misread.isEmpty, "a link to sets is the site's /dict.ki/link/<name>, its name words of a-z and digits: \(misread.isEmpty ? "all read rightly" : misread.map(\.0).joined(separator: ", "))")
+        let local = URL(string: "http://127.0.0.1:8765/dict.ki/catalog.json")!
+        expect(TrainerCatalog.linkCatalog("probe").absoluteString == "https://mobiusprompt.com/dict.ki/link/probe/catalog.json"
+               && TrainerCatalog.linkCatalog("probe", beside: local).absoluteString == "http://127.0.0.1:8765/dict.ki/link/probe/catalog.json",
+               "the catalog of a link lies beside the public catalog, at link/<name>/catalog.json")
+        let linked = try? TrainerCatalog(data: catalog([catalogEntry("demo.a"), catalogEntry("own.b"), catalogEntry("demox.c")]))
+        expect(linked?.entries.map(TrainerCatalog.linkMayOffer) == [false, true, true],
+               "a link offers no set of the app's own (demo.), which only the public catalog updates")
     }
 }

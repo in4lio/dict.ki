@@ -56,14 +56,20 @@ final class TrainerModel {
     private var catalogSets: Set<String> {
         didSet { UserDefaults.standard.set(catalogSets.sorted(), forKey: Self.catalogKey) }
     }
+    /// Of those, the sets that came from the catalog behind a link, not from the public one.
+    private var linkSets: Set<String> {
+        didSet { UserDefaults.standard.set(linkSets.sorted(), forKey: Self.linkKey) }
+    }
     private let progressURL = URL.applicationSupportDirectory.appending(path: "trainer-progress.json")
     private let setsFolder = URL.applicationSupportDirectory.appending(path: "Sets", directoryHint: .isDirectory)
     private static let hiddenKey = "trainerHiddenSets"
     private static let catalogKey = "trainerCatalogSets"
+    private static let linkKey = "trainerLinkSets"
 
     init() {
         hiddenSets = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
         catalogSets = Set(UserDefaults.standard.stringArray(forKey: Self.catalogKey) ?? [])
+        linkSets = Set(UserDefaults.standard.stringArray(forKey: Self.linkKey) ?? [])
         try? FileManager.default.createDirectory(at: progressURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard let saved = try? Data(contentsOf: progressURL) else { return }    // no file yet
         do {
@@ -230,14 +236,17 @@ final class TrainerModel {
         } catch {
             return .refused(error as? TrainerSetError ?? .unreadable)
         }
-        return take(bytes, file, fromCatalog: false)
+        return take(bytes, file, from: nil)
     }
 
-    /// Takes a set downloaded from the catalog of the server and checked against it (`TrainerCatalog.set`), as a file
-    /// opened on the phone is taken.
-    func addDownloaded(_ bytes: Data, _ file: TrainerSetFile) -> ImportOutcome {
-        take(bytes, file, fromCatalog: true)
+    /// Takes a set downloaded from a catalog of the server and checked against it (`TrainerCatalog.set`), as a file
+    /// opened on the phone is taken. `fromLink`: from the catalog behind a link, not from the public one.
+    func addDownloaded(_ bytes: Data, _ file: TrainerSetFile, fromLink: Bool) -> ImportOutcome {
+        take(bytes, file, from: fromLink ? .link : .catalog)
     }
+
+    /// Where a set's copy on the phone came from, when it was downloaded.
+    private enum Origin { case catalog, link }
 
     /// The highest revision of a set the phone has, the app's own copy and the phone's together, hidden or not; nil when
     /// it has none. The catalog compares its revision with it.
@@ -245,7 +254,7 @@ final class TrainerModel {
         ((builtIn?.files ?? []) + imported.map(\.file)).filter { $0.id == id }.map(\.revision).max()
     }
 
-    private func take(_ bytes: Data, _ file: TrainerSetFile, fromCatalog: Bool) -> ImportOutcome {
+    private func take(_ bytes: Data, _ file: TrainerSetFile, from origin: Origin?) -> ImportOutcome {
         // The folder as it is now: a copy that did not open when the sets were read last may open now.
         read()
         let shipped = builtInSets().files
@@ -280,7 +289,8 @@ final class TrainerModel {
             try? FileManager.default.removeItem(at: old.url)
         }
         hiddenSets.remove(file.id)
-        if fromCatalog { catalogSets.insert(file.id) } else { catalogSets.remove(file.id) }
+        if origin == nil { catalogSets.remove(file.id) } else { catalogSets.insert(file.id) }
+        if origin == .link { linkSets.insert(file.id) } else { linkSets.remove(file.id) }
         read()
         return newest == nil ? .added(file) : .updated(file)
     }
@@ -346,8 +356,10 @@ final class TrainerModel {
         var level: String? = nil
         /// The revision of the copy the trainer shows.
         var revision: Int = 0
-        /// The phone's copy came from the catalog of the server.
+        /// The phone's copy came from a catalog of the server.
         var fromCatalog = false
+        /// That catalog was the one behind a link.
+        var fromLink = false
         /// The app ships with the set, and the trainer shows a newer copy of it the phone holds.
         var updated = false
 
@@ -387,6 +399,7 @@ final class TrainerModel {
                              builtIn: entry.hasBuiltIn, state: state, brokenFile: nil, copies: entry.hasBuiltIn ? [] : copies,
                              level: entry.file.level, revision: entry.file.revision,
                              fromCatalog: entry.hasImported && catalogSets.contains(entry.id),
+                             fromLink: entry.hasImported && catalogSets.contains(entry.id) && linkSets.contains(entry.id),
                              // a copy of a higher revision than the app's own; at the same revision the phone's is shown
                              updated: entry.file.revision > (builtIn.files.filter { $0.id == entry.id }.map(\.revision).max() ?? .max))
         }
@@ -438,6 +451,7 @@ final class TrainerModel {
         if set.brokenFile == nil {
             hiddenSets.remove(set.id)
             catalogSets.remove(set.id)
+            linkSets.remove(set.id)
         }
     }
 

@@ -218,6 +218,13 @@ The sets and runs are in `experiments/word-senses/`.
   its size and sha256, as that set in that revision, and then as a file opened on the phone is taken: the progress of
   its words stays, a newer copy of a set the app ships with stands in for it, and deleting the set keeps the
   progress. Without a network the trainer works as before.
+- A link to sets, `https://mobiusprompt.com/dict.ki/link/<name>/`, opens the app when tapped anywhere: Messages,
+  Notes, Mail (25 December 2026, universal links; the site names the app in `/.well-known/apple-app-site-association`).
+  The app keeps the link, opens Settings at the word sets and downloads the link's sets that the phone lacks or has
+  in an older revision, one after another, as their buttons would. From then on Settings reads the link's catalog
+  with the public one, so its updates show and a deleted set is offered again. A link offers no set the app ships
+  with. A link the server no longer has (404) is forgotten, and the sets taken from it stay. There is no "add by link"
+  row: the link is the way in, as the owner wanted for sets that are not public.
 - Each set holds one type of lines so far: topics, irregular verbs, verbs with prepositions or set phrases. A set may
   still mix them. The app picks a word's exercises by what was prepared for it, not by its set, and the build script
   reads a heading that names the type of the lines under it, "{praepositionen}" (18 December 2026).
@@ -351,13 +358,12 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
   settled.
 - Typed answers and answers checked by the model in the trainer.
 - Word sets downloaded from a server: public sets for everyone, and sets behind a link of their own. The app
-  downloads the public sets from the catalog in Settings (25 December 2026); a set behind a link reaches the phone as
-  a file so far. The server holds no code and hands out static files: a catalog (`catalog.json`: id, revision, format,
+  downloads the public sets from the catalog in Settings, and the sets behind a link when the link is tapped
+  (25 December 2026). The server holds no code and hands out static files: a catalog (`catalog.json`: id, revision, format,
   title, level, number of units, path, size and sha256 of every set file) and the set files themselves.
   `scripts/make-catalog.py` writes them. Only demo sets go public, and only as committed. Their sources left this
   repository for the private one on 25 December 2026 (the owner's decision); the app still ships with them, and the
   catalog takes a file only as its revision is committed there. There is no key in the
   app (25 December 2026): a key would raise questions at the App Store review, and nothing is sold. Any other set
-  lies in a folder named by four random words, which nothing lists, and the link to it is the way in. The app will
-  know two cases, the catalog and a set by its link.
+  lies in a folder named by four random words, which nothing lists, and the link to it is the way in.
 - A review of the model-prepared content by a person.
