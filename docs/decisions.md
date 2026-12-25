@@ -238,10 +238,13 @@ The sets and runs are in `experiments/word-senses/`.
 - The verb of a set phrase gets its own ladder from the next day so it can come back even when the meaning
   is familiar. The builder checks the marked form and the model's three alternatives against the dictionary.
   Infinitives and participles stay as written. An unclear verb or a second valid answer rules out the gap.
-- For now the irregular verbs set checks the forms for er/sie/es on one ladder of their own. Präteritum comes
-  first, then alternates with Perfekt so both get practice. A retry keeps the tense. The first variant in the set
-  is the answer. Other forms in the set and dictionary are kept out of the wrong options, including a second
-  auxiliary or a form used with another meaning.
+- The forms for er/sie/es share one ladder. Präteritum comes first and alternates with Perfekt by default.
+  A retry keeps the tense. The first variant in the set is the answer. Other er/sie/es forms in the set and dictionary
+  are kept out of the wrong options, including a second auxiliary or a form used with another meaning.
+- Beginners need “er fährt” early. A sets folder with `present` in `tense.txt` pairs Präsens with Perfekt.
+  To practise endings and vowel changes, the wrong choices come from du, ich, ihr and wir of the same verb.
+  Similar verbs fill any places left when several persons share a form.
+  A verb without three safe Präsens alternatives keeps Präteritum, as does a folder with `past` or no file.
 - To practise word order and separable prefixes without typing, the learner builds a short German phrase from
   shuffled words and one or two extra tiles. It has its own ladder from the next day. For now only the reference
   order counts, ignoring final punctuation and the case of the first word. A missing English prompt hides the

@@ -50,6 +50,23 @@ enum TrainerSetsCheck {
         expect(refusal(good) == nil && opened?.namespace == "demo" && opened?.units.count == 2
                && (try? TrainerSetFile(data: file("themen", units: two)))?.namespace == "",
                "a file of a set that keeps the rules opens, and its namespace is what stands before the last dot")
+        // The shipped sets exercise only the older choice of tenses.
+        func checkForms(_ wrong: [String]?) -> Bool {
+            var tenses: [String: Any] = ["present": "wächst", "past": "wuchs", "perfect": "ist gewachsen",
+                                         "variants": ["wachst"], "wrongPast": ["wusch", "wich", "wog"],
+                                         "wrongPerfect": ["ist gewichen", "ist gewandert", "ist gefallen"]]
+            tenses["wrongPresent"] = wrong
+            let verb = unit("v").merging(["kind": "verb", "de": "wachsen", "answer": "wachsen",
+                                          "forms": "wächst, wuchs, ist gewachsen", "tenses": tenses]) { $1 }
+            guard let set = try? TrainerSetFile(data: file("demo.v", units: [verb])), let sample = set.units.first,
+                  let decoded = sample.tenses, decoded.wrongPresent == wrong else { return false }
+            return TrainerSelfCheck.validForms(sample, data: TrainerData(sets: [set]))
+        }
+        expect(checkForms(nil) && checkForms(["wachse", "wachsen", "wäscht"]),
+               "the preview and odd rungs ask Präsens with wrongPresent and Präteritum without it, alternating with Perfekt")
+        expect(!checkForms(["wacht", "wäscht"]) && !checkForms(["wacht", "wäscht", "wacht"])
+               && !checkForms(["wacht", "wäscht", "wächst"]) && !checkForms(["wacht", "wäscht", "wachst"]),
+               "Präsens needs three distinct mistakes outside the answer and its variants")
         expect(refusal(file("demo.a", format: 3, units: two)) == .newerFormat(3) && damaged(file("demo.a", format: 1, units: two))
                && refusal(Data("{\"id\": \"demo.a\"}".utf8)) == .unreadable && refusal(Data("not a set".utf8)) == .unreadable
                && refusal(Data(count: TrainerSetFile.maxBytes + 1)) == .tooLarge,

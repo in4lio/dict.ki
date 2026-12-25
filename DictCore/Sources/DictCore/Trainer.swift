@@ -62,6 +62,7 @@ public struct VerbTenses: Codable, Sendable, Hashable {
     public let past: String
     public let perfect: String
     public let variants: [String]
+    public let wrongPresent: [String]?
     public let wrongPast: [String]
     public let wrongPerfect: [String]
 }
@@ -890,11 +891,21 @@ public struct Exercise: Sendable, Identifiable, Equatable {
             pool = unit.verbGap?.wrong ?? []
         case .form:
             // A preview before the check opens asks the same tense as the first rung.
-            let past = step == 0 || step % 2 == 1
-            let tense = past ? "Präteritum" : "Perfekt"
+            let tense: String
+            if step > 0, step.isMultiple(of: 2) {
+                tense = "Perfekt"
+                right = unit.tenses?.perfect ?? ""
+                pool = unit.tenses?.wrongPerfect ?? []
+            } else if let tenses = unit.tenses, let wrong = tenses.wrongPresent {
+                tense = "Präsens"
+                right = tenses.present
+                pool = wrong
+            } else {
+                tense = "Präteritum"
+                right = unit.tenses?.past ?? ""
+                pool = unit.tenses?.wrongPast ?? []
+            }
             prompt = MarkedText("\(unit.spoken) → er … (\(tense))")
-            right = (past ? unit.tenses?.past : unit.tenses?.perfect) ?? ""
-            pool = (past ? unit.tenses?.wrongPast : unit.tenses?.wrongPerfect) ?? []
         case .phrase:
             prompt = MarkedText(unit.shortTranslation(lang) ?? "")
             let phrase = unit.phrase
