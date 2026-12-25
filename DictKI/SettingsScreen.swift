@@ -54,6 +54,9 @@ struct SettingsScreen: View {
                                        "Words are not read aloud automatically, listening exercises become written ones, and the app does not ask to turn the sound on.")
                              : model.t("Каждое занятие начинается без звука. Включить его на одно занятие можно кнопкой с динамиком или на первом упражнении на слух.",
                                        "Every session starts without sound. The speaker button, or the first listening exercise, turns it on for that session."))
+                        // The ink of the captions in the rows, as under the favourites: the list's own grey stood at
+                        // some 3.3:1 against the ground (Astra's design review, 25 December 2026).
+                        .foregroundStyle(theme.secondaryInk)
                     }
                     .listRowBackground(theme.surface)
 
@@ -123,7 +126,7 @@ struct SettingsScreen: View {
                     guard !Task.isCancelled, catalog.arrival == arrival else { return }
                     trainer.load(lang: model.lang)
                     let (offers, said) = WordSetsSection.arrived(name, catalog: catalog, trainer: trainer, app: model)
-                    if let said { setsNote = said }
+                    if let said { setsNote = WordSetsSection.adding(said, to: setsNote) }
                     // The link's first set near the top, its level's heading above it: the add row at the bottom showed
                     // the A1 sets and hid the ones that came (Astra's design review, 25 December 2026). Once more when
                     // they have come: a set the phone lacks stands after the phone's, and moves to its level's place.
@@ -262,7 +265,7 @@ struct ModelRow: View {
         case .notNeeded?: return model.t("только поиск по словарям", "dictionary search only")
         case .needsDownload?: return size ?? ""
         case .downloading(let f)?: return model.t("скачивается: \(Int(f * 100))%", "downloading: \(Int(f * 100))%")
-        case .unavailable(let why)?: return why
+        case .unavailable(let why)?: return ModelReason.text(why, model.lang)
         case nil: return "…"
         }
     }

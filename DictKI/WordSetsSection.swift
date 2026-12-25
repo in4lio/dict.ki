@@ -50,9 +50,12 @@ struct WordSetsSection: View {
         } header: {
             if groups.isEmpty { Text(Self.heading(nil, first: true, app: app)) }
         } footer: {
-            Text(app.t("Встроенный набор можно только скрыть. Набор из файла, из каталога или по ссылке удаляется, но прогресс его слов остаётся: добавьте или загрузите набор снова, и он вернётся с прогрессом.",
-                       "A built-in set can only be hidden. A set from a file, from the catalog or from a link is deleted, but the progress of its words stays: add or download the set again and it comes back with it.")
+            // Shorter, and without "the progress of its words" (Astra's design review, 25 December 2026); in the ink of
+            // the captions, as the other footers.
+            Text(app.t("Встроенный набор можно скрыть, остальные — удалить. Прогресс сохраняется: добавьте или загрузите набор снова, и вы продолжите с того же места.",
+                       "A built-in set can be hidden, any other deleted. Your progress stays: add or download the set again and you pick up where you left off.")
                  + (catalogNote.map { "\n\n" + $0 } ?? ""))
+                .foregroundStyle(theme.secondaryInk)
         }
         .listRowBackground(theme.surface)
     }
@@ -175,6 +178,13 @@ struct WordSetsSection: View {
         Set(Dictionary(grouping: rows, by: key).values.filter { $0.count > 1 }.flatMap { $0.map(\.id) })
     }
 
+    /// A message for the alert of Settings, after the one it shows if there is one: messages that come while it is open,
+    /// from a link and from its downloads, would replace each other.
+    static func adding(_ said: String, to shown: String?) -> String {
+        guard let shown, !shown.isEmpty, shown != said else { return said }
+        return shown + "\n\n" + said
+    }
+
     /// Deletes a set, as `name` names it, and says why when it was not deleted.
     static func delete(_ set: TrainerModel.ListedSet, name: String, trainer: TrainerModel, app: AppModel) -> String? {
         do {
@@ -251,7 +261,20 @@ struct WordSetRow: View {
             }
             if let action { button(action) }
         }
-        .confirmationDialog(
+        // after the list has scrolled to the sets (`-autosettingssets`): asked at once, the question pointed where the
+        // button stood before
+        .task {
+            guard Automation.value("-autosetdelete") == set.id, action == .delete else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            deleting = set
+        }
+    }
+
+    /// The question about deleting the set, on its trash button, so that it points at this row: on the row it pointed at
+    /// the sets of another level. The question is short; the set, its level and its words are in the message (Astra's
+    /// design review, 25 December 2026: the question took five lines).
+    private func deleteDialog<Content: View>(_ content: Content) -> some View {
+        content.confirmationDialog(
             question(deleting ?? set),
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             titleVisibility: .visible,
@@ -261,13 +284,8 @@ struct WordSetRow: View {
                    role: .destructive) { delete(listed) }
             Button(app.t("Отмена", "Cancel"), role: .cancel) {}
         } message: { listed in
-            Text(listed.isBroken
-                 ? app.t("Файл не открылся, тренажёр его не показывает.", "The file did not open, and the trainer does not show it.")
-                 : listed.fromCatalog
-                 ? app.t("Прогресс сохранится. Чтобы вернуть набор, загрузите его снова.", "The progress is kept. To bring the set back, download it again.")
-                 : app.t("Прогресс сохранится. Чтобы вернуть набор, снова добавьте его файл.", "The progress is kept. To bring the set back, add its file again."))
+            Text(message(listed))
         }
-        .onAppear { if Automation.value("-autosetdelete") == set.id, action == .delete { deleting = set } }
     }
 
     /// The caption, with the set's id when another row reads the same, and a word when the catalog has a newer revision.
@@ -284,10 +302,21 @@ struct WordSetRow: View {
     private func name(_ listed: TrainerModel.ListedSet) -> String { namesID ? "\(listed.title) · \(listed.id)" : listed.title }
 
     private func question(_ listed: TrainerModel.ListedSet) -> String {
-        if listed.isBroken { return app.t("Удалить файл «\(listed.title)»?", "Delete the file “\(listed.title)”?") }
-        // Two sets may have one title, a demo set and one of the learner's: the number of words tells them apart.
-        let words = WordCount.text(listed.words, lang: app.lang)
-        return app.t("Удалить набор «\(name(listed))» (\(words))?", "Delete the set “\(name(listed))” (\(words))?")
+        listed.isBroken ? app.t("Удалить файл с телефона?", "Delete the file from the phone?")
+            : app.t("Удалить набор с телефона?", "Delete the set from the phone?")
+    }
+
+    /// The set, as its row names it, with its level and its words: two sets may have one title, a built-in one and
+    /// one of the learner's, and the words tell them apart. Then what becomes of it.
+    private func message(_ listed: TrainerModel.ListedSet) -> String {
+        if listed.isBroken {
+            return "«\(listed.title)». " + app.t("Файл не открылся, тренажёр его не показывает.", "The file did not open, and the trainer does not show it.")
+        }
+        let what = ([app.lang == .en ? "“\(name(listed))”" : "«\(name(listed))»"] + [listed.level].compactMap { $0 }
+                    + [WordCount.text(listed.words, lang: app.lang)]).joined(separator: " · ")
+        return what + "\n\n" + (listed.fromCatalog
+            ? app.t("Прогресс сохранится. Чтобы вернуть набор, загрузите его снова.", "Your progress is kept. To bring the set back, download it again.")
+            : app.t("Прогресс сохранится. Чтобы вернуть набор, снова добавьте его файл.", "Your progress is kept. To bring the set back, add its file again."))
     }
 
     private func delete(_ listed: TrainerModel.ListedSet) {
@@ -349,7 +378,7 @@ struct WordSetRow: View {
         case .delete: ("trash", app.t("Удалить \(name(set))", "Delete \(name(set))"))
         }
         // Not red: the question that follows has the red button, as with the models.
-        Button {
+        let button = Button {
             switch action {
             case .hide: trainer.hide(set.id)
             case .show: trainer.show(set.id)
@@ -365,6 +394,7 @@ struct WordSetRow: View {
         // While its update comes, or waits for its turn, the set stays as it is: hidden or deleted now, it would come
         // back with the update.
         .disabled(catalog.queued.contains(set.id))
+        if action == .delete { deleteDialog(button) } else { button }
     }
 }
 
@@ -398,8 +428,10 @@ private struct CatalogSetRow: View {
         let words = WordCount.text(entry.units, lang: app.lang)
         let size = entry.size < 1_000_000 ? app.t("\(max(entry.size / 1000, 1)) КБ", "\(max(entry.size / 1000, 1)) KB")
             : String(format: app.t("%.1f МБ", "%.1f MB"), Double(entry.size) / 1_000_000)
-        return offer.fromLink ? app.t("по ссылке · \(words) · \(size)", "from a link · \(words) · \(size)")
-            : app.t("в каталоге · \(words) · \(size)", "in the catalog · \(words) · \(size)")
+        // "not downloaded": a set deleted from the phone read as before but for the size (Astra's design review,
+        // 25 December 2026)
+        return offer.fromLink ? app.t("по ссылке · не загружен · \(words) · \(size)", "from a link · not downloaded · \(words) · \(size)")
+            : app.t("в каталоге · не загружен · \(words) · \(size)", "in the catalog · not downloaded · \(words) · \(size)")
     }
 }
 
@@ -458,7 +490,7 @@ struct SetDownloadButton: View {
         catalog.download(offers) { offer, result in
             take(result, of: offer, trainer: trainer, app: app)
         } done: { said in
-            if !said.isEmpty { note.wrappedValue = said.joined(separator: "\n\n") }
+            if !said.isEmpty { note.wrappedValue = WordSetsSection.adding(said.joined(separator: "\n\n"), to: note.wrappedValue) }
         }
     }
 
