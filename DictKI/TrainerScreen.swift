@@ -79,8 +79,8 @@ struct TrainerScreen: View {
                         }
                     }
                     if trainer.shelf.isEmpty {
-                        Text(app.t("Наборов нет. Добавить набор или показать скрытый можно в настройках.",
-                                   "There are no sets. A set is added, or a hidden one shown again, in Settings."))
+                        Text(app.t("Наборов нет. Загрузить или добавить набор, а также показать скрытый можно в настройках.",
+                                   "There are no sets. A set is downloaded or added, or a hidden one shown again, in Settings."))
                             .font(.subheadline).foregroundStyle(theme.secondaryInk)
                             .listRowBackground(theme.surface)
                     }

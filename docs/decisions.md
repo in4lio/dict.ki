@@ -210,6 +210,14 @@ The sets and runs are in `experiments/word-senses/`.
   first page and Settings show the sets of one level under a heading with it, since titles repeat across levels:
   both have a "Themen" (25 December 2026). The field is optional, so an older app opens such a file, and a set
   without a level stands under no heading.
+- Settings lists the catalog of the server too, among the sets of the phone (25 December 2026): a set the phone lacks
+  has a button that downloads it, a set the catalog has in a newer revision one that updates it. The catalog is read
+  each time Settings opens and a set downloads when its button is tapped; closing Settings stops a download, so a set
+  never changes under a study session. Nothing goes to the network in the background, a request carries no cookie and
+  no id of the phone, and no redirect is followed. A downloaded file is taken only as the catalog names it, by
+  its size and sha256, as that set in that revision, and then as a file opened on the phone is taken: the progress of
+  its words stays, a newer copy of a set the app ships with stands in for it, and deleting the set keeps the
+  progress. Without a network the trainer works as before.
 - Each set holds one type of lines so far: topics, irregular verbs, verbs with prepositions or set phrases. A set may
   still mix them. The app picks a word's exercises by what was prepared for it, not by its set, and the build script
   reads a heading that names the type of the lines under it, "{praepositionen}" (18 December 2026).
@@ -342,9 +350,9 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
 - Whether the licence of the dictionary data (CC BY-SA 4.0) and the App Store's terms go together has not been
   settled.
 - Typed answers and answers checked by the model in the trainer.
-- Word sets downloaded from a server: public sets for everyone, and sets behind a link of their own. The server
-  side is laid out, the app does not download yet; today a set that does not ship with the app reaches the phone as
-  a file. The server holds no code and hands out static files: a catalog (`catalog.json`: id, revision, format,
+- Word sets downloaded from a server: public sets for everyone, and sets behind a link of their own. The app
+  downloads the public sets from the catalog in Settings (25 December 2026); a set behind a link reaches the phone as
+  a file so far. The server holds no code and hands out static files: a catalog (`catalog.json`: id, revision, format,
   title, level, number of units, path, size and sha256 of every set file) and the set files themselves.
   `scripts/make-catalog.py` writes them. Only demo sets go public, and only as committed. Their sources left this
   repository for the private one on 25 December 2026 (the owner's decision); the app still ships with them, and the

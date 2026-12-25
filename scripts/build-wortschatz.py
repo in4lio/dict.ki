@@ -2551,6 +2551,20 @@ def option(name):
     return path
 
 
+def odd_entries(folder):
+    """-> how many links, and entries that are neither a folder nor a plain file, lie under folder. A folder that cannot
+    be listed raises OSError: os.walk would pass over it."""
+    def stop(error):
+        raise error
+    count = 0
+    for root, folders, files in os.walk(folder, onerror=stop):
+        for name in folders + files:
+            path = os.path.join(root, name)
+            if os.path.islink(path) or not (os.path.isdir(path) or os.path.isfile(path)):
+                count += 1
+    return count
+
+
 def main():
     global SETS, OUT, PREPARED, TASKS, APP, SET_ORDER
     if '--app' in sys.argv[1:]:
@@ -2567,6 +2581,27 @@ def main():
     outputs = [APP, OUT, TASKS] + [os.path.join(SETS, 'build', name) for name in ('', 'gap-tasks.tsv', 'verb-gap-tasks.tsv', 'question-tasks.tsv')]
     if not is_demo(SETS) and any(inside(place, os.path.join(REPO, 'DictKI')) for place in outputs):
         sys.exit('only the demo sets are built into the app\'s folder, DictKI/: the app ships whatever stands there')
+    self_testing = '--self-test' in sys.argv[1:]
+    if not self_testing and not os.path.isdir(SETS):
+        sys.exit('%s: no such folder of sets. The demo sets and the owner\'s own are in the private repository; '
+                 'name a folder of your own with --sets <folder>' % (os.path.relpath(SETS, REPO) if inside(SETS, REPO) else SETS))
+    if not self_testing and is_demo(SETS):
+        # The one folder built into the app: every file it reads lies inside it and is a plain file, so that a link can
+        # never bring other material into the app. Checked before anything in it is read. Only a number is said: a
+        # path could hold the name of a link of the server.
+        try:
+            odd = odd_entries(SETS)
+        except OSError as error:
+            sys.exit('the folder of the demo sets cannot be read whole (%s), and the app ships them' % error.strerror)
+        if odd:
+            sys.exit('%d links or other entries that are no plain file or folder among the demo sets, which the app ships with' % odd)
+    if not os.path.isfile(DICT):
+        sys.exit('%s is missing: the build reads the dictionary; build it with dict-build/build_dict.py and put '
+                 'out/dict.sqlite there' % os.path.relpath(DICT, REPO))
+    dictionary = Dictionary(DICT)
+    if self_testing:
+        # on samples of its own: nothing of the folder of sets is read
+        sys.exit(1 if self_test(dictionary) else 0)
     # a folder of sets can give its own order of the sets
     if os.path.exists(os.path.join(SETS, 'order.txt')):
         with open(os.path.join(SETS, 'order.txt'), encoding='utf-8') as order:
@@ -2574,26 +2609,10 @@ def main():
         twice = sorted({name for name in SET_ORDER if SET_ORDER.count(name) > 1})
         if twice:
             sys.exit('%s: a set stands twice: %s' % (os.path.relpath(os.path.join(SETS, 'order.txt'), REPO), ', '.join(twice)))
-    self_testing = '--self-test' in sys.argv[1:]
-    if not self_testing and not os.path.isdir(SETS):
-        sys.exit('%s: no such folder of sets. The demo sets and the owner\'s own are in the private repository; '
-                 'name a folder of your own with --sets <folder>' % (os.path.relpath(SETS, REPO) if inside(SETS, REPO) else SETS))
-    if not os.path.isfile(DICT):
-        sys.exit('%s is missing: the build reads the dictionary; build it with dict-build/build_dict.py and put '
-                 'out/dict.sqlite there' % os.path.relpath(DICT, REPO))
-    dictionary = Dictionary(DICT)
-    if self_testing:
-        sys.exit(1 if self_test(dictionary) else 0)
     namespace = read_namespace(SETS)
-    if is_demo(SETS):
-        # The one folder built into the app: its sets are "demo.<name>", and every file it reads lies inside it, so that
-        # a link can never bring other material into the app.
-        if namespace != 'demo':
-            sys.exit('%s: the demo sets have the namespace "demo"' % os.path.relpath(os.path.join(SETS, 'namespace.txt'), REPO))
-        links = [os.path.join(root, name) for root, folders, files in os.walk(SETS) for name in folders + files
-                 if os.path.islink(os.path.join(root, name))]
-        if links:
-            sys.exit('links among the demo sets, which the app ships with: %s' % ', '.join(os.path.relpath(l, REPO) for l in links))
+    if is_demo(SETS) and namespace != 'demo':
+        # the sets built into the app are "demo.<name>"
+        sys.exit('%s: the demo sets have the namespace "demo"' % os.path.relpath(os.path.join(SETS, 'namespace.txt'), REPO))
     tense = read_tense(SETS)
     level = read_level(SETS)
     groups = read_sets(dictionary)
@@ -2711,5 +2730,15 @@ def main():
     print('\nwrote %s and %d files of sets to %s' % (os.path.relpath(OUT, REPO), len(documents), os.path.relpath(APP, REPO)))
 
 
+# Four or more words joined by hyphens, or by %2D as in a URL: the form of the name of a link of the word-set server.
+NAME_LIKE = re.compile(r'[a-z]+(?:(?:-|%2d)[a-z]+){3,}', re.I)
+
 if __name__ == '__main__':
-    main()
+    # A message the build stops with may quote a path or a line given to it: it never shows what looks like the name of
+    # a link of the server.
+    try:
+        main()
+    except SystemExit as stop:
+        if isinstance(stop.code, str):
+            sys.exit(NAME_LIKE.sub('<link>', stop.code))
+        raise

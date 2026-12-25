@@ -7,6 +7,7 @@ struct DictKIApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model: AppModel
     @State private var trainer: TrainerModel
+    @State private var catalog = SetCatalog()
 
     init() {
         // Before anything asks the model library for its folder: the models live in the app's permanent folder.
@@ -20,6 +21,7 @@ struct DictKIApp: App {
             LookupScreen()
                 .environment(model)
                 .environment(trainer)
+                .environment(catalog)
                 .task {
                     Automation.applyModelOverride(model)
                     await model.start()
@@ -75,6 +77,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   -autosetshow <set>    with -autosettings: show that hidden set again
 ///   -autosetdelete <set>  with -autosettings: ask about deleting that set from a file, for a screenshot
 ///   -autosetdeletenow <set> with -autosettings: delete that set from a file without asking
+///   -autosetdownload <set> with -autosettings: download that set of the catalog, or its update, as its button would
+///   -autocatalog <url>    simulator only: read the catalog of sets from there, a server on the Mac
+///   -autocatalogoff       leave the catalog of sets unread, as without a network
 ///   -autosetsadd          with -autosettings: open the choice of a file of a set
 ///   -autosettingssets     with -autosettings: scroll to the word sets
 ///   -autosettingsfooter   with -autosettings: scroll to the footer of the word sets

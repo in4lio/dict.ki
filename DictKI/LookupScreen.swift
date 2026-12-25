@@ -4,6 +4,7 @@ import SwiftUI
 struct LookupScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(TrainerModel.self) private var trainer
+    @Environment(SetCatalog.self) private var catalog
     @State private var showSettings = false
     /// What became of the files of word sets opened from Files or by AirDrop, until an alert shows it.
     @State private var importNotes: [String] = []
@@ -86,7 +87,8 @@ struct LookupScreen: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .sheet(isPresented: $showSettings) { SettingsScreen().environment(\.theme, theme).tint(theme.controlTint) }
+            // Closing Settings cancels a download under way (SetCatalog.cancelDownloads).
+            .sheet(isPresented: $showSettings, onDismiss: { catalog.cancelDownloads() }) { SettingsScreen().environment(\.theme, theme).tint(theme.controlTint) }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .trainer: TrainerScreen(path: $path)
