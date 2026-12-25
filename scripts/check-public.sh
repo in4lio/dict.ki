@@ -20,6 +20,16 @@ report "account data, a home path or a secret" "$(git grep -n -I -E \
   'DEVELOPMENT_TEAM = [A-Z0-9]{6,}|<key>teamID</key>|/Users/[A-Za-z0-9_]+/|api[_-]?key *[:=]|BEGIN [A-Z ]*PRIVATE KEY|password *[:=]' \
   -- . ':!dict-build/ai' ':!dict-build/raw' ':!scripts/check-public.sh')"
 
+# The names of the word-set server's links (private/server/server.env, when the private repository is mounted): nothing
+# lists them, so the name is what keeps those sets apart. Only file names and commits are printed, never a name.
+if [[ -f private/server/server.env ]]; then
+  for name in $(sed -nE 's/^DICTKI_LINKS="?([^"]*)"?$/\1/p' private/server/server.env | tr ' ' '\n' | cut -d= -f1); do
+    [[ $name =~ '^[0-9a-f]{32}$' ]] || continue
+    report "the name of a link of the word-set server in a tracked file" "$(git grep -l -I -F -e "$name" -- .)"
+    report "the name of a link of the word-set server in a commit message" "$(git log --format='%h %s' --grep="$name" -F)"
+  done
+fi
+
 report "an e-mail address outside the commit trailers" "$(git grep -n -I -E '[A-Za-z0-9._%+-]+@(gmail|icloud|me|yahoo|outlook|hotmail|proton|protonmail|mail)\.[a-z]+' \
   -- . ':!dict-build/ai' ':!dict-build/raw')"
 

@@ -1,17 +1,20 @@
 #!/usr/bin/python3 -I
 # -*- coding: utf-8 -*-
-"""Lays out the word sets for the server: the public catalog and the catalogs of private keys.
+"""Lays out the word sets for the server: the public catalog and the catalogs behind links of their own.
 
     /usr/bin/python3 -I scripts/make-catalog.py --out <folder>
-    /usr/bin/python3 -I scripts/make-catalog.py --out <folder> --key owner=private/wortschatz/build/app
+    /usr/bin/python3 -I scripts/make-catalog.py --out <folder> --link <name>=private/wortschatz/build/app
     /usr/bin/python3 -I scripts/make-catalog.py --self-test
 
 The server holds no code: it hands out the files this script writes, as they are.
 
-    <folder>/public/catalog.json            the sets anyone can download
+    <folder>/public/catalog.json            the sets the app lists; anyone can download them
     <folder>/public/sets/<set id>.<hash>.wortschatz
-    <folder>/keys/<name>/catalog.json       the sets of one key, handed out only with that key
-    <folder>/keys/<name>/sets/<set id>.<hash>.wortschatz
+    <folder>/links/<name>/catalog.json      the sets behind one link; anyone who has the link
+    <folder>/links/<name>/sets/<set id>.<hash>.wortschatz
+
+A link is named by 32 random hex digits (openssl rand -hex 16). Nothing lists the links, so the name is what keeps
+those sets apart: keep it out of this repository. The app has no key (docs/decisions.md).
 
 A set file is named by its content (the first 16 hex digits of its sha256), so a file once published never changes:
 it can be cached for good, and a catalog fetched before a new one still finds its files until the next deploy removes
@@ -20,7 +23,7 @@ them (private/server/deploy.sh keeps the files of the catalog it replaces).
 The public part is the demo sets the app ships with, DictKI/Resources/demo.*.wortschatz (--public names another folder).
 A file goes public only when its set is in a public namespace and the file is the one committed in this repository at
 HEAD, byte for byte, so nothing that is not already published reaches the public catalog. Any other set, the owner's own
-among them, goes only under a key.
+among them, goes only behind a link.
 
 A catalog lists, for every set: its id, revision and format, its title in German and Russian (and English when the set
 has one), its level when the set names one, the number of its
@@ -51,9 +54,8 @@ SET_FORMATS = (2,)
 # the levels a set may name, as the app and build-wortschatz.py take them
 LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')
 MAX_BYTES = 32 << 20
-KEY_NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,31}')
-# The value of the Caddy map for a request without a known key (private/server/dictki.caddy): never a key's name.
-NO_KEY = 'nokey'
+# the name of a link: 32 random hex digits, as openssl rand -hex 16 writes them
+LINK_NAME = re.compile(r'[0-9a-f]{32}')
 SET_ID = re.compile(r'[a-z0-9_-]+(?:\.[a-z0-9_-]+)?')
 
 
@@ -176,18 +178,22 @@ def write_part(root, doc, files):
         f.write('\n')
 
 
-def make(out, public_folder, keys):
+def shown(rel):
+    """A part as it may be printed: a link by the first digits of its name only."""
+    return rel if not rel.startswith('links' + os.sep) else 'link ' + rel[len('links' + os.sep):][:4] + '…'
+
+
+def make(out, public_folder, links):
     """Writes the whole layout into out, which must not exist: into a temporary folder first, then one rename."""
     if os.path.lexists(out):
         raise Refused('%s: exists; give a new folder' % out)
-    names = [name for name, _ in keys]
-    for name in names:
-        if not KEY_NAME.fullmatch(name) or name == NO_KEY:
-            raise Refused('%s: a key name is lower-case letters, digits and "-", at most 32, and not "%s"' % (name, NO_KEY))
+    names = [name for name, _ in links]
+    if not all(LINK_NAME.fullmatch(name) for name in names):
+        raise Refused('a link name is 32 lower-case hex digits: openssl rand -hex 16')
     if len(set(names)) != len(names):
-        raise Refused('a key named twice')
+        raise Refused('a link named twice')
     parts = [('public', catalog(public_folder, True))]
-    parts += [(os.path.join('keys', name), catalog(folder, False)) for name, folder in keys]
+    parts += [(os.path.join('links', name), catalog(folder, False)) for name, folder in links]
     parent = os.path.dirname(os.path.abspath(out))
     os.makedirs(parent, exist_ok=True)
     work = tempfile.mkdtemp(prefix='.catalog-', dir=parent)
@@ -274,20 +280,24 @@ def self_test():
         link = os.path.join(tmp, 'link')
         os.makedirs(link)
         os.symlink(os.path.join(own, 'a.wortschatz'), os.path.join(link, 'a.wortschatz'))
-        expect('regular file' in (refused(lambda: catalog(link, False)) or ''), 'a link is refused')
-        expect('key name' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [('Owner', own)])) or ''),
-               'a key name is checked')
-        expect('key name' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [(NO_KEY, own)])) or ''),
-               'the name for no key is not a key name')
+        expect('regular file' in (refused(lambda: catalog(link, False)) or ''), 'a symbolic link to a set file is refused')
+        name = '0123456789abcdef' * 2
+        for wrong in ('owner', name.upper(), name[:-1], name + '0', '../' + name[3:]):
+            expect('link name' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [(wrong, own)])) or ''),
+                   'a link name of %r is refused' % wrong)
+        expect('twice' in (refused(lambda: make(os.path.join(tmp, 'o1'), RESOURCES, [(name, own), (name, own)])) or ''),
+               'a link named twice is refused')
+        expect(shown(os.path.join('links', name)) == 'link 0123…' and shown('public') == 'public',
+               'a link is printed by the first digits of its name only')
         out = os.path.join(tmp, 'o2')
-        ok = refused(lambda: make(out, RESOURCES, [('owner', own)]))
+        ok = refused(lambda: make(out, RESOURCES, [(name, own)]))
         expect(ok is None and os.path.isfile(os.path.join(out, 'public', 'catalog.json'))
-               and os.path.isfile(os.path.join(out, 'keys', 'owner', first['file'])), 'the layout is written')
+               and os.path.isfile(os.path.join(out, 'links', name, first['file'])), 'the layout is written')
         expect('exists' in (refused(lambda: make(out, RESOURCES, [])) or ''), 'an existing folder is never written into')
         again = os.path.join(tmp, 'o3')
-        make(again, RESOURCES, [('owner', own)])
+        make(again, RESOURCES, [(name, own)])
         same = all(open(os.path.join(out, r), 'rb').read() == open(os.path.join(again, r), 'rb').read()
-                   for r in ('public/catalog.json', 'keys/owner/catalog.json'))
+                   for r in ('public/catalog.json', 'links/%s/catalog.json' % name))
         expect(same, 'a second run writes the same catalogs')
     print('%d failed' % len(failures) if failures else 'all passed')
     return 1 if failures else 0
@@ -297,26 +307,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--out', help='a new folder for the layout')
     parser.add_argument('--public', default=RESOURCES, help='the folder of the public sets (default: the app resources)')
-    parser.add_argument('--key', action='append', default=[], metavar='NAME=FOLDER', help='the sets of one key')
+    parser.add_argument('--link', action='append', default=[], metavar='NAME=FOLDER', help='the sets behind one link')
     parser.add_argument('--self-test', action='store_true')
     args = parser.parse_args()
     if args.self_test:
         return self_test()
     if not args.out:
         parser.error('--out is required')
-    keys = []
-    for spec in args.key:
+    links = []
+    for spec in args.link:
         name, sep, folder = spec.partition('=')
         if not sep or not folder:
-            parser.error('--key takes NAME=FOLDER')
-        keys.append((name, folder))
+            parser.error('--link takes NAME=FOLDER')
+        links.append((name, folder))
     try:
-        parts = make(args.out, args.public, keys)
+        parts = make(args.out, args.public, links)
     except Refused as e:
         print('make-catalog: ' + str(e), file=sys.stderr)
         return 1
     for rel, doc in parts:
-        print('%-16s %d sets, %d units: %s' % (rel, len(doc['sets']), sum(s['units'] for s in doc['sets']),
+        print('%-16s %d sets, %d units: %s' % (shown(rel), len(doc['sets']), sum(s['units'] for s in doc['sets']),
                                               ', '.join('%s r%d' % (s['id'], s['revision']) for s in doc['sets'])))
     return 0
 
