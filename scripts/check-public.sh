@@ -3,7 +3,9 @@
 # scripts/install-hooks.sh makes git run it by itself. It looks at tracked files only. Exit code 1 when it finds something.
 cd "$(dirname "$0")/.."
 bad=0
-report() { if [[ -n "$2" ]]; then echo "check-public: $1"; echo "$2" | cut -c1-160 | sed 's/^/  /'; bad=1; fi }
+# What is printed never shows 32 hex digits in a row: that is the form of a link's name of the word-set server (below).
+hide() { sed -E 's/[0-9a-f]{32}/<link>/g'; }
+report() { if [[ -n "$2" ]]; then echo "check-public: $1"; echo "$2" | hide | cut -c1-160 | sed 's/^/  /'; bad=1; fi }
 
 report "paths that belong to the private repository are tracked" "$(git ls-files | grep -E \
   '^(private/|wortschatz/|docs/research/|docs/project-state\.md|docs/review-|docs/before-publishing\.md|docs/plans/|experiments/homonym-experiment/|dict-build/ai/work/|PRODUCT\.md|\.impeccable/|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)')"
@@ -22,16 +24,26 @@ report "account data, a home path or a secret" "$(git grep -n -I -E \
 
 # The names of the word-set server's links (private/server/server.env, when the private repository is mounted): nothing
 # lists them, so the name is what keeps those sets apart. Every 32 hex digits in that file count as a name, however it
-# is written there. Looked for in the tracked files and their paths, and in the commits not yet on a remote, their
-# changes and their messages. Only paths and commit hashes are printed, a name never.
+# is written there. Looked for in the tracked files and their paths, and in every commit not yet on a remote (the
+# branches and HEAD): its message, its changes and the paths it touches. A git command that fails is reported too.
 if [[ -f private/server/server.env ]]; then
-  hide() { sed -E 's/[0-9a-f]{32}/<link>/g'; }
-  for name in $(grep -oE '[0-9a-f]{32}' private/server/server.env | sort -u); do
-    report "the name of a link of the word-set server in a tracked file" "$(git grep -l -I -F -e "$name" -- . | hide)"
-    report "the name of a link of the word-set server in the path of a tracked file" "$(git ls-files | grep -F -e "$name" | hide)"
-    report "the name of a link of the word-set server in a commit not yet pushed" \
-      "$(git log --branches --not --remotes --format=%h -G"$name"; git log --branches --not --remotes --format=%h -F --grep="$name")"
-  done
+  names=($(grep -oE '[0-9a-f]{32}' private/server/server.env | sort -u))
+  if (( ${#names} )); then
+    for name in $names; do
+      report "the name of a link of the word-set server in a tracked file" "$(git grep -l -I -F -e "$name" -- .)"
+      report "the name of a link of the word-set server in the path of a tracked file" "$(git ls-files | grep -F -e "$name")"
+    done
+    if commits=$(git rev-list --branches HEAD --not --remotes); then
+      found=()
+      for c in ${(f)commits}; do
+        if ! shown=$(git show -m -p --format=%B "$c"); then report "cannot read a commit not yet pushed" "$c"; continue; fi
+        for name in $names; do [[ $shown == *$name* ]] && { found+=(${c:0:9}); break; }; done
+      done
+      report "the name of a link of the word-set server in a commit not yet pushed" "${(F)found}"
+    else
+      report "cannot list the commits not yet pushed" "git rev-list failed"
+    fi
+  fi
 fi
 
 report "an e-mail address outside the commit trailers" "$(git grep -n -I -E '[A-Za-z0-9._%+-]+@(gmail|icloud|me|yahoo|outlook|hotmail|proton|protonmail|mail)\.[a-z]+' \
