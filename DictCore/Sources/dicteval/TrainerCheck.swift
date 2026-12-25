@@ -411,7 +411,7 @@ enum TrainerSelfCheck {
         var missed = forms
         retry.answer(correct: false, progress: &missed, now: tomorrow + day)
         expect(retry.current == form && missed[form].step == 1 && retry.exerciseStep(for: form, progress: missed) == 2,
-               "a missed Perfekt comes back as Perfekt even after stepping down to Präteritum")
+               "a missed Perfekt comes back as Perfekt even after stepping down to the first tense")
         var meaningFirst = forms
         for _ in 2..<Ladder.learned {
             meaningFirst.record(strongVerb, correct: true, now: tomorrow)
@@ -1256,7 +1256,7 @@ enum TrainerSelfCheck {
         }, "a reviewed sibling stays among the three wrong choices even when the pool is larger")
     }
 
-    private static func validForms(_ unit: TrainerUnit, data: TrainerData) -> Bool {
+    static func validForms(_ unit: TrainerUnit, data: TrainerData) -> Bool {
         guard let t = unit.tenses, let line = unit.forms else { return false }
         let cells = line.components(separatedBy: CharacterSet(charactersIn: ",·")).map {
             $0.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -1267,24 +1267,35 @@ enum TrainerSelfCheck {
             perfect += " " + cells[2][1].split(separator: " ").dropFirst().joined(separator: " ")
         }
         guard [t.present, t.past, t.perfect] == [cells[0][0], cells[1][0], perfect] else { return false }
-        let known = Set([unit.spoken, t.present, t.past, t.perfect] + t.variants + cells.flatMap { $0 })
-        for text in [t.present, t.past, t.perfect] + t.wrongPast + t.wrongPerfect {
+        let known = Set([t.present, t.past, t.perfect] + t.variants + cells.flatMap { $0 })
+        let pools = [t.wrongPresent, t.wrongPast, t.wrongPerfect].compactMap { $0 }
+        guard pools.allSatisfy({ $0.count == 3 && Set($0).count == 3 }) else { return false }
+        let mistakes = pools.flatMap { $0 }
+        for text in [t.present, t.past, t.perfect] + mistakes {
             if text.isEmpty || text.split(separator: " ").joined(separator: " ") != text
                 || !text.allSatisfy({ $0.isLetter || $0 == " " }) { return false }
         }
-        guard (t.wrongPerfect + [t.perfect]).allSatisfy({ $0.hasPrefix("hat ") || $0.hasPrefix("ist ") }),
+        // The wir form in Präsens often matches the infinitive.
+        guard !(t.wrongPast + t.wrongPerfect).contains(unit.spoken),
+              (t.wrongPerfect + [t.perfect]).allSatisfy({ $0.hasPrefix("hat ") || $0.hasPrefix("ist ") }),
               t.wrongPast.allSatisfy({ $0.split(separator: " ").dropFirst() == t.past.split(separator: " ").dropFirst() }),
-              known.isDisjoint(with: t.wrongPast + t.wrongPerfect) else { return false }
+              known.isDisjoint(with: mistakes) else { return false }
+        let tail = t.present.split(separator: " ").dropFirst()
+        for option in t.wrongPresent ?? [] {
+            let rest = option.split(separator: " ").dropFirst()
+            if rest == tail { continue }
+            guard tail.first == "sich", let pronoun = rest.first, ["dich", "mich", "euch", "uns"].contains(pronoun),
+                  rest.dropFirst() == tail.dropFirst() else { return false }
+        }
         var generator = SystemRandomNumberGenerator()
+        let first = t.wrongPresent.map { ("Präsens", t.present, $0) } ?? ("Präteritum", t.past, t.wrongPast)
         // Step zero is the screenshot preview, before the first repetition.
         for step in 0..<Ladder.learned {
-            let past = [0, 1, 3, 5].contains(step)
-            let right = past ? t.past : t.perfect
-            let wrong = past ? t.wrongPast : t.wrongPerfect
+            let (tense, right, wrong) = [0, 1, 3, 5].contains(step) ? first : ("Perfekt", t.perfect, t.wrongPerfect)
             for lang in ExplainLang.allCases {
                 let e = Exercise(unit: unit, kind: .form, lang: lang, data: data, step: step, using: &generator)
-                if wrong.count != 3 || e.options.count != 4 || Set(e.options) != Set(wrong + [right])
-                    || e.options[e.correct] != right || e.prompt.plain != "\(unit.spoken) → er … (\(past ? "Präteritum" : "Perfekt"))" {
+                if e.options.count != 4 || Set(e.options) != Set(wrong + [right])
+                    || e.options[e.correct] != right || e.prompt.plain != "\(unit.spoken) → er … (\(tense))" {
                     return false
                 }
             }

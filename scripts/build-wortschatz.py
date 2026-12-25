@@ -13,8 +13,7 @@
                                                                # checks these prepared files only; writes nothing
     /usr/bin/python3 -I scripts/build-wortschatz.py --sets my-sets --out my-sets/build/app
                                                                # another folder of sets, another folder for its files
-    /usr/bin/python3 -I scripts/build-wortschatz.py --self-test  # checks what the typed exercise is built from on
-                                                                 # sample lines; writes nothing
+    /usr/bin/python3 -I scripts/build-wortschatz.py --self-test  # checks the build on sample lines
 
 Which sets: private/wortschatz when that folder is there (the owner's own sets; they are not part of the public
 repository), otherwise demo-set. --sets <folder> names another folder; it takes the sets, the prepared files and
@@ -59,8 +58,10 @@ when the construction is the same. To skip a question, put "-" in fields three t
 
 For a phrase, --verb-gap-tasks lists candidate infinitives. In prepared/verb-gaps.tsv use the same four columns
 as above, with the phrase, its exact verb form and three clearly wrong verbs in that form (or "-" to skip).
-For the irregular verbs the first form of each tense is the answer. The other forms in the set and the dictionary
-rule out wrong options, including the other auxiliary when the verb takes both.
+For the irregular verbs the first form of each tense is the answer. Other er/sie/es forms in the set and the
+dictionary rule out wrong options, including the other auxiliary when the verb takes both. In the folder of sets,
+tense.txt can say "present" to alternate Präsens with Perfekt. "past" or no file keeps Präteritum and Perfekt.
+For Präsens the build tries du, ich, ihr and wir in that order. Only unfilled places go to look-alikes.
 
 For the tile exercise, prepared/phrases.tsv adds an English prompt to a short pair. Each line holds the exact short
 German sentence, its English translation and optionally a wrong particle checked for that sentence, separated by tabs.
@@ -469,9 +470,21 @@ class Dictionary:
     # Common verbs a learner should not meet as a wrong option: "schoss" would otherwise get "schiss".
     COARSE_VERBS = ('scheißen', 'ficken', 'kacken', 'pissen', 'furzen', 'kotzen')
 
-    def tense_pool(self):
+    def tense_pool(self, present=False):
         """Familiar verbs for look-alike options. Keep the same particle or auxiliary where possible."""
         pool = collections.defaultdict(list)
+        if present:
+            rows = self.db.execute("SELECT lemma, value, freq_rank FROM forms_table JOIN entry ON entry.id = forms_table.entry_id "
+                                   "WHERE label = 'Präsens · er/sie/es' AND freq_rank IS NOT NULL ORDER BY freq_rank, lemma, value")
+            for lemma, value, rank in rows:
+                if lemma.endswith(self.COARSE_VERBS):
+                    continue
+                first, _, particle = bare(nfc(value).split(' / ')[0]).partition(' ')
+                # Beginners know fewer verbs. For rare particles like "vorbei" keep at least four where possible.
+                limit = 5000 if particle else 1500
+                if (rank <= limit or len(pool[particle]) < 4) and first not in pool[particle]:
+                    pool[particle].append(first)
+            return pool
         rows = self.db.execute("SELECT label, value FROM forms_table JOIN entry ON entry.id = forms_table.entry_id "
                                "WHERE label IN ('Präteritum · er/sie/es', 'Perfekt · er/sie/es') AND freq_rank <= 5000 "
                                "AND lemma NOT IN (%s) ORDER BY freq_rank, lemma, value" % ', '.join('?' * len(self.COARSE_VERBS)),
@@ -827,6 +840,20 @@ def read_namespace(folder):
         sys.exit('%s: one line, a namespace of small Latin letters, digits and "_" that starts with a letter, '
                  'or "-" for none' % where)
     return '' if lines[0] == '-' else lines[0]
+
+
+def read_tense(folder):
+    path = os.path.join(folder, 'tense.txt')
+    try:
+        with open(path, encoding='utf-8') as source:
+            tense = source.read().strip()
+    except FileNotFoundError:
+        return 'past'
+    except (OSError, UnicodeError) as error:
+        sys.exit('%s: cannot read the tense: %s' % (os.path.relpath(path, REPO), error))
+    if tense not in ('present', 'past'):
+        sys.exit('%s: expected one word, "present" or "past"' % os.path.relpath(path, REPO))
+    return tense
 
 
 def set_id(namespace, name):
@@ -1347,7 +1374,47 @@ def similar_forms(right, pool):
     return sorted(dict.fromkeys(pool), key=rank)
 
 
-def verb_tenses(info, dictionary, pool):
+# The order matters when all four persons give distinct mistakes.
+PRESENT_PERSONS = {'Präsens · du': 'dich', 'Präsens · ich': 'mich', 'Präsens · ihr': 'euch', 'Präsens · wir': 'uns'}
+
+
+def present_options(right, persons, known, pool):
+    """-> the wrong forms and whether we needed look-alikes from other verbs."""
+    finite, _, tail = right.partition(' ')
+    prefix = bare(tail)
+    # "zieht an" and "zieht sich an" share the same verb, and "anzieht" is right after "dass".
+    blocked = {bare(v) for v in known}
+    blocked |= {joined(v) for v in blocked}
+    wrong = []
+
+    def add(verb, rest):
+        if not verb.isalpha() or verb in blocked or prefix + verb in blocked:
+            return
+        option = (verb + ' ' + rest).strip()
+        if option not in wrong:
+            wrong.append(option)
+
+    for label, pronoun in PRESENT_PERSONS.items():
+        rest = ' '.join(pronoun if word == 'sich' else word for word in tail.split())
+        for form in persons[label]:
+            verb, _, particle = form.partition(' ')
+            if particle == prefix:
+                add(verb, rest)
+            if len(wrong) == 3:
+                return wrong, False
+
+    # "heißt" fits du, er and ihr. Only two other forms remain.
+    candidates = similar_forms(finite, pool.get(prefix, []))
+    if prefix:
+        candidates += similar_forms(finite, pool.get('', []))
+    for verb in candidates:
+        add(verb, tail)
+        if len(wrong) == 3:
+            break
+    return wrong, True
+
+
+def verb_tenses(info, dictionary, pool, present_pool=None, count=None):
     """The first forms in the set, other possible answers to keep out, and three mistakes per tense."""
     cells = re.split(r'[,·]', info['unit']['forms'] or '')
     if len(cells) != 3:
@@ -1363,8 +1430,9 @@ def verb_tenses(info, dictionary, pool):
 
     lemma = info['lemma']
     known = set(present + past + perfect)
+    persons, other_er = collections.defaultdict(list), set()
     auxiliaries, tokens = set(), set()
-    for entry in dictionary.verb_entries(lemma):
+    for entry in sorted(dictionary.verb_entries(lemma)):
         tokens.update(dictionary.forms(entry))
         helpers, participles = set(), set()
         for label, variants in dictionary.paradigm(entry):
@@ -1377,6 +1445,10 @@ def verb_tenses(info, dictionary, pool):
             elif label == 'Perfekt · er/sie/es':
                 for variant in variants:
                     known.update(perfect_forms(variant))
+            elif present_pool is not None and label in PRESENT_PERSONS:
+                persons[label].append(bare(variants[0]))
+            elif label.endswith(' · er/sie/es'):
+                other_er.update(variants)
         auxiliaries.update(helpers)
         known.update(a + ' ' + p for a in helpers for p in participles)
         tokens.update(participles)
@@ -1420,9 +1492,16 @@ def verb_tenses(info, dictionary, pool):
             break
     if len(wrong_past) != 3 or len(wrong_perfect) != 3:
         return None
-    return {'present': present[0], 'past': past[0], 'perfect': perfect[0],
-            'variants': sorted(known - {present[0], past[0], perfect[0]}),
-            'wrongPast': wrong_past, 'wrongPerfect': wrong_perfect}
+    tenses = {'present': present[0], 'past': past[0], 'perfect': perfect[0],
+              'variants': sorted(known - {present[0], past[0], perfect[0]}),
+              'wrongPast': wrong_past, 'wrongPerfect': wrong_perfect}
+    if present_pool is not None:
+        wrong, used_others = present_options(present[0], persons, known | other_er, present_pool)
+        if len(wrong) == 3:
+            tenses['wrongPresent'] = wrong
+            if used_others and count is not None:
+                count['verbs with present look-alikes'] += 1
+    return tenses
 
 
 def read_phrases():
@@ -1608,7 +1687,7 @@ def one_unit_per_line(everywhere):
     return infos, first
 
 
-def write_app_file(groups, dictionary, namespace):
+def write_app_file(groups, dictionary, namespace, tense):
     """-> (counts for the report, the file of each set for the app, without its revision). A set with no line ready
     for the app gets no file; main() decides what that means."""
     everywhere = app_units(groups)
@@ -1634,6 +1713,7 @@ def write_app_file(groups, dictionary, namespace):
     by_word = sibling_prepositions(infos)
     gap_tasks, gap_problems = [], []
     tense_pool = dictionary.tense_pool()
+    present_pool = dictionary.tense_pool(present=True) if tense == 'present' else None
     phrases, phrase_counts = read_phrases(), collections.Counter()
     frequent = dictionary.frequent_words()
     for info in infos:
@@ -1673,10 +1753,12 @@ def write_app_file(groups, dictionary, namespace):
             count['options name the preposition'] += 1
         unit['wrong'] = wrong
         if gets_forms(info):
-            tenses = verb_tenses(info, dictionary, tense_pool)
+            tenses = verb_tenses(info, dictionary, tense_pool, present_pool, count)
             if tenses:
                 unit['tenses'] = tenses
                 count['form exercises'] += 1
+                if present_pool is not None and 'wrongPresent' not in tenses:
+                    count['verbs without present options'] += 1
             else:
                 count['unparsed verbs'] += 1
         found = gap_candidates(unit, info, dictionary, by_word) if unit['gov'] else None
@@ -2175,6 +2257,57 @@ def self_test(dictionary):
     forms = 'tragen · trägt, trug, hat getragen'
     info = sample_infos(dictionary, 'unregelmaessige_verben', [unicodedata.normalize('NFD', forms)])[0]
     expect(bool(verb_tenses(info, dictionary, dictionary.tense_pool())), 'a decomposed present tense keeps its exercise')
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'tense.txt')
+        expect(read_tense(folder) == 'past', 'no tense.txt keeps Präteritum')
+        for word in ('past', 'present'):
+            write_whole(path, word + '\n')
+            expect(read_tense(folder) == word, 'tense.txt selects ' + word)
+        for text in ('', 'future', 'Present', 'present\npast'):
+            write_whole(path, text)
+            try:
+                read_tense(folder)
+                expect(False, 'accepted tense.txt with %r' % text)
+            except SystemExit as error:
+                expect(all(word in str(error) for word in ('tense.txt', 'present', 'past')), 'unclear error: %s' % error)
+
+    pool, present_pool = dictionary.tense_pool(), dictionary.tense_pool(present=True)
+    form_counts = collections.Counter()
+
+    def tenses(line, options=present_pool):
+        sample = sample_infos(dictionary, 'unregelmaessige_verben', [line])[0]
+        return verb_tenses(sample, dictionary, pool, options, form_counts)
+
+    for verb, right, expected in (
+            ('fahren', 'fährt', ['fährst', 'fahre', 'fahrt']),
+            ('lesen', 'liest', ['lese', 'lest', 'lesen']),
+            ('können', 'kann', ['kannst', 'könnt', 'können']),
+            ('sein', 'ist', ['bist', 'bin', 'seid']),
+            ('wissen', 'weiß', ['weißt', 'wisst', 'wissen']),
+            ('kommen', 'kommt', ['kommst', 'komme', 'kommen']),
+            ('backen', 'bäckt', ['bäckst', 'backst', 'backe']),
+            ('einkaufen', 'kauft ein', ['kaufst ein', 'kaufe ein', 'kaufen ein']),
+            ('aufstehen', 'steht auf', ['stehst auf', 'stehe auf', 'stehen auf']),
+            ('kennenlernen', 'lernt kennen', ['lernst kennen', 'lerne kennen', 'lernen kennen']),
+            ('sich ausziehen · zieht sich aus, zog sich aus, hat sich ausgezogen', 'zieht sich aus',
+             ['ziehst dich aus', 'ziehe mich aus', 'ziehen uns aus']),
+            ('sich waschen · wäscht sich, wusch sich, hat sich gewaschen', 'wäscht sich',
+             ['wäschst dich', 'wasche mich', 'wascht euch'])):
+        built = tenses(verb)
+        expect(built['present'] == right and built.get('wrongPresent') == expected,
+               'other persons for %s in order du, ich, ihr, wir: %s' % (right, built.get('wrongPresent')))
+    expect(form_counts['verbs with present look-alikes'] == 0, 'three other forms need no look-alikes')
+    options = tenses('wachsen', {'': ['wachst', 'wächst', 'wachse', 'wachsen', 'wäscht']})
+    expect(options.get('wrongPresent') == ['wachse', 'wachsen', 'wäscht'],
+           'skip duplicates and wachst, which is right for another reading of wachsen')
+    options = tenses('aufpassen', {'auf': ['aufpasst', 'passt', 'steht'], '': ['fasst']})
+    expect(options.get('wrongPresent') == ['passe auf', 'passen auf', 'steht auf'],
+           'fill only the missing place with a verb of the same particle, excluding the form after "dass"')
+    old = tenses('aufpassen', None)
+    expect('wrongPresent' not in old and tenses('aufpassen', {'auf': ['aufpasst', 'passt']}) == old
+           and {k: v for k, v in options.items() if k != 'wrongPresent'} == old,
+           'too few distinct mistakes keep the old exercise, and adding Präsens leaves the other tenses alone')
+    expect(form_counts['verbs with present look-alikes'] == 2, 'count only verbs whose exercise uses a look-alike')
     # "Fahrpläne" is named "der Fahrplan": the unit of that name is no wrong option for it
     infos = sample_infos(dictionary, 'themen', ['Fahrpläne', 'der Fahrplan, Pl. Fahrpläne', 'die Haltestelle, -n', 'das Gleis, -e'])
     bases = [o['base'] for o in near_units(infos[0], infos)]
@@ -2324,7 +2457,7 @@ def self_test(dictionary):
     expect(few_options(pair) == ['"A" (meanings, ru)', '"A" (meanings, en)', '"A" (German words)',
                                  '"B" (meanings, ru)', '"B" (meanings, en)', '"B" (German words)'],
            'a word with fewer than three wrong options is named: %s' % few_options(pair))
-    print('the typed exercise: %d of %d samples as expected' % (total - failed, total))
+    print('the trainer build: %d of %d samples as expected' % (total - failed, total))
     return failed
 
 
@@ -2368,6 +2501,7 @@ def main():
     if '--self-test' in sys.argv[1:]:
         sys.exit(1 if self_test(dictionary) else 0)
     namespace = read_namespace(SETS)
+    tense = read_tense(SETS)
     groups = read_sets(dictionary)
     prepared, problems = load_prepared(groups, dictionary)
     if '--check' in sys.argv[1:]:
@@ -2383,7 +2517,7 @@ def main():
             print(line)
         print('%d files checked: %s' % (len(files), 'no problems' if not mine and not absent else '%d problems' % (len(mine) + len(absent))))
         sys.exit(1 if mine or absent else 0)
-    app, documents = write_app_file(groups, dictionary, namespace)
+    app, documents = write_app_file(groups, dictionary, namespace, tense)
     built = {d['id'] for d in documents}
     waiting = sorted(name for name in (os.path.basename(p)[len('wortschatz_'):-len('.md')] for p in set_sources(SETS))
                      if set_id(namespace, name) not in built)
@@ -2438,6 +2572,9 @@ def main():
           % (app['case exercises'], app['case exercises skipped']))
     print('the form exercise: %d ready, %d verbs skipped (could not parse forms or find three wrong options)'
           % (app['form exercises'], app['unparsed verbs']))
+    if tense == 'present':
+        print('  %d verbs needed Präsens options from other verbs' % app['verbs with present look-alikes'])
+        print('  %d verbs kept Präteritum (fewer than three wrong Präsens options)' % app['verbs without present options'])
     for problem in app['gap problems']:
         print('   ', problem)
     print('the second exercise from the first repetition on: typed for %d units, a choice for %d' % (app['typed'], app['chosen']))
