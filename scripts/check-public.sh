@@ -21,12 +21,16 @@ report "account data, a home path or a secret" "$(git grep -n -I -E \
   -- . ':!dict-build/ai' ':!dict-build/raw' ':!scripts/check-public.sh')"
 
 # The names of the word-set server's links (private/server/server.env, when the private repository is mounted): nothing
-# lists them, so the name is what keeps those sets apart. Only file names and commits are printed, never a name.
+# lists them, so the name is what keeps those sets apart. Every 32 hex digits in that file count as a name, however it
+# is written there. Looked for in the tracked files and their paths, and in the commits not yet on a remote, their
+# changes and their messages. Only paths and commit hashes are printed, a name never.
 if [[ -f private/server/server.env ]]; then
-  for name in $(sed -nE 's/^DICTKI_LINKS="?([^"]*)"?$/\1/p' private/server/server.env | tr ' ' '\n' | cut -d= -f1); do
-    [[ $name =~ '^[0-9a-f]{32}$' ]] || continue
-    report "the name of a link of the word-set server in a tracked file" "$(git grep -l -I -F -e "$name" -- .)"
-    report "the name of a link of the word-set server in a commit message" "$(git log --format='%h %s' --grep="$name" -F)"
+  hide() { sed -E 's/[0-9a-f]{32}/<link>/g'; }
+  for name in $(grep -oE '[0-9a-f]{32}' private/server/server.env | sort -u); do
+    report "the name of a link of the word-set server in a tracked file" "$(git grep -l -I -F -e "$name" -- . | hide)"
+    report "the name of a link of the word-set server in the path of a tracked file" "$(git ls-files | grep -F -e "$name" | hide)"
+    report "the name of a link of the word-set server in a commit not yet pushed" \
+      "$(git log --branches --not --remotes --format=%h -G"$name"; git log --branches --not --remotes --format=%h -F --grep="$name")"
   done
 fi
 

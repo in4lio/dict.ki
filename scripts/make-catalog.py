@@ -183,6 +183,11 @@ def shown(rel):
     return rel if not rel.startswith('links' + os.sep) else 'link ' + rel[len('links' + os.sep):][:4] + '…'
 
 
+def masked(text):
+    """A message as it may be printed: a path below links/ names a link, so every 32 hex digits become <link>."""
+    return re.sub(r'[0-9a-f]{32}', '<link>', text)
+
+
 def make(out, public_folder, links):
     """Writes the whole layout into out, which must not exist: into a temporary folder first, then one rename."""
     if os.path.lexists(out):
@@ -289,6 +294,7 @@ def self_test():
                'a link named twice is refused')
         expect(shown(os.path.join('links', name)) == 'link 0123…' and shown('public') == 'public',
                'a link is printed by the first digits of its name only')
+        expect(masked('/out/links/%s/sets' % name) == '/out/links/<link>/sets', 'a message is printed without a link')
         out = os.path.join(tmp, 'o2')
         ok = refused(lambda: make(out, RESOURCES, [(name, own)]))
         expect(ok is None and os.path.isfile(os.path.join(out, 'public', 'catalog.json'))
@@ -322,8 +328,9 @@ def main():
         links.append((name, folder))
     try:
         parts = make(args.out, args.public, links)
-    except Refused as e:
-        print('make-catalog: ' + str(e), file=sys.stderr)
+    except (Refused, OSError) as e:
+        # an error of the file system names a path, and a path below links/ names a link
+        print('make-catalog: ' + masked(str(e)), file=sys.stderr)
         return 1
     for rel, doc in parts:
         print('%-16s %d sets, %d units: %s' % (shown(rel), len(doc['sets']), sum(s['units'] for s in doc['sets']),
