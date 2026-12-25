@@ -1,7 +1,7 @@
 # Short German sentence, English prompt, optional wrong particle checked in this sentence.
 Ich habe Hunger.	I'm hungry.
 Das Kind hat Durst.	The child is thirsty.
-Ich habe Angst vor Hunden.	I'm afraid of dogs.	von
+Ich habe Angst.	I'm scared.	vor
 Ich habe keine Lust.	I don't feel like it.
 Ich habe keine Zeit.	I have no time.
 Morgen habe ich frei.	I have the day off tomorrow.	um
@@ -42,7 +42,7 @@ Ich telefoniere mit Tom.	I'm on the phone with Tom.	an
 Wir treffen uns mit Anna.	We're meeting up with Anna.	an
 Sie hilft beim Einkaufen.	She helps with the shopping.	für
 Sie fragt nach dem Weg.	She's asking the way.	für
-Wir gratulieren ihm.	We congratulate him.
+Wir gratulieren ihm zum Geburtstag.	We wish him a happy birthday.	mit
 Wie geht's dir?	How are you?
 Wir wohnen hier.	We live here.
 Ich buchstabiere das Wort.	I'm spelling the word.
@@ -62,7 +62,7 @@ Wir spielen Karten.	We're playing cards.
 Hörst du mich?	Can you hear me?
 Sie tanzt gut.	She dances well.
 Er reist viel.	He travels a lot.
-Es regnet.	It's raining.	um
+Im April regnet es oft.	It often rains in April.	in
 Ich wache nachts auf.	I wake up at night.	ein
 Du stehst spät auf.	You get up late.	aus
 Du ziehst dich schnell an.	You get dressed quickly.
@@ -113,7 +113,7 @@ Was denkst du?	What do you think?	an
 Ich bringe Kaffee.	I'll bring coffee.
 Kannst du helfen?	Can you help?	zu
 Ich muss arbeiten.	I have to work.
-Er will schlafen.	He wants to sleep.
+Er will tanzen.	He wants to dance.
 Darf ich fragen?	May I ask?	zu
 Ich soll warten.	I've been told to wait.
 Ich mag Käse.	I like cheese.
@@ -126,7 +126,7 @@ Er gibt mir Geld.	He gives me money.
 Nimmst du einen Kaffee?	Will you have a coffee?
 Isst du Brot?	Do you eat bread?	an
 Er hilft mir.	He's helping me.
-Er trifft Anna oft.	He often meets Anna.
+Er trifft Anna.	He meets Anna.
 Er fährt mit dem Zug.	He's going by train.
 Das Kind schläft.	The child is sleeping.
 Sie wäscht das Hemd.	She's washing the shirt.
