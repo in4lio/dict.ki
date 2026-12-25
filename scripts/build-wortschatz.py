@@ -957,6 +957,24 @@ def verb_cell_rank(label, participle_first):
     return (TENSES.index(tense) if tense in TENSES else len(TENSES), PERSONS.index(person) if person in PERSONS else len(PERSONS))
 
 
+# The reflexive pronoun of a finite form follows its person.
+PERSON_PRONOUN = {'ich': 'mich', 'du': 'dich', 'wir': 'uns', 'ihr': 'euch'}
+
+
+def place_reflexive(form, label, together, pronoun=None):
+    """The form with its reflexive pronoun where German puts it: after a finite verb ("ziehe mich an", "befindet
+    sich"), before a form written together ("mich anziehe", as after "dass") and before the participle ("sich
+    angezogen"). `pronoun` is the one the sentence uses ("mir" in "merke mir"); without it the person decides."""
+    person = label.split(' · ')[1] if ' · ' in label else None
+    if person is None:
+        return 'sich ' + form
+    pronoun = pronoun or PERSON_PRONOUN.get(person, 'sich')
+    if together:
+        return pronoun + ' ' + form
+    verb, _, rest = form.partition(' ')
+    return ' '.join(part for part in (verb, pronoun, rest) if part)
+
+
 def form_in_sentence(info, dictionary):
     """In which form the sentence uses the unit. -> (text shown as the form, how to give another unit the same form)
     The second value is None when other units cannot be put into that form; then every option shows the base alone."""
@@ -1000,7 +1018,9 @@ def form_in_sentence(info, dictionary):
         return None, None
     participle_first = auxiliary_beside(info['unit']['sDe'])
     label, v, together = min(cells, key=lambda cell: verb_cell_rank(cell[0], participle_first))
-    return (('sich ' if reflexive else '') + (joined(v) if together else v)), ('verb', label, together, reflexive)
+    form = joined(v) if together else v
+    pronoun = next((t.lower() for t in spans if t.lower() in REFLEXIVE), None)
+    return (place_reflexive(form, label, together, pronoun) if reflexive else form), ('verb', label, together, reflexive)
 
 
 def same_form(info, how, dictionary):
@@ -1014,7 +1034,7 @@ def same_form(info, how, dictionary):
             if how[0] == 'noun':
                 return variants[0].split()[-1]
             form = joined(bare(variants[0])) if how[2] else bare(variants[0])
-            return ('sich ' if info['reflexive'] else '') + form
+            return place_reflexive(form, how[1], how[2]) if info['reflexive'] else form
     return None
 
 
@@ -2457,6 +2477,23 @@ def self_test(dictionary):
     expect(few_options(pair) == ['"A" (meanings, ru)', '"A" (meanings, en)', '"A" (German words)',
                                  '"B" (meanings, ru)', '"B" (meanings, en)', '"B" (German words)'],
            'a word with fewer than three wrong options is named: %s' % few_options(pair))
+    # The reflexive pronoun stands where German puts it, in the form the second exercise shows.
+    for line, sentence, expected in (
+            ('sich anziehen', 'Im Winter [ziehe] ich [mich] warm [an].', 'ziehe mich an'),
+            ('sich freuen', 'Tom [freut] [sich] über sein neues Fahrrad.', 'freut sich'),
+            ('sich anziehen', 'Ich bleibe hier, bis ich [mich] [anziehe].', 'mich anziehe'),
+            ('sich anziehen', 'Ich habe [mich] warm [angezogen].', 'sich angezogen'),
+            ('sich merken', 'Ich [merke] [mir] die Nummer.', 'merke mir')):
+        info = sample_infos(dictionary, 'themen', [line])[0]
+        info['unit']['sDe'] = sentence
+        shown, how = form_in_sentence(info, dictionary)
+        expect(shown == expected, 'the reflexive form of %r: %r, expected %r' % (sentence, shown, expected))
+    source, target = sample_infos(dictionary, 'themen', ['sich freuen', 'sich interessieren'])
+    for sentence, expected in (('Tom [freut] [sich] sehr.', 'interessiert sich'), ('Ich [freue] [mich] sehr.', 'interessiere mich')):
+        source['unit']['sDe'] = sentence
+        _, how = form_in_sentence(source, dictionary)
+        other = same_form(target, how, dictionary) if how else None
+        expect(other == expected, 'another reflexive unit in the form of %r: %r, expected %r' % (sentence, other, expected))
     print('the trainer build: %d of %d samples as expected' % (total - failed, total))
     return failed
 
