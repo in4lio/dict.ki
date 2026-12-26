@@ -5,12 +5,12 @@ Usage: python3 -I assemble.py <work dir> [--status]
 With --status it only reports which batches are done; nothing is written.
 Writing sentences requires all three dumps. Move the ignored *-quotes.tsv files to private/dict-build/ai/.
 """
-import csv, functools, glob, json, os, re, sys
+import csv, functools, glob, hashlib, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from build_dict import SOURCES, clean, norm_de, read_jsonl_gz
-from sources_index import names_a_source
+from sources_index import names_a_source, read_quotations
 
 CYR = re.compile('[а-яёА-ЯЁ]')
 PATTERN = re.compile(r'^(?:[a-zäöüß]+ \+ (?:Akkusativ|Dativ|Genitiv)|\+ (?:Akkusativ|Dativ|Genitiv)|\+ Dativ \+ Akkusativ|zu \+ Infinitiv)$')
@@ -86,8 +86,13 @@ def quotation_keys():
     return keys
 
 
+REVIEWED = read_quotations()   # dict-build/quotations.tsv
+
+
 def is_quotation(text, keys):
-    return norm_de(clean(text)) in keys or names_a_source(clean(text))
+    # Wiktionary's own marks, the rules of sources_index.names_a_source, and the reviewed list.
+    return (norm_de(clean(text)) in keys or names_a_source(clean(text))
+            or hashlib.sha256(text.encode('utf-8')).hexdigest() in REVIEWED)
 
 
 def write_tsv(name, header, rows):

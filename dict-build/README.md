@@ -30,10 +30,17 @@ pass `--release 2026-12-11` and the pinned shipped database. This is the only su
 without `meta.release`. Record both printed SHA-256 values.
 
 Each sentence in the index keeps its first six words, the Wiktionary pages it came from, its gloss and
-Wiktionary's reference (`r`). Where Wiktionary has no reference but the sentence names its author or work
-at its end, as in "„…“ (Goethe)", the index keeps that name (`ia`), which the opening would cut off.
-`sources_index.inline_attribution` decides this. A broader rule, `names_a_source`, keeps the model's
-translations of such sentences out of this repository, in `private/dict-build/ai/*-quotes.tsv`.
+Wiktionary's reference (`r`). Where Wiktionary has no reference, the index keeps the end of the sentence as it
+stands (`end`): a bracket, the words after a quotation, or a name after a dash, as in "„…“ (Goethe)". The opening
+would cut it off, and it often names the author or the work. The page shows it as the end of the example, never
+as a source: German capitalises every noun, and "(Nürnberg)" reads like "(Goethe)".
+`sources_index.sentence_end` decides this.
+
+The models' translations of quotations stay out of this repository, in `private/dict-build/ai/*-quotes.tsv`.
+`ai/assemble.py` sends a row there when Wiktionary marks the sentence as a quotation, when
+`sources_index.names_a_source` sees a credit, a Bible reference or the mark of an excerpt, or when the sentence
+is in `quotations.tsv`: the full SHA-256 of each quotation found by reading that no rule recognises, with a note.
+Before a release, read the public rows that show any sign of a citation and add what you find there.
 
 ## Takedown
 

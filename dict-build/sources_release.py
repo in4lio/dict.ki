@@ -72,8 +72,8 @@ def read_manifest(old):
 
 
 def redact_chunk(raw, requested, previous, matched, seen):
-    data = json.loads(raw)
-    if data['v'] != 1:
+    data = json.loads(raw.decode('utf-8'))
+    if type(data.get('v')) is not int or data['v'] != 1:
         raise ValueError('unknown chunk version')
     changed = False
     for record in data['e'].values():
@@ -98,9 +98,11 @@ def redact_chunk(raw, requested, previous, matched, seen):
     return json_bytes(data) if changed else raw
 
 
-def check_full_hashes(db_path, removed_path):
-    # The index keeps 16 digits; a mistyped tail would pass there and miss the sentence in the next build.
-    wanted = read_removed(removed_path)
+def check_full_hashes(db_path, wanted, db_sha256):
+    # The index keeps 16 digits; a mistyped tail would pass there and miss the sentence in the next build. Only the
+    # hashes that hit this release are checked: the list is cumulative, and a later release lacks earlier removals.
+    if file_sha256(db_path) != db_sha256:
+        raise ValueError('--db is not the database of this release (its manifest names another SHA-256)')
     with closing(readonly(db_path)) as db:
         found = {sentence_hash(t) for (t,) in db.execute(
             'SELECT de FROM example UNION SELECT example_de FROM government WHERE example_de IS NOT NULL')}
@@ -109,8 +111,9 @@ def check_full_hashes(db_path, removed_path):
         raise ValueError('not the SHA-256 of a sentence of this database: ' + ', '.join(h[:16] + '…' for h in missing))
 
 
-def redact(archive, old_path, removed_path):
-    removed = read_removed(removed_path)
+def redact(archive, old_path, removed, db_path=None):
+    """removed: the full hashes, read once by the caller. db_path: the release's database, to check the full hash of
+    every new removal; None only to replay a redaction already checked so (the deploy script)."""
     with zipfile.ZipFile(old_path) as old:
         manifest = read_manifest(old)
         prefix = manifest['release'] + '/'
@@ -135,6 +138,8 @@ def redact(archive, old_path, removed_path):
             raise ValueError('previous redactions missing from archive')
         if not matched:
             raise ValueError('nothing new to redact')
+        if db_path:
+            check_full_hashes(db_path, matched, manifest['db_sha256'])
         manifest['redactions'] = sorted(prior | matched)
         return manifest
 
@@ -166,9 +171,7 @@ def main():
             tmp = Path(stage) / 'release.zip'
             with zipfile.ZipFile(tmp, 'w') as archive:
                 if args.redact:
-                    if args.db:
-                        check_full_hashes(args.db, args.redact)
-                    manifest = redact(archive, args.existing, args.redact)
+                    manifest = redact(archive, args.existing, read_removed(args.redact), args.db)
                 else:
                     manifest = package(archive, args.release, args.db, args.sources)
                 # With its newline, as the server keeps it: the hash printed below is the hash of the file served.

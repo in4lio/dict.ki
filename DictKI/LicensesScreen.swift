@@ -14,13 +14,10 @@ struct LicensesScreen: View {
     static let setsRelease = "https://github.com/in4lio/dict.ki/releases/tag/word-sets-a1-2026-12-26"
 
     /// The release of the public repository that holds the dictionary database under CC BY-SA 4.0, with its sources
-    /// index beside it: the release of the database the app has. A development database belongs to none, and the
-    /// list of releases stands in.
+    /// index beside it: the release of the database the app has. Where that is not known (a development database,
+    /// or none loaded), the list of releases stands in.
     private var databaseRelease: String {
-        guard let engine = model.engine else {
-            return "https://github.com/in4lio/dict.ki/releases/tag/dictionary-" + DictionaryDB.firstRelease
-        }
-        guard let release = engine.db.release else { return "https://github.com/in4lio/dict.ki/releases" }
+        guard let release = model.engine?.db.release else { return "https://github.com/in4lio/dict.ki/releases" }
         return "https://github.com/in4lio/dict.ki/releases/tag/dictionary-" + release
     }
 

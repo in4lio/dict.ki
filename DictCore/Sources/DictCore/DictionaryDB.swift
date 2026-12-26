@@ -296,12 +296,14 @@ public final class DictionaryDB: @unchecked Sendable {
     /// `scripts/archive-for-app-store.sh` lets that database ship only as the very file it published. A development
     /// build writes an empty value: it belongs to no release, and nil keeps the app from linking into one.
     public var release: String? {
-        // Not meta(), which reads an empty value as none: here no row and an empty one mean different things.
-        let rows = query("SELECT value FROM meta WHERE key = 'release'") { s in
-            sqlite3_column_text(s, 0).map { String(cString: $0) } ?? ""
+        // Not meta(), which reads an empty value as none: here no row and an empty one mean different things. The
+        // count always gives one row, so no row at all means the query failed, and then no release is known.
+        let rows = query("SELECT count(*), ifnull(max(value), '') FROM meta WHERE key = 'release'") { s in
+            (sqlite3_column_int64(s, 0), sqlite3_column_text(s, 1).map { String(cString: $0) } ?? "")
         }
-        guard let value = rows.first else { return Self.firstRelease }
-        return value.isEmpty ? nil : value
+        guard let (count, value) = rows.first else { return nil }
+        if count == 0 { return Self.firstRelease }
+        return count == 1 && !value.isEmpty ? value : nil
     }
     public static let firstRelease = "2026-12-11"
 

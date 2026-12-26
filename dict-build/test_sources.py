@@ -115,14 +115,21 @@ class SourcesTest(unittest.TestCase):
         original = (out / 'a.zip').read_bytes()
         self.cli(*command, '--release', RELEASE)
         self.assertEqual(original, (out / 'a.zip').read_bytes())
+        released = out / 'released.sqlite'
+        shutil.copyfile(db, released)
         with closing(sqlite3.connect(db)) as conn:
             conn.execute("UPDATE example SET de = ? WHERE ord = 1", (TEXT + '!',))
             conn.commit()
         self.cli(*command, '--release', RELEASE, error='sentence hash differs')
         self.assertEqual(original, (out / 'a.zip').read_bytes())
+        # The removal list is cumulative: a hash removed from an earlier release, absent here, is passed over.
         removed = root / 'removed.tsv'
         h = sentence_hash(TEXT)
-        removed.write_text(HEADER + h + '\t2026-12-26\ttest\n')
+        removed.write_text(HEADER + sentence_hash('Eine frühere Entfernung.') + '\t2026-12-20\ttest\n'
+                           + h + '\t2026-12-26\ttest\n')
+        self.cli(tool, '--redact', removed, '--db', db, '--from', out / 'a.zip', '--out', out / 'x.zip',
+                 error='not the database of this release')
+        db = released
         # A full hash whose first 16 digits match but whose tail is mistyped is refused against the database.
         typo = root / 'typo.tsv'
         typo.write_text(HEADER + h[:16] + '0' * 48 + '\t2026-12-26\ttest\n')

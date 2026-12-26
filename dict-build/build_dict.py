@@ -31,7 +31,7 @@ OUT = os.path.join(HERE, 'out', 'dict.sqlite')
 SOURCE_DIR = os.path.join(HERE, 'out', 'sources')
 sys.path.insert(0, HERE)  # trusted sibling modules under python -I
 from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, check_sources, file_sha256, government_query,
-                           inline_attribution, json_bytes, opening, quote_path, read_removed, readonly, release_name,
+                           json_bytes, opening, quote_path, read_removed, readonly, release_name, sentence_end,
                            sentence_hash, write_member)
 
 SOURCES = [
@@ -1964,10 +1964,10 @@ def source_record(e, db, gov_sql, lookup, stats):
         if ref:
             item['r'] = ref
             stats[counter + '_with_ref'] += 1
-        elif inline_attribution(text):
-            # The author or work the sentence names itself, which the opening would cut off.
-            item['ia'] = inline_attribution(text)
-            stats[counter + '_with_inline_attribution'] += 1
+        elif sentence_end(text):
+            # The end of the sentence, which the opening cuts off and which often names its author or work.
+            item['end'] = sentence_end(text)
+            stats[counter + '_with_end'] += 1
         return item
 
     record = {'w': e.lemma, 'p': e.pos, 'pg': pages}
@@ -2002,8 +2002,8 @@ def source_record(e, db, gov_sql, lookup, stats):
 
 
 def write_sources(entries, lookup, out_dir):
-    stats = dict(entries=len(entries), examples=0, examples_with_ref=0, examples_with_inline_attribution=0,
-                 government_examples=0, government_examples_with_ref=0, government_examples_with_inline_attribution=0,
+    stats = dict(entries=len(entries), examples=0, examples_with_ref=0, examples_with_end=0,
+                 government_examples=0, government_examples_with_ref=0, government_examples_with_end=0,
                  government_examples_ai=0, sentences_without_source=0, total_bytes=0)
     directory = out_dir / 'sources'
     directory.mkdir(exist_ok=True)

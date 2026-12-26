@@ -23,9 +23,6 @@ OPEN=1
 fail() { print -u2 "archive: $1"; exit 1; }
 RES=DictKI/Resources
 BUNDLE_ID=com.mobiusprompt.dictki
-# The database published as the release dictionary-2026-12-11 (LicensesScreen.databaseRelease): the app must ship that
-# very file, since the release is where its licence lets anyone take it. A new database needs a new release first.
-RELEASED_DB=eb2bed1e774cf39b709eb6cddf69e063d0848e9b41949e6fb0dfb07cf2c98508
 
 # 1. What will ship.
 for f in $RES/*(DN); do
@@ -36,8 +33,6 @@ for f in $RES/*(DN); do
   esac
 done
 [[ -s $RES/dict.sqlite ]] || fail "$RES/dict.sqlite is missing"
-[[ "$(shasum -a 256 $RES/dict.sqlite | cut -d' ' -f1)" == $RELEASED_DB ]] ||
-  fail "$RES/dict.sqlite is not the database of the release dictionary-2026-12-11: publish it as a new release, then update RELEASED_DB here and LicensesScreen.databaseRelease"
 [[ "$(sqlite3 -readonly $RES/dict.sqlite 'PRAGMA quick_check;')" == ok ]] || fail "$RES/dict.sqlite fails SQLite's check"
 # The link "Sources" of every card opens the index of this database's release on the website: it must be up there,
 # whole, and be the index of this very database (dict-build/sources_release.py, then the server's deploy-sources.sh).
@@ -50,11 +45,27 @@ case $(sqlite3 -readonly $RES/dict.sqlite "SELECT count(*) || ':' || ifnull(max(
   *) fail "$RES/dict.sqlite has more than one meta.release" ;;
 esac
 [[ $RELEASE =~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[1-9][0-9]?)?$' ]] || fail "meta.release of $RES/dict.sqlite is not a release name: $RELEASE"
+# The app must ship the very database published as the release dictionary-<release>, since the release is where its
+# licence lets anyone take it, with the manifest of its sources index as published: both are in dict-build/releases.tsv.
+# A new database needs a new release, and its row, first.
+row=$(awk -F'\t' -v r="$RELEASE" 'NR > 1 && $1 == r' dict-build/releases.tsv)
+[[ -n $row && $row != *$'\n'* ]] || fail "release $RELEASE is not in dict-build/releases.tsv (once, with its database and manifest): publish it first"
+fields=("${(@ps:\t:)row}")
+RELEASED_DB=${fields[2]}
+RELEASED_MANIFEST=${fields[3]}
+[[ ${#fields} == 3 && $RELEASED_DB =~ '^[0-9a-f]{64}$' && $RELEASED_MANIFEST =~ '^[0-9a-f]{64}$' ]] ||
+  fail "dict-build/releases.tsv: the row of $RELEASE is not a release, a database SHA-256 and a manifest SHA-256"
+[[ "$(shasum -a 256 $RES/dict.sqlite | cut -d' ' -f1)" == $RELEASED_DB ]] ||
+  fail "$RES/dict.sqlite is not the database of the release dictionary-$RELEASE (dict-build/releases.tsv)"
 SOURCES=https://mobiusprompt.com/dict.ki/sources
 sources=$(mktemp -d)
 fetch() { curl -fsS --compressed --max-time 60 "$@"; }
 fetch -o $sources/manifest.json "$SOURCES/$RELEASE/manifest.json" ||
   { rm -rf $sources; fail "the sources of release $RELEASE are not on the website ($SOURCES/$RELEASE/manifest.json)"; }
+# The manifest names every file by its SHA-256, so the published one pins the whole index, even what the database
+# cannot check (which Wiktionary a sentence came from).
+[[ "$(shasum -a 256 $sources/manifest.json | cut -d' ' -f1)" == $RELEASED_MANIFEST ]] ||
+  { rm -rf $sources; fail "the manifest of release $RELEASE on the website is not the published one (dict-build/releases.tsv)"; }
 fetch -o $sources/page.html "$SOURCES/" && fetch -o $sources/sources.js "$SOURCES/sources.js" ||
   { rm -rf $sources; fail "the sources page or its script does not load from $SOURCES/"; }
 # The page and its script must be the reviewed ones in private/site, byte for byte. Every file of the release is fetched
@@ -94,7 +105,7 @@ fetch --retry 3 --retry-connrefused --fail-early --parallel --parallel-max 4 -K 
 /usr/bin/python3 -I - check $sources $RES/dict.sqlite "$PWD/dict-build" <<'PY' || { rm -rf $sources; fail "the sources on the website are damaged or not those of this database (see above)"; }
 import hashlib, json, os, sys
 _, folder, db, build = sys.argv[1:]
-sys.path.insert(0, build)
+sys.path.append(build)   # after the standard library, so that no file there can stand in for one of its modules
 from sources_index import CHUNKS, check_sources
 manifest = json.load(open(f"{folder}/manifest.json", encoding="utf-8"))
 problems = []

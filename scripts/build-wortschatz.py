@@ -887,8 +887,9 @@ def https_url(text):
     except ValueError:
         return False
     label = r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
-    return (url.scheme == 'https' and not url.username and port is None and not re.search(r'\s', text)
-            and bool(re.fullmatch(r'%s(?:\.%s)+' % (label, label), host)))
+    # The part after "//" must be the host alone: no user, no password, no port, not even an empty one.
+    return (url.scheme == 'https' and port is None and not re.search(r'\s', text)
+            and bool(re.fullmatch(r'%s(?:\.%s)+' % (label, label), url.netloc)) and url.netloc.lower() == host)
 
 
 def read_licence(folder):

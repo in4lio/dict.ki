@@ -50,7 +50,9 @@ The data files `dict-build/ai/*.tsv` (glosses, translations of examples and expr
 `dict-build/homonym-order.tsv` were written by a large language model from Wiktionary entries when the dictionary was
 built. They are adaptations of Wiktionary content and are shared under CC BY-SA 4.0 as well. No person has reviewed
 them line by line. The model itself marked 779 lines as unsure, with `(?)`. The model's translations of quotations are
-not kept in this repository: they belong with the quotations, inside the dictionary. In the app every text a model
+not kept in this repository: they belong with the quotations, inside the dictionary. Which examples are
+quotations is decided by Wiktionary's own marks, by a few rules and by a list we reviewed by hand
+(`dict-build/README.md`). If you find one we missed, tell us. In the app every text a model
 prepared carries a small mark. The answers of the model on the phone stand in blocks headed "Model", and a translation
 it writes into a dictionary block carries the same mark, while the line under the question field names the model in
 use.
