@@ -113,9 +113,12 @@ public enum ModelStorage {
     /// Joins `old` to `new` when both hold something. A model only `old` has moves. Of a model both have, `new` keeps
     /// a copy that is whole (`whole`), its own or else the one from `old`, and the other copy goes; when neither is
     /// whole, both stay as they are (the second review, 19 December 2026: one revision cut short must not push out
-    /// another that is whole). The lock files and the library's notes on each commit (`.metadata`) join the same way
-    /// one level down: they are named after the model and the commit they belong to. Anything else both hold stays,
-    /// and so does what cannot move, for the next launch. Returns whether `old` is gone.
+    /// another that is whole), and `new` gets links to the files of an open model's commit that only `old` holds
+    /// (`gather`). The copy in `old` goes only when it has no file that `new` lacks (`holdsNothingMore`): the files of
+    /// another commit are not the app's to clear away (the second review of 26 December 2026). Whole is the copy the
+    /// app can load: for an open model, the one with its commit. The lock files and the library's notes on each commit
+    /// (`.metadata`) join the same way one level down: they are named after the model and the commit they belong to.
+    /// Anything else both hold stays, and so does what cannot move, for the next launch. Returns whether `old` is gone.
     static func merge(_ old: URL, into new: URL) -> Bool {
         let fm = FileManager.default
         guard case .names(let names) = list(old) else { return false }
@@ -126,9 +129,11 @@ public enum ModelStorage {
                 try? fm.moveItem(at: from, to: to)
             } else if name.hasPrefix("models--") {
                 if whole(to) {
-                    try? fm.removeItem(at: from)
+                    if holdsNothingMore(from, than: to) { try? fm.removeItem(at: from) }
                 } else if whole(from), (try? fm.removeItem(at: to)) != nil {
                     try? fm.moveItem(at: from, to: to)
+                } else if let manifest = pinnedFolders[name] {
+                    gather(manifest, from: from, into: to)
                 }
             } else if name == ".locks" || name == ".metadata" {
                 join(from, into: to)
@@ -136,6 +141,51 @@ public enum ModelStorage {
         }
         removeIfEmpty(old)
         return kind(old) == nil
+    }
+
+    /// Gives `new`, the folder the library uses, the files of an open model's commit that it lacks and `old` holds,
+    /// when neither folder holds them all: a download whose small files lay in one folder while the system delivered
+    /// its weights into the other ended with a model split between the two, which no launch could load, though
+    /// everything was on the phone (the review of 26 December 2026).
+    ///
+    /// Each file comes as a hard link to the file in `old`: it takes no room and no time, and `old` is not touched,
+    /// so nothing can be lost, whenever the app is ended (the first form moved the files, and an app ended between two
+    /// steps left weights that neither folder showed; the second review of that day). The link is made under another
+    /// name and then takes the place of the entry in one step, so the entry is the old one or a whole file, never
+    /// half of one. Only the entry in the snapshot folder of the commit is replaced, and only one that is not the
+    /// commit's file (`SnapshotManifest.holds`): no file in `blobs/` and no other snapshot is looked at. What cannot
+    /// be linked stays lacking, and the download fetches it. `old` goes at a later launch, by the rule for a model
+    /// that is whole in `new` (`merge`), or when the model is deleted.
+    private static func gather(_ manifest: SnapshotManifest, from old: URL, into new: URL) {
+        let fm = FileManager.default
+        let source = old.appendingPathComponent("snapshots").appendingPathComponent(manifest.commit)
+        let target = new.appendingPathComponent("snapshots").appendingPathComponent(manifest.commit)
+        var linked: [String] = []
+        for file in manifest.files where !manifest.holds(file, in: target) && manifest.holds(file, in: source) {
+            let entry = target.appendingPathComponent(file.name)
+            let staged = target.appendingPathComponent(".\(file.name).gathered")
+            do {
+                try fm.createDirectory(at: target, withIntermediateDirectories: true)
+                // What a launch that was ended here left.
+                try? fm.removeItem(at: staged)
+                try fm.linkItem(at: source.appendingPathComponent(file.name).resolvingSymlinksInPath(), to: staged)
+                guard rename(staged.path, entry.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+                linked.append(file.name)
+            } catch {
+                try? fm.removeItem(at: staged)
+                ModelLog.note("models: \(file.name) of \(manifest.repo) is not linked from the caches: \(error.localizedDescription)")
+            }
+        }
+        if !linked.isEmpty { ModelLog.note("models: linked from the caches into the app's folder, of \(manifest.repo): \(linked)") }
+    }
+
+    /// Whether every file in the snapshots of `old`, a model's folder, is in those of `new` too: then nothing is lost
+    /// with `old`. A file `new` has as a link that leads nowhere is not there.
+    private static func holdsNothingMore(_ old: URL, than new: URL) -> Bool {
+        let fm = FileManager.default
+        let snapshots = old.appendingPathComponent("snapshots")
+        guard let entries = try? fm.subpathsOfDirectory(atPath: snapshots.path) else { return kind(snapshots) == nil }
+        return entries.allSatisfy { fm.fileExists(atPath: new.appendingPathComponent("snapshots").appendingPathComponent($0).path) }
     }
 
     /// Moves into `new` what `old` holds and `new` lacks, a level at a time, and removes from `old` what both hold.
@@ -158,16 +208,31 @@ public enum ModelStorage {
         removeIfEmpty(old)
     }
 
-    /// Whether the folder of a model can be loaded as it is: the snapshot that `refs/main` names holds its weights in
-    /// full, its configuration and its tokenizer (the third review, 19 December 2026). The library loads that snapshot
-    /// and no other.
+    /// Whether the folder of a model can be loaded as it is (the third review, 19 December 2026). For an open model of
+    /// the app, the snapshot of its commit holds every file of its list (`pinnedFolders`, `SnapshotManifest.isWhole`:
+    /// the same check that makes the model ready), whether a branch names that commit or not, and no other snapshot
+    /// counts: a download by commit writes no `refs/main`, and while that file decided, a whole copy without it gave
+    /// way to a copy of another commit that had one, or stayed behind in the caches; and while weights, a
+    /// configuration and a tokenizer were enough, a copy without its chat template or with weights cut short could
+    /// push out one the app can load (the reviews of 26 December 2026). For any other folder it is the snapshot
+    /// `refs/main` names, with its weights, its configuration and its tokenizer.
     static func whole(_ repo: URL) -> Bool {
+        if let manifest = pinnedFolders[repo.lastPathComponent] {
+            return manifest.isWhole(in: repo.appendingPathComponent("snapshots").appendingPathComponent(manifest.commit))
+        }
         guard let data = try? Data(contentsOf: repo.appendingPathComponent("refs").appendingPathComponent("main")),
               let commit = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !commit.isEmpty, commit.allSatisfy(\.isHexDigit) else { return false }
-        let snapshot = repo.appendingPathComponent("snapshots").appendingPathComponent(commit)
-        return ModelProvider.weightsWhole(in: snapshot)
-            && ["config.json", "tokenizer.json"].allSatisfy { ModelProvider.isFile(snapshot.appendingPathComponent($0)) }
+        return ModelProvider.snapshotWhole(repo.appendingPathComponent("snapshots").appendingPathComponent(commit))
+    }
+
+    /// The folder of each open model in the library's folder of models, with the list of the model's snapshot
+    /// (`ModelChoice.manifests`). The name is the library's and the same under any root. It is not asked of the
+    /// library's own folder (`HubCache.default`): the folders are settled before the library is told where it is.
+    static let pinnedFolders: [String: SnapshotManifest] = ModelChoice.manifests.values.reduce(into: [:]) { folders, manifest in
+        guard let repo = HuggingFace.Repo.ID(rawValue: manifest.repo) else { return }
+        let anyRoot = HuggingFace.HubCache(cacheDirectory: URL(fileURLWithPath: "/"))
+        folders[anyRoot.repoDirectory(repo: repo, kind: .model).lastPathComponent] = manifest
     }
 
     private enum Listing {
