@@ -1,7 +1,0 @@
-MLX's erf is adapted from Norbert Juffa's answer on Stack Overflow: https://stackoverflow.com/a/35148199
-
-MLX's erfinv is adapted from Norbert Juffa's answer on Stack Overflow: https://stackoverflow.com/a/49743348
-
-Stack Overflow shares the current revisions of both answers (revision 4 of the first, revision 3 of the second) under
-the Creative Commons Attribution-ShareAlike 4.0 licence, https://creativecommons.org/licenses/by-sa/4.0/. Their earlier
-revisions were shared under CC BY-SA 3.0 (https://stackoverflow.com/help/licensing).

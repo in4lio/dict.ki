@@ -354,8 +354,9 @@ A prototype, verified on one iPhone 17 Pro and in the simulator.
 
 ## 10. Open
 
-- Whether the licence of the dictionary data (CC BY-SA 4.0) and the App Store's terms go together has not been
-  settled.
+- The app says that it adds no restrictions to the dictionary data and the A1 sets beyond CC BY-SA 4.0, and the
+  database is published apart from the app (26 December 2026). Whether Apple's terms of distribution count as such a
+  restriction has not been settled.
 - Typed answers and answers checked by the model in the trainer.
 - Word sets downloaded from a server: public sets for everyone, and sets behind a link of their own. The app
   downloads the public sets from the catalog in Settings, and the sets behind a link when the link is tapped

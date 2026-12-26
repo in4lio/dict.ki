@@ -13,7 +13,6 @@ puts these texts on the app's page "Licences and sources", beside the package th
 | `neon_mathfun-NOTICE` | Julien Pommier's NEON math, in simd_utils | MLX: `sincos` in `backend/cpu/simd/math.h` | the notice in `neon_mathfun.h` at 3c1433a |
 | `mlx-vlm-LICENSE` | mlx-vlm | mlx-swift-lm: `InterpolationUtils.swift`, `MTPSpeculativeTokenIterator.swift` | `LICENSE` at d49d428 |
 | `supervised-lda-LICENSE` | supervised-lda | MLX: the loader of NumPy files, `io/load.cpp` | `LICENSE` on master |
-| `erf-NOTICE` | two answers by Norbert Juffa on Stack Overflow | MLX: `erf` in `kernels/erf.h`, `erfinv` in `backend/cpu/simd/math.h` | the answers 35148199 (revision 4) and 49743348 (revision 3), CC BY-SA 4.0 as Stack Overflow lists them; MLX's own question about them is ml-explore/mlx issue 4902 |
 
 The script checks that each source still names its upstream, and stops when one no longer does, so that a notice is
 looked at again rather than kept or dropped unseen.
