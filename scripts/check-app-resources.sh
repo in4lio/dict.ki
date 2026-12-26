@@ -1,0 +1,176 @@
+#!/bin/zsh
+# Checks what ships in the app besides the code: everything in DictKI/Resources, and the privacy manifest. Every script
+# that makes an archive of the app for other people calls it twice, as scripts/archive-for-app-store.sh does: before the
+# archive, and then to hold the archived app to what was checked. Such a script passes DICTKI_RESOURCES_CHECKED=YES to
+# xcodebuild after the first call; without that setting the project refuses to archive.
+#
+#   scripts/check-app-resources.sh --receipt DIR             check the resources and write into DIR what was checked
+#   scripts/check-app-resources.sh --receipt DIR --app APP   compare a built DictKI.app with that
+#
+# DIR is a folder the caller made for this run (mktemp -d) and removes afterwards.
+#
+# The first form requires:
+#   - nothing in DictKI/Resources but the dictionary, its sources, the built-in sets and the licence texts;
+#   - dict.sqlite to be the database of a release in dict-build/releases.tsv, and the registers of what is published
+#     and taken down (releases.tsv, redactions.tsv, removed.tsv) to be as committed;
+#   - nothing taken down from that release: no approved redaction, no removed sentence still in the database;
+#   - the sources archive of the release, dict-build/out/dict-sources-<release>.zip, to be the file attached to the
+#     release dictionary-<release> on GitHub (its public API is asked once: this needs the network);
+#   - dict-sources.sqlite to be, byte for byte, what dict-build/sources_sidecar.py builds from that archive, and the
+#     app's own reader to find every entry's record in it (dicteval --check-sources);
+#   - the built-in sets to be the committed revisions of the A1 sets, all of them, passing the app's trainer check
+#     (the private repository mounted at private/);
+#   - the privacy manifest to be as committed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail() { print -u2 "resources: $1"; exit 1; }
+RES=DictKI/Resources
+RECEIPT=
+APP=
+while (( $# )); do
+  case $1 in
+    --receipt) RECEIPT=${2:-}; shift 2 || fail "--receipt takes a folder" ;;
+    --app) APP=${2:-}; shift 2 || fail "--app takes a built DictKI.app" ;;
+    *) print -u2 "resources: unknown option $1"; exit 2 ;;
+  esac
+done
+[[ -n $RECEIPT && -d $RECEIPT ]] || fail "--receipt takes a folder made for this run (mktemp -d)"
+sha() { shasum -a 256 "$1" | cut -d' ' -f1 }
+
+if [[ -n $APP ]]; then
+  # The built app against what was checked, by SHA-256: never against the folder, which could have changed meanwhile.
+  [[ -s $RECEIPT/resources.txt && -s $RECEIPT/sets.txt && -s $RECEIPT/privacy.json ]] ||
+    fail "$RECEIPT holds no finished check: run scripts/check-app-resources.sh --receipt first"
+  [[ -d $APP ]] || fail "$APP is not an app"
+  while read -r digest name; do
+    [[ -f "$APP/$name" && "$(sha "$APP/$name")" == $digest ]] || fail "$name of the built app is not the file that was checked"
+  done <"$RECEIPT/resources.txt"
+  # Every set file anywhere in the app, against the sets that were checked.
+  built=$(cd "$APP" && find . -name '*.wortschatz' -print0 | xargs -0 -n1 shasum -a 256 | sed 's#  \./# #' | sort -k2)
+  [[ "$built" == "$(sort -k2 "$RECEIPT/sets.txt")" ]] || {
+    print -u2 "built:\n$built\nchecked:\n$(cat "$RECEIPT/sets.txt")"; fail "the sets of the built app are not the sets that were checked"; }
+  # The same content as the committed manifest, whatever plist format the copy took.
+  shipped=$(plutil -convert json -o - "$APP/PrivacyInfo.xcprivacy" 2>/dev/null) || fail "the built app has no readable privacy manifest"
+  [[ $shipped == "$(<"$RECEIPT/privacy.json")" ]] || fail "the privacy manifest of the built app is not DictKI/PrivacyInfo.xcprivacy as committed"
+  print "resources: the built app holds what was checked"
+  exit 0
+fi
+
+# A folder used before holds no receipt from now on: a check that stops must leave none.
+rm -rf "$RECEIPT"/{resources.txt,sets.txt,privacy.json,again}
+
+# 1. Only what belongs there.
+for f in $RES/*(DN); do
+  [[ -f $f && ! -L $f ]] || fail "${f:t} in $RES is not a plain file"
+  case "${f:t}" in
+    dict.sqlite|dict-sources.sqlite|demo.*.wortschatz|licenses.json) ;;
+    *) fail "${f:t} is in $RES, and everything there ships: only the dictionary, its sources, the built-in sets and the licences belong there" ;;
+  esac
+done
+
+# 2. The dictionary: the very database published as the release dictionary-<release>, since the release is where its
+# licence lets anyone take it. A new database needs a new release, and its row in dict-build/releases.tsv, first.
+[[ -s $RES/dict.sqlite ]] || fail "$RES/dict.sqlite is missing"
+[[ "$(sqlite3 -readonly $RES/dict.sqlite 'PRAGMA quick_check;')" == ok ]] || fail "$RES/dict.sqlite fails SQLite's check"
+# The release is in meta; only the first database lacks the key, and that one is pinned by its SHA-256 below
+# (DictionaryDB.firstRelease). A development build has an empty release and never ships.
+case $(sqlite3 -readonly $RES/dict.sqlite "SELECT count(*) || ':' || ifnull(max(value), '') FROM meta WHERE key = 'release'") in
+  0:) RELEASE=2026-12-11 ;;
+  1:) fail "$RES/dict.sqlite is a development build (empty meta.release): build the database with --release" ;;
+  1:*) RELEASE=$(sqlite3 -readonly $RES/dict.sqlite "SELECT value FROM meta WHERE key = 'release'") ;;
+  *) fail "$RES/dict.sqlite has more than one meta.release" ;;
+esac
+[[ $RELEASE =~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[1-9][0-9]?)?$' ]] || fail "meta.release of $RES/dict.sqlite is not a release name: $RELEASE"
+# The registers say what is published and what was taken down. They count as the repository has them: a row that is
+# only in the working folder has published nothing.
+for register in releases.tsv redactions.tsv removed.tsv; do
+  git ls-files --error-unmatch -- dict-build/$register >/dev/null 2>&1 || fail "dict-build/$register is not in the repository"
+  [[ -z "$(git status --porcelain -- dict-build/$register)" ]] ||
+    fail "dict-build/$register has changes that are not committed: commit the register first, so that it says what is published"
+done
+row=$(awk -F'\t' -v r="$RELEASE" 'NR > 1 && $1 == r' dict-build/releases.tsv)
+[[ -n $row && $row != *$'\n'* ]] || fail "release $RELEASE is not in dict-build/releases.tsv (once, with its database and manifest): publish it first"
+fields=("${(@ps:\t:)row}")
+RELEASED_DB=${fields[2]}
+[[ ${#fields} == 3 && $RELEASED_DB =~ '^[0-9a-f]{64}$' && ${fields[3]} =~ '^[0-9a-f]{64}$' ]] ||
+  fail "dict-build/releases.tsv: the row of $RELEASE is not a release, a database SHA-256 and a manifest SHA-256"
+[[ "$(sha $RES/dict.sqlite)" == $RELEASED_DB ]] ||
+  fail "$RES/dict.sqlite is not the database of the release dictionary-$RELEASE (dict-build/releases.tsv)"
+
+# 3. The sources, which the screen "Sources" of every card reads. They must be the published ones: the archive the
+# register names, attached to the release on GitHub. GitHub is asked first, as it answers at once.
+ARCHIVE=dict-build/out/dict-sources-$RELEASE.zip
+BUILD="/usr/bin/python3 -I dict-build/sources_sidecar.py --from $ARCHIVE --db $RES/dict.sqlite --out $RES/dict-sources.sqlite"
+[[ -s $RES/dict-sources.sqlite ]] || fail "$RES/dict-sources.sqlite is missing: $BUILD"
+[[ -s $ARCHIVE ]] || fail "$ARCHIVE is missing: the sources archive of the release dictionary-$RELEASE, which $RES/dict-sources.sqlite is built from and compared with"
+/usr/bin/python3 -I dict-build/sources_sidecar.py --attached $ARCHIVE >/dev/null ||
+  fail "the sources of release $RELEASE are not published as the app would show them (see the message above)"
+# A copy is checked: its SHA-256 is what the built app is held to. The file is built again from the archive and the two
+# compared whole, as the builder gives the same bytes for the same input. Building holds the archive's manifest to the
+# register, every chunk to the manifest, the whole index to the database row by row, and refuses a release that
+# anything was taken down from (dict-build/redactions.tsv, dict-build/removed.tsv against the database).
+cp $RES/dict-sources.sqlite "$RECEIPT/dict-sources.sqlite"
+mkdir "$RECEIPT/again"
+/usr/bin/python3 -I dict-build/sources_sidecar.py --from $ARCHIVE --db $RES/dict.sqlite --out "$RECEIPT/again/dict-sources.sqlite" >/dev/null ||
+  fail "$ARCHIVE does not build the sources of release $RELEASE (see the message above)"
+SOURCES_SHA=$(sha "$RECEIPT/dict-sources.sqlite")
+[[ $SOURCES_SHA == "$(sha "$RECEIPT/again/dict-sources.sqlite")" ]] ||
+  fail "$RES/dict-sources.sqlite is not the file $ARCHIVE builds: build it again: $BUILD"
+rm -r "$RECEIPT/again"
+DICTEVAL=DictCore/.xcbuild/Build/Products/Release/dicteval
+(cd DictCore && xcodebuild -scheme dicteval -configuration Release -destination 'platform=macOS,arch=arm64' \
+    -derivedDataPath .xcbuild -skipMacroValidation -skipPackagePluginValidation build >"$RECEIPT/dicteval.log" 2>&1) ||
+  { grep -m 20 -E "error:" "$RECEIPT/dicteval.log" || tail -20 "$RECEIPT/dicteval.log"; fail "dicteval did not build"; }
+# The app's own reader: every entry has its record, and the reader refuses what it must.
+"$DICTEVAL" --check-sources "$RECEIPT/dict-sources.sqlite" $RES/dict.sqlite >"$RECEIPT/sources.log" 2>&1 ||
+  { grep -v "^ok " "$RECEIPT/sources.log" | tail -20 || true; fail "the app does not read $RES/dict-sources.sqlite as the sources of this dictionary"; }
+
+# ---------------------------------------------------------------------------------------------------------------------
+# THE QUOTATION POLICY IS NOT CHECKED YET. Its check is called here, one command that fails with what to do:
+#   - every sentence the project counts as a quotation and that has no reference in the data has a recorded decision;
+#   - the built-in sets hold no sentence of the exclusion list.
+# Until that command exists, this script does not answer for either.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# 4. The built-in sets. One commit of the private repository answers for them: their revisions and the list of them,
+# as committed there.
+sets=($RES/demo.*.wortschatz(N))
+(( ${#sets} > 0 )) || fail "no built-in sets in $RES (scripts/build-wortschatz.py --sets private/demo-set)"
+DEMO_COMMIT=$(git -C private rev-parse HEAD) || fail "the private repository is not mounted at private/"
+for f in order.txt namespace.txt; do
+  git -C private show "$DEMO_COMMIT:demo-set/$f" >"$RECEIPT/$f" || fail "demo-set/$f is not committed in the private repository"
+done
+/usr/bin/python3 -I scripts/make-catalog.py --demo-commit "$DEMO_COMMIT" --out "$RECEIPT/out" >/dev/null ||
+  fail "the built-in sets are not the committed revisions of the A1 sets (see the message above)"
+# The checked sets, "<sha256> <file name>" a line, and the whole of them: every set order.txt names at that commit.
+/usr/bin/python3 -I - "$RECEIPT/out/public/catalog.json" "$RECEIPT/order.txt" "$RECEIPT/namespace.txt" \
+    >"$RECEIPT/sets.part" <<'PY' || fail "the built-in sets are not the whole A1 inventory (see the message above)"
+import json, sys
+catalog = json.load(open(sys.argv[1], encoding="utf-8"))["sets"]
+words = lambda path: [l.strip() for l in open(path, encoding="utf-8") if l.strip() and not l.startswith("#")]
+namespace = words(sys.argv[3])[0]
+wanted = {f"{namespace}.{name}" for name in words(sys.argv[2])}
+found = {s["id"] for s in catalog}
+if found != wanted:
+    sys.exit(f"resources: built-in sets {sorted(found)}, but demo-set/order.txt, as committed, wants {sorted(wanted)}")
+if any(s.get("level") != "A1" for s in catalog):
+    sys.exit("resources: a built-in set is not at level A1")
+for s in sorted(catalog, key=lambda s: s["id"]):
+    print(s["sha256"], s["id"] + ".wortschatz")
+PY
+# The checked copies, not the folder: they are what the built app is held to.
+"$DICTEVAL" --check-trainer "$RECEIPT/out/public/sets" >"$RECEIPT/trainer.log" 2>&1 ||
+  { grep -v "^ok " "$RECEIPT/trainer.log" | tail -20 || true; fail "the built-in sets fail the trainer check"; }
+
+# 5. The privacy manifest as committed: the app must carry that one.
+git diff --quiet HEAD -- DictKI/PrivacyInfo.xcprivacy || fail "DictKI/PrivacyInfo.xcprivacy has changes that are not committed"
+git show HEAD:DictKI/PrivacyInfo.xcprivacy | plutil -convert json -o "$RECEIPT/privacy.part" -- - ||
+  fail "DictKI/PrivacyInfo.xcprivacy is not a plist"
+
+# The receipt, written last.
+[[ "$(sha $RES/dict.sqlite)" == $RELEASED_DB ]] || fail "$RES/dict.sqlite changed during the check"
+print "$RELEASED_DB dict.sqlite\n$SOURCES_SHA dict-sources.sqlite" >"$RECEIPT/resources.txt"
+mv "$RECEIPT/sets.part" "$RECEIPT/sets.txt"
+mv "$RECEIPT/privacy.part" "$RECEIPT/privacy.json"
+print "resources: release $RELEASE, the dictionary, its sources and ${#sets} built-in sets passed"

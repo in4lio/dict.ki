@@ -57,6 +57,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = D1C7A1000000000000000090 /* Build configuration list for PBXNativeTarget "DictKI" */;
 			buildPhases = (
+				D1C7A1000000000000000062 /* Refuse an archive made without the checks */,
 				D1C7A1000000000000000060 /* Sources */,
 				D1C7A1000000000000000030 /* Frameworks */,
 				D1C7A1000000000000000061 /* Resources */,
@@ -123,6 +124,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		D1C7A1000000000000000062 /* Refuse an archive made without the checks */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Refuse an archive made without the checks";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 1;
+			shellPath = /bin/sh;
+			shellScript = "# Product > Archive would ship whatever lies in DictKI/Resources, unchecked. The scripts that check it pass this\n# setting once their checks are through. The phase runs for install builds only: an archive.\nif [ \"$DICTKI_RESOURCES_CHECKED\" != YES ]; then\n  echo \"error: Make the archive with scripts/archive-for-app-store.sh: it checks what ships in the app (the dictionary, its sources, the built-in sets, the licence texts) and then archives. Product > Archive checks nothing.\"\n  exit 1\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		D1C7A1000000000000000060 /* Sources */ = {
