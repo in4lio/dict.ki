@@ -15,6 +15,9 @@ DictKI/Resources/dict.sqlite
 # The licence texts of the libraries, collected before each build by scripts/make-licenses.py: some name their
 # authors' e-mail addresses, which the public repository does not take.
 DictKI/Resources/licenses.json
+# The sources of the dictionary's entries for the app's screen "Sources", built from the release's sources archive by
+# dict-build/sources_sidecar.py.
+DictKI/Resources/dict-sources.sqlite
 dict-build/out/
 dict-build/raw/dewiktionary-de/
 dict-build/raw/enwiktionary-de/

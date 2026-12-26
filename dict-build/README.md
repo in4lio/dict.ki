@@ -1,7 +1,7 @@
 # Building the dictionary and sources index
 
 Run these commands from the repository root with the local dumps under `dict-build/raw/`.
-A development build uses the available sources and writes an empty `release`: it belongs to no release, the app shows no Sources link for it, and the packer and the App Store archive refuse it.
+A development build uses the available sources and writes an empty `release`: it belongs to no release, the app shows no sources for it, and the packer and the App Store archive refuse it.
 
 ```sh
 /usr/bin/python3 -I dict-build/build_dict.py
@@ -93,6 +93,27 @@ translation or the model's, a quotation in guillemets inside the sentence, initi
 also shows a chapter and verse or a person named in its translation, and a variant of an expression kept private
 as a quotation. A decided row comes back when it shows a sign it did not show then. A public row that is a
 quotation already stops the run. An empty list says only that no undecided row shows a sign.
+
+## The sources in the app
+
+The app's screen "Sources" reads `DictKI/Resources/dict-sources.sqlite`: the chunks of the release's sources archive,
+each compressed with zlib, one row a chunk, beside the manifest and the release, SHA-256, size and build time of the
+database. `sources_sidecar.py` builds it from the archive and the database the app ships:
+
+```sh
+/usr/bin/python3 -I dict-build/sources_sidecar.py --from dict-build/out/dict-sources-2026-12-11.zip \
+    --db DictKI/Resources/dict.sqlite --out DictKI/Resources/dict-sources.sqlite
+/usr/bin/python3 -I dict-build/sources_sidecar.py --check DictKI/Resources/dict-sources.sqlite \
+    --db DictKI/Resources/dict.sqlite
+```
+
+It takes only the archive and the database `releases.tsv` names for the release, checks every file against the
+manifest and the whole index against the database (`check_sources`), and reads the written file back. The same
+input gives the same file. `--check` holds a built file to the same rules without the archive: the App Store
+archive runs it, then `dicteval --check-sources`, which reads the file as the app does. `--unpublished` builds a
+file to try from an archive `releases.tsv` does not name yet; `--check` refuses that file. A redacted archive is
+refused too: the database still holds the sentence, so a removal reaches the app as a new release. The file is
+not committed. Without it, or with one of another dictionary, the app shows no "Sources".
 
 ## Takedown
 
