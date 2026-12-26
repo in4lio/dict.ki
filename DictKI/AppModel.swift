@@ -116,10 +116,11 @@ final class AppModel {
     var modelChoice: ModelChoice { didSet { UserDefaults.standard.set(modelChoice.rawValue, forKey: "model"); modelChanged() } }
     var showTimings: Bool { didSet { UserDefaults.standard.set(showTimings, forKey: "timings") } }
     /// Whether this build has the tools for development: the section "Debugging" of Settings, and the timing lines it
-    /// turns on. The archive for the App Store sets DICTKI_DEVELOPMENT_TOOLS to NO (scripts/archive-for-app-store.sh),
-    /// which reaches the app as the key DictKIDevelopmentTools of its Info.plist; every other build has them: a finished
-    /// app shows App Review and learners no self-test.
-    static let developmentTools = Bundle.main.object(forInfoDictionaryKey: "DictKIDevelopmentTools") as? String != "NO"
+    /// turns on. A finished app shows App Review and learners no self-test, so only a build that says YES has them:
+    /// the build setting DICTKI_DEVELOPMENT_TOOLS reaches the app as the key DictKIDevelopmentTools of its Info.plist.
+    /// It is YES in the Debug configuration and for an install on the phone (scripts/install-on-iphone.sh), NO in the
+    /// Release configuration and in the archive for the App Store, which checks it (scripts/archive-for-app-store.sh).
+    static let developmentTools = Bundle.main.object(forInfoDictionaryKey: "DictKIDevelopmentTools") as? String == "YES"
     /// The look of the app. Munich 72 is the default since 15 December 2026, when the owner chose to try it.
     var style: AppStyle { didSet { UserDefaults.standard.set(style.rawValue, forKey: "style") } }
     var theme: Theme { Theme(style: style) }
