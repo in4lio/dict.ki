@@ -95,6 +95,10 @@ struct LookupScreen: View {
             .sheet(isPresented: $showSettings, onDismiss: { catalog.cancelDownloads(arrivalsUpTo: settingsClosedAt) }) {
                 SettingsScreen().environment(\.theme, theme).tint(theme.controlTint)
             }
+            // "Sources" of a card, or of a row after a long press on it.
+            .sheet(item: $model.sourcesShown) { target in
+                SourcesScreen(target: target).environment(\.theme, theme).tint(theme.controlTint)
+            }
             // Only when it closes: a link opened during the closing opens Settings again, and must not lift the bound.
             .onChange(of: showSettings) { _, shown in if !shown { settingsClosedAt = catalog.lastArrival } }
             // Nothing goes to the network in the background: leaving the app stops the downloads, as closing Settings

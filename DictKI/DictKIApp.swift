@@ -122,6 +122,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///                         word field and the keyboard comes up
 ///   -autoundo             after -autocleartap: bring the feed back, as a tap on "Undo" does
 ///   -autoafterclear <a,b> after -autocleartap: look these up one after another, to see the feed work again
+///   -autosources <word>   look the word up, as -autoinput does, and open its sheet "Sources"; with -autoinput and no
+///                         word of its own it opens the sheet of the word found there
+///   -autosourcesrow <row> with -autosources: open the sheet at a row, as a long press on that row of the feed does:
+///                         "x:2" the second example, "gv:1" the first row of prepositions and cases, "xp:3" the third
+///                         expression, each counted in the dictionary's order
+///   -autosourcesscroll <section> with -autosources: bring a section of the sheet to the top: x the examples, gv the
+///                         prepositions and cases, xp the expressions
+///   -autosourceslayout b  draw the examples of the sheet as cards, the second of two layouts to compare
+///   -autonosources        leave the file of sources closed, to see the app without it: no "Sources" anywhere
 @MainActor
 enum Automation {
     static func value(_ flag: String) -> String? {
@@ -221,7 +230,9 @@ enum Automation {
             try? lines.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "homonyms.tsv"), atomically: true, encoding: .utf8)
             return
         }
-        guard let text = value("-autoinput") else { return }
+        // `-autosources <word>` looks its word up by itself; after `-autoinput` it needs none.
+        let sourcesWord = value("-autosources").flatMap { $0.hasPrefix("-") ? nil : $0 }
+        guard let text = value("-autoinput") ?? sourcesWord else { return }
         // Give a freshly selected model time to load before the first query.
         if model.modelChoice != .none {
             for _ in 0..<150 where model.statuses[model.modelChoice] != .ready {
@@ -263,6 +274,16 @@ enum Automation {
             await waitUntilIdle(model)
         }
         if args.contains("-autofavorite"), let entry = model.currentEntry { model.toggleFavorite(entry) }
+        if args.contains("-autosources") {
+            if case .chooser(let cs, let typed)? = model.blocks.last?.kind, let first = cs.first { model.choose(first, typed: typed) }
+            if let entry = model.currentEntry {
+                let parts = (value("-autosourcesrow") ?? "").split(separator: ":")
+                let section = parts.first.flatMap { SourceRow.Section(rawValue: String($0)) }
+                let number = parts.count == 2 ? Int(parts[1]) : nil
+                let row = section.flatMap { section in number.map { SourceRow(entryID: entry.id, section: section, ordinal: $0 - 1) } }
+                model.showSources(of: entry.id, at: row)
+            }
+        }
         if let points = value("-autoscroll").flatMap(Double.init) {
             try? await Task.sleep(for: .milliseconds(800))
             scrollFeed(to: points)

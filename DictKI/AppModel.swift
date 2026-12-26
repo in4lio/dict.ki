@@ -38,6 +38,9 @@ struct DictRow: Identifiable, Hashable {
     /// The dictionary's gender code of the word in `label`, for a row of the card "Words": Sapporo 72 writes the
     /// article of a noun in the ink of its gender.
     var gender: String?
+    /// Which row of the dictionary this is, for "Sources". It is set when the row is made and stays with it: a
+    /// translation that arrives later, or another order of the rows on screen, does not change it.
+    var source: SourceRow?
 }
 
 /// A word the learner keeps. The entry's number can change when the dictionary is rebuilt, so the word itself is
@@ -129,6 +132,11 @@ final class AppModel {
 
     // State
     var engine: DictEngine?
+    /// Where the entries of the dictionary come from, when the app carries the file of this very dictionary
+    /// (`dict-sources.sqlite`). Without it no card offers "Sources".
+    private(set) var sources: SourcesDB?
+    /// What the sheet "Sources" shows while it is up.
+    var sourcesShown: SourcesTarget?
     var loadError: String?
     var statuses: [ModelChoice: ModelStatus] = [:]
     /// Bytes the downloaded files of each open model take on this device.
@@ -188,12 +196,25 @@ final class AppModel {
             // The list used to correct typos in short words takes a moment to load; do it now, off the main thread,
             // so the first mistyped word does not wait for it.
             if let db = engine?.db { Task.detached(priority: .utility) { _ = db.frequentNorms() } }
+            // The sources of another dictionary, or a file that does not read, stay closed: credits of another release
+            // must not be shown. `-autonosources` leaves the file closed, to see the app without it.
+            if let db = engine?.db, let file = Bundle.main.url(forResource: "dict-sources", withExtension: "sqlite"),
+               !ProcessInfo.processInfo.arguments.contains("-autonosources") {
+                do { sources = try SourcesDB(path: file.path, dictionary: db, dictionaryPath: url.path) } catch { print(error) }
+            }
         } else {
             loadError = "В приложении нет файла словаря dict.sqlite"
         }
     }
 
     func t(_ ru: String, _ en: String) -> String { lang == .ru ? ru : en }
+
+    /// Opens the sheet "Sources" for an entry, at one of its rows when a row is given. Without the file of sources
+    /// there is nothing to show, and nothing opens.
+    func showSources(of entryID: Int64, at row: SourceRow? = nil) {
+        guard sources != nil else { return }
+        sourcesShown = SourcesTarget(entryID: entryID, row: row)
+    }
 
     // MARK: Models
 
@@ -1334,11 +1355,21 @@ final class AppModel {
         // prepositions and cases straight away, the typed preposition first. Nothing is asked of the model here.
         if let preposition, let engine {
             let typedNorm = Norm.de(preposition)
-            let gov = engine.db.government(entryID: c.entry.id)
-            let rows = (gov.filter { Norm.de($0.pattern).hasPrefix(typedNorm + " ") } + gov.filter { !Norm.de($0.pattern).hasPrefix(typedNorm + " ") }).map {
-                DictRow(label: $0.pattern, value: $0.exampleDe ?? "", translation: lang == .ru ? $0.exampleRu : $0.exampleEn, ai: $0.ai != 0, speak: !($0.exampleDe ?? "").isEmpty)
-            }
+            // Each row keeps its place in the dictionary's order, which "Sources" finds it by.
+            let gov = governmentRows(of: c.entry, in: engine.db)
+            let rows = gov.filter { Norm.de($0.label ?? "").hasPrefix(typedNorm + " ") } + gov.filter { !Norm.de($0.label ?? "").hasPrefix(typedNorm + " ") }
             if !rows.isEmpty { blocks.append(Block(kind: .dictionary(title: t("Предлоги и падежи", "Prepositions and cases"), rows: rows))) }
+        }
+    }
+
+    /// The rows of "Prepositions and cases" in the dictionary's order. A pattern without a sentence has no source
+    /// of its own.
+    private func governmentRows(of entry: Entry, in db: DictionaryDB) -> [DictRow] {
+        db.government(entryID: entry.id).enumerated().map { ordinal, row in
+            let sentence = row.exampleDe ?? ""
+            return DictRow(label: row.pattern, value: sentence, translation: lang == .ru ? row.exampleRu : row.exampleEn, ai: row.ai != 0,
+                           speak: !sentence.isEmpty,
+                           source: sentence.isEmpty ? nil : SourceRow(entryID: entry.id, section: .government, ordinal: ordinal))
         }
     }
 
@@ -1419,14 +1450,15 @@ final class AppModel {
         case .examples:
             let ex = engine.db.examples(entryID: e.id)
             if ex.isEmpty { modelSection(kind, e); return }
-            let rows = ex.map { r in DictRow(value: r.de, translation: r.translation(lang)?.text, ai: r.translation(lang)?.ai ?? false, speak: true) }
+            let rows = ex.enumerated().map { n, r in
+                DictRow(value: r.de, translation: r.translation(lang)?.text, ai: r.translation(lang)?.ai ?? false, speak: true,
+                        source: SourceRow(entryID: e.id, section: .example, ordinal: n))
+            }
             let block = Block(kind: .dictionary(title: t("Примеры", "Examples"), rows: rows))
             blocks.append(block)
             translateMissing(in: block.id)
         case .government:
-            let rows = engine.db.government(entryID: e.id).map {
-                DictRow(label: $0.pattern, value: $0.exampleDe ?? "", translation: lang == .ru ? $0.exampleRu : $0.exampleEn, ai: $0.ai != 0, speak: !($0.exampleDe ?? "").isEmpty)
-            }
+            let rows = governmentRows(of: e, in: engine.db)
             if !rows.isEmpty {
                 blocks.append(Block(kind: .dictionary(title: t("Предлоги и падежи", "Prepositions and cases"), rows: rows)))
             } else if engine.db.noGovernment.contains(e.id) {
@@ -1440,7 +1472,10 @@ final class AppModel {
         case .expressions:
             let ex = engine.db.expressions(entryID: e.id)
             if ex.isEmpty { modelSection(kind, e); return }
-            let rows = ex.map { r in DictRow(value: r.de, translation: r.translation(lang)?.text, ai: r.translation(lang)?.ai ?? false, speak: true) }
+            let rows = ex.enumerated().map { n, r in
+                DictRow(value: r.de, translation: r.translation(lang)?.text, ai: r.translation(lang)?.ai ?? false, speak: true,
+                        source: SourceRow(entryID: e.id, section: .expression, ordinal: n))
+            }
             let block = Block(kind: .dictionary(title: t("Выражения", "Expressions"), rows: rows))
             blocks.append(block)
             translateMissing(in: block.id)

@@ -408,43 +408,36 @@ struct RowsView: View {
                         }
                     }
                 }
-                .textSelection(.enabled)
+                .modifier(SourcesRowMenu(row: row))
             }
+        }
+    }
+}
+
+/// The one way from a card to where its entry comes from: the sheet "Sources" lists the Wiktionary pages the entry is
+/// made of and the source of every quotation among its examples. The owner chose it over a list on the card
+/// (26 December 2026): the card stays readable. It is shown only when the app carries the sources of this very
+/// dictionary (`AppModel.sources`).
+struct SourcesLink: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let entry: Entry
+
+    var body: some View {
+        if model.sources != nil {
+            Button { model.showSources(of: entry.id) } label: {
+                Text(model.t("Источники", "Sources")).font(.footnote).tapArea()
+            }
+            .tint(theme.tint)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityHint(model.t("Показывает, откуда взята статья", "Shows where this entry comes from"))
+            .accessibilityIdentifier("sourcesLink")
         }
     }
 }
 
 /// Marks dictionary content that a large language model prepared when the dictionary was built
 /// (a translation, a gloss, a government pattern). The same sparkles as the model block, small.
-/// The one link to where an entry comes from: our web page lists the Wiktionary pages the entry is made of and the
-/// source of every quotation among its examples. The owner chose a link over a list on the card (26 December 2026):
-/// the web cites by links, and the card stays readable. After "#" go the dictionary's release and the entry's id:
-/// ids change with every release, and the server learns only which file of about a thousand entries the page loads,
-/// never the word.
-struct SourcesLink: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let entry: Entry
-
-    static let page = "https://mobiusprompt.com/dict.ki/sources/"
-
-    var body: some View {
-        if let release = model.engine?.db.release, let url = URL(string: Self.page + "#\(release)/\(entry.id)") {
-            Link(destination: url) {
-                HStack(spacing: 3) {
-                    Text(model.t("Источники", "Sources"))
-                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
-                }
-                .font(.footnote)
-            }
-            .tint(theme.tint)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .accessibilityHint(model.t("Открывает страницу в браузере", "Opens a page in the browser"))
-            .accessibilityIdentifier("sourcesLink")
-        }
-    }
-}
-
 struct PreparedMark: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme

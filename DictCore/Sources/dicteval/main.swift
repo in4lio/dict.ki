@@ -399,7 +399,7 @@ if args.first == "--check-download" {
     exit(ok ? 0 : 1)
 }
 
-// The release a database names, as the link "Sources" and the licences page read it; "none" for a development build.
+// The release a database names, as the sheet "Sources" and the licences page read it; "none" for a development build.
 // Usage: dicteval --release <dict.sqlite>
 if args.first == "--release", args.count == 2 {
     print((try DictionaryDB(path: args[1])).release ?? "none")
