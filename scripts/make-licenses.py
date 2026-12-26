@@ -134,7 +134,8 @@ def check_whole(text, where):
     """Stops when a licence text lacks its last part: a notice cut short by a reformatted header would still name its
     licence and its authors."""
     ends = {"MIT": ["THE SOFTWARE IS PROVIDED", "OTHER DEALINGS IN"], "BSD-2-Clause": ["SUCH DAMAGE"],
-            "BSD-3-Clause": ["SUCH DAMAGE"], "Zlib": ["may not be removed or altered"]}
+            "BSD-3-Clause": ["SUCH DAMAGE"], "Zlib": ["may not be removed or altered"],
+            "CC-BY-SA": ["https://creativecommons.org/licenses/by-sa/4.0/"]}
     licence = kind(text)
     needed = ends.get(licence, [])
     text = " ".join(text.split())
@@ -214,6 +215,8 @@ def main():
         url = pin["location"].removesuffix(".git")
         name = url.rsplit("/", 1)[-1]
         reviewed_url, reviewed_revision, _ = EXPECTED[name]
+        if pin["identity"] != name.lower():
+            stop(f"{RESOLVED.name} names {url} as {pin['identity']}")
         if url != reviewed_url:
             stop(f"{name} comes from {url}, reviewed from {reviewed_url}")
         if pin["state"]["revision"] != reviewed_revision:
@@ -271,6 +274,8 @@ def main():
             if len(authors) != len(NLOHMANN_AUTHORS) or not all(any(n in a for a in authors) for n in NLOHMANN_AUTHORS):
                 stop(f"{NLOHMANN_HEADER} names other authors than {NLOHMANN_AUTHORS}: check its licence")
             licence = read(checkout / NLOHMANN_LICENSE)
+            if kind(licence) != "MIT":
+                stop(f"{NLOHMANN_LICENSE} no longer reads as the MIT licence")
             check_whole(licence, f"{name}: JSON for Modern C++")
             texts.append({"title": "JSON for Modern C++ (nlohmann), in MLX", "kind": kind(licence),
                           "text": "\n".join(f"Copyright (c) {a}" for a in authors) + "\n\n" + licence})

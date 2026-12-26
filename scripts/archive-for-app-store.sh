@@ -71,7 +71,7 @@ DICTEVAL=DictCore/.xcbuild/Build/Products/Release/dicteval
   { grep -m 20 -E "error:" "$layout/dicteval.log" || tail -20 "$layout/dicteval.log"; fail "dicteval did not build"; }
 # The checked copies, not the folder: they are what the comparison at the end holds the archive to.
 "$DICTEVAL" --check-trainer "$layout/out/public/sets" >"$layout/trainer.log" 2>&1 ||
-  { grep -v "^ok " "$layout/trainer.log" | tail -20; fail "the built-in sets fail the trainer check"; }
+  { grep -v "^ok " "$layout/trainer.log" | tail -20 || true; fail "the built-in sets fail the trainer check"; }
 # The privacy manifest as committed: the archive must carry that one.
 git diff --quiet HEAD -- DictKI/PrivacyInfo.xcprivacy || fail "DictKI/PrivacyInfo.xcprivacy has changes that are not committed"
 reviewed=$(git show HEAD:DictKI/PrivacyInfo.xcprivacy | plutil -convert json -o - -- -) ||
