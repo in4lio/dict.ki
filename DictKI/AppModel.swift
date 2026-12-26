@@ -115,6 +115,11 @@ final class AppModel {
     var lang: ExplainLang { didSet { UserDefaults.standard.set(lang.rawValue, forKey: "lang") } }
     var modelChoice: ModelChoice { didSet { UserDefaults.standard.set(modelChoice.rawValue, forKey: "model"); modelChanged() } }
     var showTimings: Bool { didSet { UserDefaults.standard.set(showTimings, forKey: "timings") } }
+    /// Whether this build has the tools for development: the section "Debugging" of Settings, and the timing lines it
+    /// turns on. The archive for the App Store sets DICTKI_DEVELOPMENT_TOOLS to NO (scripts/archive-for-app-store.sh),
+    /// which reaches the app as the key DictKIDevelopmentTools of its Info.plist; every other build has them: a finished
+    /// app shows App Review and learners no self-test.
+    static let developmentTools = Bundle.main.object(forInfoDictionaryKey: "DictKIDevelopmentTools") as? String != "NO"
     /// The look of the app. Munich 72 is the default since 15 December 2026, when the owner chose to try it.
     var style: AppStyle { didSet { UserDefaults.standard.set(style.rawValue, forKey: "style") } }
     var theme: Theme { Theme(style: style) }
@@ -173,8 +178,9 @@ final class AppModel {
         lang = ExplainLang(rawValue: d.string(forKey: "lang") ?? "") ?? .en
         modelChoice = ModelChoice(rawValue: d.string(forKey: "model") ?? "") ?? .gemma4_e2b
         // Timing lines are a debugging aid and are off until asked for. They were on by default until 16 December
-        // 2026; the style review found them at a contrast of 1.7:1 under every block.
-        showTimings = d.object(forKey: "timings") as? Bool ?? false
+        // 2026; the style review found them at a contrast of 1.7:1 under every block. A build without the tools for
+        // development has no switch for them, so they stay off there whatever an earlier build stored.
+        showTimings = Self.developmentTools && d.object(forKey: "timings") as? Bool ?? false
         style = AppStyle(rawValue: d.string(forKey: "style") ?? "") ?? .munich
         favorites = d.data(forKey: "favorites").flatMap { try? JSONDecoder().decode([Favorite].self, from: $0) } ?? []
         if let url = Bundle.main.url(forResource: "dict", withExtension: "sqlite") {
@@ -1625,7 +1631,10 @@ final class AppModel {
                     answer = text
                 } catch is CancellationError {
                 } catch {
-                    text += (text.isEmpty ? "" : "\n") + t("Ошибка модели: ", "Model error: ") + error.localizedDescription
+                    // The system's own text of the error is English whatever the interface, and tells a learner nothing
+                    // to act on: the feed says what happened, the model log keeps the error.
+                    ModelLog.note("answer \(modelChoice.rawValue): failed, \(type(of: error)): \(error.localizedDescription)")
+                    text += (text.isEmpty ? "" : "\n") + modelFailure(error)
                     chatSession = nil
                 }
             }
@@ -1653,6 +1662,26 @@ final class AppModel {
             guard shown else { return }
             if finished, let answer { then?(answer) } else { otherwise?() }
         }
+    }
+
+    /// What the feed says when a model's answer fails: that Apple's model declined the question, or that the model
+    /// could not answer.
+    private func modelFailure(_ error: Error) -> String {
+        modelChoice == .apple && Self.isDeclined(error)
+            ? t("Модель Apple не стала отвечать на этот вопрос.", "Apple's model declined to answer this question.")
+            : t("Модель не смогла ответить.", "The model could not answer.")
+    }
+
+    /// Whether Apple's model declined a question: its safety filter stopped the question or the answer. In the
+    /// simulator, which lacks the filter's own model, every question fails so, with an error of the filter's domain.
+    nonisolated static func isDeclined(_ error: Error) -> Bool {
+        if let error = error as? LanguageModelError {
+            switch error {
+            case .guardrailViolation, .refusal: return true
+            default: return false
+            }
+        }
+        return (error as NSError).domain == "com.apple.SensitiveContentAnalysisML"
     }
 
     private func update(_ id: UUID, _ change: (inout Block) -> Void) {

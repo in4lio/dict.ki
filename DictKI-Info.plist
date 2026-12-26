@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- What Xcode does not generate from the build settings: the file of a word set, "<set id>.wortschatz", which the app
-     opens from Files or by AirDrop (TrainerModel.importSet). Xcode merges these keys with the ones it generates. -->
+     opens from Files or by AirDrop (TrainerModel.importSet), and whether the build has the tools for development
+     (AppModel.developmentTools). Xcode merges these keys with the ones it generates. -->
 <plist version="1.0">
 <dict>
+	<key>DictKIDevelopmentTools</key>
+	<string>$(DICTKI_DEVELOPMENT_TOOLS)</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

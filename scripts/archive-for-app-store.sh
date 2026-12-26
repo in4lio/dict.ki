@@ -14,11 +14,20 @@
 # have changed meanwhile. This script is the only way to make the archive for the App Store: Product > Archive in Xcode
 # would skip the licence texts and every check.
 #
-# Usage: scripts/archive-for-app-store.sh [--no-open]
+# The archive has no tools for development: the section "Debugging" of Settings is not in it (DICTKI_DEVELOPMENT_TOOLS).
+#
+# Usage: scripts/archive-for-app-store.sh [--no-open] [--testflight]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OPEN=1
-[[ "${1:-}" == "--no-open" ]] && OPEN=0
+TESTFLIGHT=0
+for arg in "$@"; do
+  case $arg in
+    --no-open) OPEN=0 ;;
+    --testflight) TESTFLIGHT=1 ;;
+    *) print -u2 "archive: unknown option $arg"; exit 2 ;;
+  esac
+done
 
 fail() { print -u2 "archive: $1"; exit 1; }
 RES=DictKI/Resources
@@ -57,6 +66,11 @@ RELEASED_MANIFEST=${fields[3]}
   fail "dict-build/releases.tsv: the row of $RELEASE is not a release, a database SHA-256 and a manifest SHA-256"
 [[ "$(shasum -a 256 $RES/dict.sqlite | cut -d' ' -f1)" == $RELEASED_DB ]] ||
   fail "$RES/dict.sqlite is not the database of the release dictionary-$RELEASE (dict-build/releases.tsv)"
+# A build for TestFlight only (--testflight) skips this check while the sources are not on the website: the link
+# "Sources" of its cards leads nowhere, so such a build is never submitted for review.
+if (( TESTFLIGHT )); then
+  print -u2 "archive: --testflight: the sources of release $RELEASE on the website are not checked; this build is for TestFlight only, never submit it for review"
+else
 SOURCES=https://mobiusprompt.com/dict.ki/sources
 sources=$(mktemp -d)
 fetch() { curl -fsS --compressed --max-time 60 "$@"; }
@@ -124,6 +138,7 @@ for p in problems: print("archive: sources:", p, file=sys.stderr)
 sys.exit(1 if problems else 0)
 PY
 rm -rf $sources
+fi
 sets=($RES/demo.*.wortschatz(N))
 (( ${#sets} > 0 )) || fail "no built-in sets in $RES (scripts/build-wortschatz.py --sets private/demo-set)"
 layout=$(mktemp -d)
@@ -179,7 +194,7 @@ rm -rf "$ARCHIVE"
 if ! xcodebuild -project DictKI.xcodeproj -scheme DictKI -configuration Release \
     -destination 'generic/platform=iOS' -derivedDataPath .xcbuild-archive -archivePath "$ARCHIVE" \
     -disableAutomaticPackageResolution -skipMacroValidation -skipPackagePluginValidation -allowProvisioningUpdates \
-    $TEAM archive >"$LOG" 2>&1; then
+    $TEAM DICTKI_DEVELOPMENT_TOOLS=NO archive >"$LOG" 2>&1; then
   grep -m 20 -E "error:" "$LOG" || true
   fail "xcodebuild failed: $LOG"
 fi
@@ -192,6 +207,7 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist" }
 version=$(plist CFBundleShortVersionString)
 build=$(plist CFBundleVersion)
 [[ -n $version && -n $build ]] || fail "the archived app has no version"
+[[ "$(plist DictKIDevelopmentTools)" == NO ]] || fail "the archived app has the tools for development (DictKIDevelopmentTools)"
 # The archive's own description, which Organizer and App Store Connect read.
 aplist() { /usr/libexec/PlistBuddy -c "Print :ApplicationProperties:$1" "$ARCHIVE/Info.plist" }
 [[ "$(aplist CFBundleIdentifier)" == $BUNDLE_ID && "$(aplist ApplicationPath)" == Applications/DictKI.app &&
@@ -210,5 +226,6 @@ shipped=$(plutil -convert json -o - "$APP/PrivacyInfo.xcprivacy" 2>/dev/null) ||
 [[ $shipped == $reviewed ]] || fail "the archived privacy manifest is not DictKI/PrivacyInfo.xcprivacy as committed"
 
 print "archive: $ARCHIVE, version $version ($build), $(du -sh "$APP" | cut -f1)"
+(( TESTFLIGHT )) && print -u2 "archive: made with --testflight: for TestFlight only, never submit this build for review"
 (( OPEN )) && open "$ARCHIVE"
 exit 0

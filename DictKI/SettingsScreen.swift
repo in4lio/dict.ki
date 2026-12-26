@@ -74,11 +74,13 @@ struct SettingsScreen: View {
                     }
                     .listRowBackground(theme.surface)
 
-                    Section(model.t("Отладка", "Debugging")) {
-                        Toggle(model.t("Показывать время ответа", "Show response time"), isOn: $model.showTimings).tint(model.theme.tint)
-                        NavigationLink(model.t("Самопроверка", "Self-test")) { SelfTestScreen() }
+                    if AppModel.developmentTools {
+                        Section(model.t("Отладка", "Debugging")) {
+                            Toggle(model.t("Показывать время ответа", "Show response time"), isOn: $model.showTimings).tint(model.theme.tint)
+                            NavigationLink(model.t("Самопроверка", "Self-test")) { SelfTestScreen() }
+                        }
+                        .listRowBackground(theme.surface)
                     }
-                    .listRowBackground(theme.surface)
 
                     Section(model.t("О словаре", "About the dictionary")) {
                         if let db = model.engine?.db {

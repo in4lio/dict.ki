@@ -69,14 +69,40 @@ public enum ModelChoice: String, CaseIterable, Sendable, Codable, Identifiable {
         }
     }
 
-    var mlxConfiguration: ModelConfiguration? {
+    /// The commit of the model's repository that the app downloads and loads. The library's registry names only the
+    /// repository, and its branch "main" would give a learner whatever the repository holds that day: a model the app
+    /// was never checked with. These are the commits "main" named on 26 December 2026, unchanged since July 2026; the
+    /// models on the Mac and on the owner's phone came from them, so pinning them downloads nothing again.
+    public var commit: String? {
         switch self {
-        case .qwen35_2b: return LLMRegistry.qwen3_5_2b_4bit
-        case .qwen3_4b: return LLMRegistry.qwen3_4b_4bit
-        case .gemma4_e2b: return LLMRegistry.gemma4_e2b_it_4bit
-        case .gemma4_e4b: return LLMRegistry.gemma4_e4b_it_4bit
+        case .qwen35_2b: return "674aaa7240b91e8012fcad5d791b7dfe5ba90207"
+        case .qwen3_4b: return "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25"
+        case .gemma4_e2b: return "238767527555cb75a05732a84dff5d6ba0dd6809"
+        case .gemma4_e4b: return "475b9088d29754a3379866cf5aeb6b41acd313c2"
         case .apple, .none: return nil
         }
+    }
+
+    /// The library's configuration of the model, at its commit (`commit`).
+    var mlxConfiguration: ModelConfiguration? {
+        let registered: ModelConfiguration
+        switch self {
+        case .qwen35_2b: registered = LLMRegistry.qwen3_5_2b_4bit
+        case .qwen3_4b: registered = LLMRegistry.qwen3_4b_4bit
+        case .gemma4_e2b: registered = LLMRegistry.gemma4_e2b_it_4bit
+        case .gemma4_e4b: registered = LLMRegistry.gemma4_e4b_it_4bit
+        case .apple, .none: return nil
+        }
+        guard let commit, case .id(let repo, _) = registered.id else { return nil }
+        var pinned = registered
+        pinned.id = .id(repo, revision: commit)
+        return pinned
+    }
+
+    /// The revision the library's configuration names: the self-check holds it to `commit`.
+    public var configuredRevision: String? {
+        guard case .id(_, let revision)? = mlxConfiguration?.id else { return nil }
+        return revision
     }
 }
 
@@ -135,13 +161,36 @@ public final class ModelProvider: @unchecked Sendable {
         #endif
     }
 
+    /// The model, built as the library's macro `#huggingFaceLanguageModel` builds it, but for the place of its files.
+    /// The macro looks for them under the commit the cache's branch "main" names, and the cache writes that branch only
+    /// for a download by branch: a model downloaded at its commit (`ModelChoice.commit`) would stay "not downloaded"
+    /// for ever. Here the place is the snapshot of that very commit.
     private func mlx(_ choice: ModelChoice) -> MLXLanguageModel? {
-        guard let cfg = choice.mlxConfiguration else { return nil }
+        guard let cfg = choice.mlxConfiguration, let commit = choice.commit else { return nil }
         lock.lock(); defer { lock.unlock() }
         if let m = mlxModels[choice] { return m }
-        let m = #huggingFaceLanguageModel(configuration: cfg, capabilities: [.guidedGeneration, .toolCalling])
+        let m = MLXLanguageModel(
+            configuration: cfg,
+            capabilities: [.guidedGeneration, .toolCalling],
+            weightsLocation: { id in Self.snapshotFolder(forModelID: id, commit: commit) },
+            load: { configuration, progress in
+                try await loadModelContainer(from: #hubDownloader(), using: #huggingFaceTokenizerLoader(),
+                                             configuration: configuration, progress: progress)
+            })
         mlxModels[choice] = m
         return m
+    }
+
+    /// The snapshot folder of a model's repository at a commit, in the default download folder (or `cacheRoot`, for
+    /// the self-check). Where the identifier is no repository or the commit no safe folder name, the download folder
+    /// itself, as the macro answers then: no `config.json` lies there, so the model counts as not downloaded.
+    public static func snapshotFolder(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> URL {
+        let cache = cacheRoot.map { HuggingFace.HubCache(cacheDirectory: $0) } ?? HuggingFace.HubCache.default
+        guard let repo = HuggingFace.Repo.ID(rawValue: id),
+              let folder = try? cache.snapshotPath(repo: repo, kind: .model, commitHash: commit) else {
+            return cache.cacheDirectory
+        }
+        return folder
     }
 
     /// Whether this device can run Apple Intelligence at all. It may still be switched off or be loading.

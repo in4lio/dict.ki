@@ -143,6 +143,21 @@ if args.first == "--check-model-delete" {
            && jobs[0].etag == "038e39a37a7667373d2c3991375446b10c96ae1d717a68674870343db376b76e",
            "the weights are the *.safetensors files, with the SHA-256 and size of the large file")
 
+    // Every open model is pinned to a commit of its repository, and its files are looked for in the snapshot folder of
+    // that commit: a model downloaded at its commit is found there, though no branch "main" in the cache names it.
+    for choice in ModelChoice.allCases {
+        let pinned = choice.commit?.range(of: "^[0-9a-f]{40}$", options: .regularExpression) != nil
+        expect(pinned == choice.isMLX && choice.configuredRevision == choice.commit,
+               "\(choice.rawValue): \(choice.isMLX ? "the library loads the pinned commit" : "nothing to pin")")
+    }
+    expect(ModelProvider.snapshotFolder(forModelID: "test/placed", commit: commit, cacheRoot: root).standardizedFileURL
+           == root.appendingPathComponent("models--test--placed/snapshots/\(commit)").standardizedFileURL
+           && !fm.fileExists(atPath: root.appendingPathComponent("models--test--placed/refs/main").path),
+           "the files of a pinned model are in the snapshot folder of its commit, which no branch names")
+    expect(ModelProvider.snapshotFolder(forModelID: "test/placed", commit: "../x", cacheRoot: root) == root
+           && ModelProvider.snapshotFolder(forModelID: "not a model name", commit: commit, cacheRoot: root) == root,
+           "a commit that is a path, or an identifier that is no repository, finds no folder")
+
     // The space a download lacks, which decides whether Download offers to delete the other models first.
     let gb: Int64 = 1_000_000_000
     expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 0, free: 6 * gb) == 0, "a download that fits lacks nothing")
