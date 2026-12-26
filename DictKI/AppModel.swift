@@ -252,36 +252,12 @@ final class AppModel {
     /// shows them, and the space a download needs is counted from them, not from `storedBytes`: the files of another
     /// commit take room but spare the download nothing (the review of 26 December 2026).
     private(set) var resumableBytes: [ModelChoice: Int64] = [:]
-    /// A download the app began, kept on the phone until what it began is settled. The system downloads the weights on
-    /// while the app is not running; when the app starts again, the download is finished as in one run
-    /// (`resumeDownloads`): the model is chosen, unless another one was, and the models agreed for it are deleted once
-    /// it answers, or the model chosen before comes back when it does not.
-    private struct PendingDownload: Codable {
-        var agreed: [ModelChoice]
-        /// The model chosen when the download began.
-        var previous: ModelChoice
-        /// No other model was chosen since the download began: the model is chosen when it ends.
-        var choose: Bool
-        /// The files are there and the model was chosen; its first answer settles the rest (`loaded`).
-        var settling = false
-        /// At a launch nothing of it was under way and its files were not complete. The system may still hand over the
-        /// end of its download in that run (`resume`); at the next launch the record goes.
-        var foundIdle = false
-
-        init(agreed: [ModelChoice], previous: ModelChoice, choose: Bool) {
-            self.agreed = agreed; self.previous = previous; self.choose = choose
-        }
-
-        /// A record of an earlier form chooses nothing and settles nothing.
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            agreed = try c.decodeIfPresent([ModelChoice].self, forKey: .agreed) ?? []
-            previous = try c.decode(ModelChoice.self, forKey: .previous)
-            choose = try c.decodeIfPresent(Bool.self, forKey: .choose) ?? false
-            settling = try c.decodeIfPresent(Bool.self, forKey: .settling) ?? false
-            foundIdle = try c.decodeIfPresent(Bool.self, forKey: .foundIdle) ?? false
-        }
-    }
+    /// The key of the downloads the app began, each kept on the phone until what it began is settled
+    /// (`PendingDownload`). The system downloads the weights on while the app is not running; when the app starts
+    /// again, the download is finished as in one run (`resumeDownloads`): the model is chosen, unless another one was,
+    /// and the models agreed for it are deleted once it answers (`loaded`), or the model chosen before comes back when
+    /// it does not. A record is of one commit of its model, and one of another commit than the app loads now chooses
+    /// and deletes nothing (`takeUpRecords`).
     private static let pendingKey = "pendingModelDownloads"
     /// The learner's answer to the question of a download (`DownloadQuestion`): the other models to delete for it and
     /// the ones to keep. Continue on a download that stopped or was cut short goes on with it, and the question is not
@@ -291,12 +267,10 @@ final class AppModel {
     /// asks about it (the review of 19 December 2026). A consent to delete before the download, given for want of
     /// room, is not kept. The newest answer wins: the models it deletes are taken off the keeps of the earlier ones, as
     /// the ones it keeps are taken off their deletions. The answer goes once nothing is left to go on with: the model is
-    /// in place, or nothing of it is on the phone.
-    struct DownloadAnswer: Codable, Equatable {
-        var replacing: [ModelChoice]
-        var keeping: [ModelChoice]
-    }
-    /// The second form: what a build of that evening without the rules above kept is not read (`init`).
+    /// in place, or nothing of it is on the phone to go on from. It is an answer about a download of one commit: for a
+    /// download of another commit the question is asked again (`takeUpRecords`).
+    ///
+    /// The second form of the key: what a build of that evening without the rules above kept is not read (`init`).
     private static let answersKey = "modelDownloadAnswers.2"
     private var downloadAnswers: [ModelChoice: DownloadAnswer] {
         get {
@@ -308,7 +282,8 @@ final class AppModel {
 
     /// The answer given when the download of `choice` began, if it still says what becomes of each of `others`.
     func earlierAnswer(for choice: ModelChoice, others: [ModelChoice]) -> DownloadAnswer? {
-        guard let answer = downloadAnswers[choice], Set(others).isSubset(of: Set(answer.replacing + answer.keeping)) else { return nil }
+        guard let answer = downloadAnswers[choice], answer.commit == choice.commit,
+              Set(others).isSubset(of: Set(answer.replacing + answer.keeping)) else { return nil }
         return answer
     }
     /// The tasks of the downloads under way, so that the learner can stop one (`stopDownload`).
@@ -394,11 +369,15 @@ final class AppModel {
         }
     }
 
-    /// An error of the models, in the language of the app.
-    nonisolated static func describe(_ error: Error, lang: ExplainLang) -> String {
-        if let e = error as? ModelProvider.NotEnoughMemory { return e.message(lang) }
-        if let e = error as? ModelProvider.NotEnoughSpace { return e.message(lang) }
-        return error.localizedDescription
+    /// What a model's row says when an operation on the model failed, in the language of the app: the app's own
+    /// words for it (`ModelIssue`). The system's text of the error is English whatever the interface and names no
+    /// step a learner can take; until 26 December 2026 it reached the row, and through the note of a failed load the
+    /// feed (the review of that day). The caller writes it to the model log.
+    nonisolated static func describe(_ error: Error, _ operation: ModelIssue.Operation, lang: ExplainLang) -> String {
+        if let own = error as? ModelTaskError {
+            return operation == .download ? (lang == .ru ? "Загрузка не удалась: " : "Download failed: ") + own.message : own.message
+        }
+        return ModelIssue(error).message(operation, lang)
     }
 
     /// The chosen model when it may answer: the load under way is awaited first, and an open model answers only after
@@ -535,7 +514,7 @@ final class AppModel {
             return true
         } catch {
             ModelLog.note("delete \(choice.rawValue): failed, \(error.localizedDescription)")
-            modelNotes[choice] = t("Не удалось удалить: ", "Could not delete: ") + error.localizedDescription
+            modelNotes[choice] = Self.describe(error, .delete, lang: lang)
             await refreshStatuses()
             // The deletion unloaded the model; while its files are there, it works on.
             if choice == modelChoice { warmUp() }
@@ -563,7 +542,10 @@ final class AppModel {
         ModelDownloads.shared.onUnattended { repo in
             Task { @MainActor [weak self] in self?.resumeUnattended(repo: repo) }
         }
+        // First in the chain of the downloads of earlier runs: a download that ends meanwhile finds its record taken up.
+        let taken = inResumeChain { [self] in await takeUpRecords() }
         ModelDownloads.shared.connect()
+        await taken.value
         await refreshStatuses()
         chooseAtFirstLaunch()
         await inResumeChain { [self] in await resumeDownloads() }.value
@@ -586,6 +568,33 @@ final class AppModel {
         if let ready = [ModelChoice.gemma4_e2b, .gemma4_e4b, .qwen3_4b, .qwen35_2b, .apple].first(where: { statuses[$0] == .ready }) ?? fallback {
             modelChoice = ready
             UserDefaults.standard.set(false, forKey: "modelPicked")
+        }
+    }
+
+    /// At launch, before anything reads them: the records of the downloads and the answers kept for them are held to
+    /// the commit the app loads now (`RecordStanding`). The downloads themselves were held to their commit, but these
+    /// records named the model alone: a download of another commit, which the new build retires, could still choose
+    /// the model and delete the models agreed for it once the files of the new commit happened to be complete, and
+    /// its answer went on without the question (the review of 26 December 2026). A record of another commit goes; one
+    /// whose model was chosen already and has not answered yet keeps only the model chosen before. A record a build
+    /// before that day kept names no commit, and stands when what is on the phone shows the commit to be today's.
+    private func takeUpRecords() async {
+        for choice in Set(pendingDownloads.keys).union(downloadAnswers.keys) {
+            // A record with today's commit stands as it is, and the phone is not asked.
+            guard pendingDownloads[choice].map({ $0.commit != choice.commit }) == true
+                    || downloadAnswers[choice].map({ $0.commit != choice.commit }) == true else { continue }
+            let evidence = await ModelProvider.shared.evidence(of: choice)
+            // Read after the wait, and written one at a time: a record made meanwhile is its own.
+            if let record = pendingDownloads[choice], record.commit != choice.commit {
+                let standing = RecordStanding(recorded: record.commit, pin: choice.commit, evidence: evidence)
+                ModelLog.note("resume \(choice.rawValue): the record of its download is \(standing) (\(evidence))")
+                pendingDownloads[choice] = record.takenUp(standing, pin: choice.commit)
+            }
+            if let answer = downloadAnswers[choice], answer.commit != choice.commit {
+                let standing = RecordStanding(recorded: answer.commit, pin: choice.commit, evidence: evidence)
+                ModelLog.note("resume \(choice.rawValue): the answer kept for its download is \(standing)")
+                downloadAnswers[choice] = answer.takenUp(standing, pin: choice.commit)
+            }
         }
     }
 
@@ -626,10 +635,10 @@ final class AppModel {
     }
 
     /// At launch, once the downloads of earlier runs are settled: the answers of downloads that have nothing left to go
-    /// on with go.
+    /// on with go. Files of another commit are nothing to go on with (`resumableBytes`).
     private func pruneAnswers() {
         var answers = downloadAnswers
-        for key in answers.keys where !downloads.contains(key) && (statuses[key] == .ready || haveBytes(key) <= 1_000_000) {
+        for key in answers.keys where !downloads.contains(key) && (statuses[key] == .ready || (resumableBytes[key] ?? 0) <= 1_000_000) {
             answers[key] = nil
         }
         if answers != downloadAnswers { downloadAnswers = answers }
@@ -645,8 +654,8 @@ final class AppModel {
     private func resumeDownloads() async {
         for choice in ModelChoice.allCases { await adoptUnrecorded(choice) }
         for choice in Array(pendingDownloads.keys) {
-            guard let pending = pendingDownloads[choice], ModelProvider.shared.repoID(of: choice) != nil, !downloads.contains(choice)
-            else { continue }
+            guard let pending = pendingDownloads[choice], pending.commit == choice.commit, ModelProvider.shared.repoID(of: choice) != nil,
+                  !downloads.contains(choice) else { continue }
             guard pending.settling else {
                 await resume(choice, atLaunch: true)
                 continue
@@ -680,8 +689,8 @@ final class AppModel {
         let underWay = await ModelDownloads.shared.jobsUnderWay(repo: repo)
         let complete = await ModelProvider.shared.status(of: choice) == .ready
         // Read after the waits: the learner may have begun, stopped or deleted the download meanwhile.
-        guard let pending = pendingDownloads[choice], !pending.settling, !downloads.contains(choice), !finishing.contains(choice),
-              !deleting.contains(choice) else { return }
+        guard let pending = pendingDownloads[choice], pending.commit == choice.commit, !pending.settling, !downloads.contains(choice),
+              !finishing.contains(choice), !deleting.contains(choice) else { return }
         ModelLog.note("resume \(choice.rawValue): \(underWay.count) files under way, complete: \(complete)")
         let agreement = Agreement(models: pending.agreed.filter { $0 != choice })
         guard !underWay.isEmpty || complete else {
@@ -700,7 +709,7 @@ final class AppModel {
             }
             pendingDownloads[choice] = nil
             agreedDeletions[choice] = nil
-            if let why { modelNotes[choice] = t("Загрузка не удалась: ", "Download failed: ") + why }
+            if let why { modelNotes[choice] = why.message(.download, lang) }
             return
         }
         downloads.insert(choice)
@@ -749,7 +758,7 @@ final class AppModel {
         guard !underWay.isEmpty, pendingDownloads[choice] == nil, !downloads.contains(choice), !finishing.contains(choice),
               !deleting.contains(choice) else { return }
         ModelLog.note("resume \(choice.rawValue): a download under way without a record")
-        pendingDownloads[choice] = PendingDownload(agreed: [], previous: modelChoice, choose: false)
+        pendingDownloads[choice] = PendingDownload(agreed: [], previous: modelChoice, choose: false, commit: choice.commit)
     }
 
     /// Waits until the app is in front. In the background the system gives no GPU, and it may end an app that holds
@@ -822,9 +831,10 @@ final class AppModel {
                         return
                     }
                 } catch {
-                    failure = Self.describe(error, lang: lang)
+                    ModelLog.note("load \(choice.rawValue): failed, \(type(of: error)): \(error.localizedDescription)")
+                    failure = Self.describe(error, .load, lang: lang)
                 }
-                ModelLog.note("load \(choice.rawValue): " + (failure ?? (loadedNow ? "loaded" : "was loaded")))
+                if failure == nil { ModelLog.note("load \(choice.rawValue): " + (loadedNow ? "loaded" : "was loaded")) }
             }
             await loaded(choice, model: model, serial: serial, failure: failure, prewarm: loadedNow || prewarmOwed == choice, position: position)
         }
@@ -878,7 +888,8 @@ final class AppModel {
                 switch answer {
                 case .answered?: break
                 case .stopped?: return
-                case .failed(let why)?: failure = t("Модель загрузилась, но не ответила: ", "The model loaded but did not answer: ") + why
+                // Why is in the model log (`Chat.prewarm`).
+                case .failed?: failure = ModelIssue.other.message(.firstAnswer, lang)
                 case nil: failure = t("Модель загрузилась, но не ответила за две минуты.", "The model loaded but gave no answer in two minutes.")
                 }
             }
@@ -1005,7 +1016,7 @@ final class AppModel {
         if deleteFirst {
             downloadAnswers[choice] = nil
         } else if !old.isEmpty || !kept.isEmpty {
-            downloadAnswers[choice] = DownloadAnswer(replacing: old, keeping: kept)
+            downloadAnswers[choice] = DownloadAnswer(replacing: old, keeping: kept, commit: choice.commit)
         }
         let agreement = Agreement(models: old)
         agreedDeletions[choice] = agreement
@@ -1027,7 +1038,8 @@ final class AppModel {
                         choice, makingRoom: deleteFirst ? roomMaker(for: choice, agreement: agreement.id, since: choiceAtStart) : nil)
                     return nil
                 } catch {
-                    return Self.describe(error, lang: lang)
+                    ModelLog.note("download \(choice.rawValue): refused, \(type(of: error)): \(error.localizedDescription)")
+                    return Self.describe(error, .download, lang: lang)
                 }
             }.value
             // The download itself takes no memory: the model in use comes back while it runs.
@@ -1037,13 +1049,12 @@ final class AppModel {
                 return
             }
             if let refused {
-                ModelLog.note("download \(choice.rawValue): refused, \(refused)")
-                await downloadFailed(choice, t("Загрузка не удалась: ", "Download failed: ") + refused)
+                await downloadFailed(choice, refused)
                 return
             }
             ModelLog.note("download \(choice.rawValue): the checks passed")
             pendingDownloads[choice] = PendingDownload(agreed: agreedDeletions[choice]?.models ?? [], previous: previous,
-                                                       choose: choiceSerial == choiceAtStart)
+                                                       choose: choiceSerial == choiceAtStart, commit: choice.commit)
             await finishDownload(choice, previous: previous, lang: lang, stillChosen: { [self] in choiceSerial == choiceAtStart }) { report in
                 try await ModelProvider.shared.fetch(choice, progress: report)
             }
@@ -1071,8 +1082,8 @@ final class AppModel {
                 await downloadStopped(choice)
                 return
             }
-            ModelLog.note("download \(choice.rawValue): failed, \(error.localizedDescription)")
-            await downloadFailed(choice, t("Загрузка не удалась: ", "Download failed: ") + Self.describe(error, lang: lang))
+            ModelLog.note("download \(choice.rawValue): failed, \(type(of: error)): \(error.localizedDescription)")
+            await downloadFailed(choice, Self.describe(error, .download, lang: lang))
             return
         }
         // Stopped just as the files were complete: the model stays on the phone, and nothing is chosen.
@@ -1084,12 +1095,8 @@ final class AppModel {
         guard await ModelProvider.shared.status(of: choice) == .ready else {
             ModelLog.note("download \(choice.rawValue): ended, but the model is not complete")
             // A download that ended before the app came to wait for it left why it failed.
-            if let repo = ModelProvider.shared.repoID(of: choice), let why = ModelDownloads.shared.takeFailure(repo: repo) {
-                await downloadFailed(choice, t("Загрузка не удалась: ", "Download failed: ") + why)
-                return
-            }
-            await downloadFailed(choice, t("Загрузка не закончилась: модель скачалась не целиком. Проверьте интернет и попробуйте снова.",
-                                           "The download did not finish: part of the model is missing. Check the internet and try again."))
+            let why = ModelProvider.shared.repoID(of: choice).flatMap { ModelDownloads.shared.takeFailure(repo: $0) }
+            await downloadFailed(choice, (why ?? .incomplete).message(.download, lang))
             return
         }
         // The model is loaded, and the models agreed for it go, only with the app in front.
@@ -1145,8 +1152,10 @@ final class AppModel {
         downloads.remove(choice)
         await refreshStatuses()
         // Nothing left to go on with: the model is in place (stopped just as its files were complete), or nothing of it
-        // is on the phone. Not when a new download of it began meanwhile: its answer is its own.
-        if !downloads.contains(choice), statuses[choice] == .ready || haveBytes(choice) <= 1_000_000 { downloadAnswers[choice] = nil }
+        // is on the phone to go on from. Not when a new download of it began meanwhile: its answer is its own.
+        if !downloads.contains(choice), statuses[choice] == .ready || (resumableBytes[choice] ?? 0) <= 1_000_000 {
+            downloadAnswers[choice] = nil
+        }
         reconcile(choice)
     }
 
@@ -1635,26 +1644,16 @@ final class AppModel {
             var answer: String?
             let stream = await make()
             if let stream {
-                do {
-                    for try await snapshot in stream {
-                        if first == nil, !snapshot.isEmpty { first = Date().timeIntervalSince(t0) }
-                        text = snapshot
-                        update(id) { $0.kind = .model(title: title, text: text, streaming: true, unverified: unverified) }
-                    }
-                    answer = text
-                } catch is CancellationError {
-                } catch {
-                    // A failure of an answer that was stopped is not shown: the answer stays as far as it got, as after
-                    // any stop, and the dialogue is left alone, which may be one with the model chosen since.
-                    if !Task.isCancelled {
-                        // The system's own text of the error is English whatever the interface, and tells a learner
-                        // nothing to act on: the feed says what happened, the model log keeps the error.
-                        ModelLog.note("answer \(asked.rawValue): failed, \(type(of: error)): \(error.localizedDescription)")
-                        let failure = AnswerFailure(error, from: asked)
-                        text = failure.shown(partial: text, message: failureMessage(failure))
-                        chatSession = nil
-                    }
+                // The rules of the end are `AnswerFailure.read`'s, where the self-check tries them: a failure of an
+                // answer that was stopped is not shown, and the dialogue is left alone then, which may be one with the
+                // model chosen since.
+                let end = await AnswerFailure.read(stream, from: asked, message: { failureMessage($0) }) { snapshot in
+                    if first == nil, !snapshot.isEmpty { first = Date().timeIntervalSince(t0) }
+                    update(id) { $0.kind = .model(title: title, text: snapshot, streaming: true, unverified: unverified) }
                 }
+                text = end.text
+                if end.completed { answer = text }
+                if end.failure != nil { chatSession = nil }
             }
             let total = Date().timeIntervalSince(t0)
             let shown = blocks.contains(where: { $0.id == id })

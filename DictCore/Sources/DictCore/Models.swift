@@ -104,13 +104,6 @@ public enum ModelChoice: String, CaseIterable, Sendable, Codable, Identifiable {
         guard case .id(_, let revision)? = mlxConfiguration?.id else { return nil }
         return revision
     }
-
-    /// The repository of each open model with its commit. What the app keeps of a model is held to it: the snapshot
-    /// that makes a model ready (`ModelProvider.isStoredInFull`), the copy that wins when two folders of models join
-    /// (`ModelStorage`), the downloads that are gone on with (`ModelDownloads`).
-    public static let pinnedCommits: [String: String] = allCases.reduce(into: [:]) { pins, choice in
-        if case .id(let repo, let commit)? = choice.mlxConfiguration?.id { pins[repo] = commit }
-    }
 }
 
 public enum ModelStatus: Sendable, Equatable {
@@ -185,6 +178,42 @@ public enum AnswerFailure: Equatable, Sendable {
         case .failed: return partial + (partial.isEmpty ? "" : "\n") + message
         }
     }
+
+    /// Reads a model's answer to its end, for the block of the feed that shows it: `onText` gets the answer as it
+    /// grows, and the result says how it ended. `asked` is the model that was asked, noted when the answer began: the
+    /// failure and its record are about that model, not the one chosen since. A failure of an answer that was stopped
+    /// is not shown: the answer stays as far as it got, as after any stop. The system's own text of an error goes to
+    /// the model log; `message` gives the words of the feed. Here, not in the app, so that the self-check can try the
+    /// rules (the review of 26 December 2026).
+    public static func read(_ stream: AsyncThrowingStream<String, Error>, from asked: ModelChoice,
+                            isolation: isolated (any Actor)? = #isolation, message: (AnswerFailure) -> String,
+                            onText: (String) -> Void) async -> AnswerEnd {
+        var text = ""
+        do {
+            for try await snapshot in stream {
+                text = snapshot
+                onText(snapshot)
+            }
+            return AnswerEnd(text: text, completed: true, failure: nil)
+        } catch is CancellationError {
+            return AnswerEnd(text: text, completed: false, failure: nil)
+        } catch {
+            guard !Task.isCancelled else { return AnswerEnd(text: text, completed: false, failure: nil) }
+            ModelLog.note("answer \(asked.rawValue): failed, \(type(of: error)): \(ModelLog.clean(error.localizedDescription))")
+            let failure = AnswerFailure(error, from: asked)
+            return AnswerEnd(text: failure.shown(partial: text, message: message(failure)), completed: false, failure: failure)
+        }
+    }
+}
+
+/// How a model's answer ended (`AnswerFailure.read`).
+public struct AnswerEnd: Sendable, Equatable {
+    /// What the block shows: the answer as far as it got, or what a failure leaves of it (`AnswerFailure.shown`).
+    public let text: String
+    /// The answer came to its end by itself. One that was stopped can end so too: the caller asks whether it was.
+    public let completed: Bool
+    /// The failure the block shows. Nil when the answer ended by itself, was stopped, or failed after it was stopped.
+    public let failure: AnswerFailure?
 }
 
 /// Creates and tracks the on-device language models behind one interface.
@@ -231,24 +260,11 @@ public final class ModelProvider: @unchecked Sendable {
     /// itself, as the macro answers then: no `config.json` lies there, so the model counts as not downloaded.
     public static func snapshotFolder(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> URL {
         let cache = cacheRoot.map { HuggingFace.HubCache(cacheDirectory: $0) } ?? HuggingFace.HubCache.default
-        return snapshot(forModelID: id, commit: commit, in: cache) ?? cache.cacheDirectory
-    }
-
-    /// `snapshotFolder`, or nil where it answers the download folder itself: the checks of what a snapshot holds must
-    /// not read that folder for one.
-    private static func snapshot(forModelID id: String, commit: String, in cache: HuggingFace.HubCache) -> URL? {
-        guard let repo = HuggingFace.Repo.ID(rawValue: id) else { return nil }
-        return try? cache.snapshotPath(repo: repo, kind: .model, commitHash: commit)
-    }
-
-    private static func snapshot(forModelID id: String, commit: String, cacheRoot: URL?) -> URL? {
-        snapshot(forModelID: id, commit: commit, in: cacheRoot.map { HuggingFace.HubCache(cacheDirectory: $0) } ?? HuggingFace.HubCache.default)
-    }
-
-    /// The repository and the commit of an open model.
-    private func pin(of choice: ModelChoice) -> (repo: String, commit: String)? {
-        guard case .id(let repo, let commit)? = choice.mlxConfiguration?.id else { return nil }
-        return (repo, commit)
+        guard let repo = HuggingFace.Repo.ID(rawValue: id),
+              let folder = try? cache.snapshotPath(repo: repo, kind: .model, commitHash: commit) else {
+            return cache.cacheDirectory
+        }
+        return folder
     }
 
     /// Whether this device can run Apple Intelligence at all. It may still be switched off or be loading.
@@ -352,23 +368,54 @@ public final class ModelProvider: @unchecked Sendable {
     ///
     /// The small files (settings, tokenizer: a few megabytes) come through the library, in the foreground. The weights
     /// come through the system's background downloads (`ModelDownloads`), which go on with the screen locked and the
-    /// app in the background (19 December 2026). The weights are those of the commit the small files came from, so
-    /// that loading finds them all in one snapshot folder.
+    /// app in the background (19 December 2026). All of them are files of the model's commit, and the list of its
+    /// snapshot (`SnapshotManifest`) says which: the download ends only when the snapshot holds every file of the
+    /// list, so it cannot end in a model the app then calls not downloaded.
+    ///
+    /// What is in place is not fetched again. A model whose weights are whole and that lacks a small file gets that
+    /// file and nothing else: the row of such a model says "not downloaded in full" with nearly all of it there, and
+    /// Continue costs a few megabytes, not the weights again.
     public func fetch(_ choice: ModelChoice, progress: @escaping @Sendable (Double) -> Void) async throws {
-        guard let configuration = choice.mlxConfiguration, !Self.isSimulator,
-              case .id(let id, let revision) = configuration.id, let repo = HuggingFace.Repo.ID(rawValue: id) else { return }
+        guard let manifest = choice.manifest, !Self.isSimulator, let repo = HuggingFace.Repo.ID(rawValue: manifest.repo) else { return }
         let hub = HuggingFace.HubClient.default
         ModelLog.note("fetch \(choice.rawValue): the small files")
-        let snapshot = try await hub.downloadSnapshot(of: repo, revision: revision, matching: Self.smallFilePatterns) { p in
-            progress(Self.smallFilesShare * p.fractionCompleted)
+        var snapshot: URL
+        var lacking: [SnapshotManifest.File]
+        var tries = 0
+        // Twice at most: the library stores a file under a name it learns from the server, and where a file of that
+        // name lies already, cut short or empty, it links to that one. The second time finds it and removes it.
+        repeat {
+            tries += 1
+            if let folder = manifest.folder() { manifest.removeBrokenSmallFiles(in: folder) }
+            snapshot = try await hub.downloadSnapshot(of: repo, revision: manifest.commit, matching: Self.smallFilePatterns) { p in
+                progress(Self.smallFilesShare * p.fractionCompleted)
+            }
+            try Task.checkCancellation()
+            lacking = manifest.smallFiles.filter { !manifest.holds($0, in: snapshot) }
+        } while !lacking.isEmpty && tries < 2
+        // Without a connection the library ends without an error when part of the files was there before.
+        guard snapshot.lastPathComponent == manifest.commit, lacking.isEmpty else {
+            ModelLog.note("fetch \(choice.rawValue): the small files are not complete, lacking \(lacking.map(\.name))")
+            throw Incomplete()
         }
-        let commit = snapshot.lastPathComponent
-        try Task.checkCancellation()
-        let entries = try await hub.listFiles(in: repo, revision: commit, recursive: true)
-        let jobs = Self.weightJobs(repo: id, commit: commit, entries: entries)
-        guard !jobs.isEmpty else { throw ModelDownloads.Failure("the model lists no weights") }
-        ModelLog.note("fetch \(choice.rawValue): commit \(commit), weights \(jobs.map(\.path)), \(jobs.reduce(0) { $0 + $1.size }) bytes")
+        var jobs: [ModelDownloads.Job] = []
+        if !manifest.weightsWhole(in: snapshot) {
+            // The list of the repository gives the name the library stores each file under.
+            let entries = try await hub.listFiles(in: repo, revision: manifest.commit, recursive: true)
+            jobs = try Self.weightJobs(manifest, entries: entries)
+        }
+        ModelLog.note("fetch \(choice.rawValue): commit \(manifest.commit), weights to fetch \(jobs.map(\.path)), \(jobs.reduce(0) { $0 + $1.size }) bytes")
         try await downloadWeights(jobs, progress: progress)
+        guard manifest.isWhole(in: snapshot) else {
+            ModelLog.note("fetch \(choice.rawValue): ended, and the snapshot lacks \(manifest.lacking(in: snapshot).map(\.name))")
+            throw Incomplete()
+        }
+    }
+
+    /// A download ended and the snapshot still lacks files of its list. The app says so in its own words
+    /// (`ModelIssue.incomplete`).
+    public struct Incomplete: Error {
+        public init() {}
     }
 
     /// The rest of a download that the system went on with while the app was not running: its weights, joined where
@@ -396,17 +443,23 @@ public final class ModelProvider: @unchecked Sendable {
 
     /// The files the library's loader takes but the weights (`modelDownloadPatterns` of MLXLMCommon, less
     /// `*.safetensors`), and the share of the progress bar they get.
-    static let smallFilePatterns = ["*.json", "*.jinja"]
+    public static let smallFilePatterns = ["*.json", "*.jinja"]
     static let smallFilesShare = 0.02
 
-    /// The weight files of a model at a commit, as the library's loader would take them (`*.safetensors`), with the
-    /// etag the library names their stored copy by: the SHA-256 of a large file, the git hash of a small one.
-    public static func weightJobs(repo: String, commit: String, entries: [HuggingFace.Git.TreeEntry]) -> [ModelDownloads.Job] {
-        entries.compactMap { entry in
-            guard entry.type == .file, fnmatch("*.safetensors", entry.path, 0) == 0,
-                  let etag = entry.lfs?.oid ?? entry.oid else { return nil }
-            return ModelDownloads.Job(repo: repo, commit: commit, path: entry.path, etag: etag, size: Int64(entry.effectiveSize ?? 0))
-        }.sorted { $0.path < $1.path }
+    /// The downloads of a model's weights: the weight files of its list (`SnapshotManifest`), each with the etag the
+    /// library names its stored copy by, which the list of the repository gives: the SHA-256 of a large file, the git
+    /// hash of a small one. A repository that does not list a file, or lists it with another size than the commit's,
+    /// is not the one the app was checked with, and nothing of it is downloaded.
+    public static func weightJobs(_ manifest: SnapshotManifest, entries: [HuggingFace.Git.TreeEntry]) throws -> [ModelDownloads.Job] {
+        try manifest.weights.sorted { $0.name < $1.name }.map { file in
+            guard let entry = entries.first(where: { $0.type == .file && $0.path == file.name }), let etag = entry.lfs?.oid ?? entry.oid else {
+                throw ModelDownloads.Failure("the repository does not list \(file.name)")
+            }
+            guard let listed = entry.effectiveSize, Int64(listed) == file.size else {
+                throw ModelDownloads.Failure("the repository lists \(file.name) with \(entry.effectiveSize ?? -1) bytes, not \(file.size)")
+            }
+            return ModelDownloads.Job(repo: manifest.repo, commit: manifest.commit, path: file.name, etag: etag, size: file.size)
+        }
     }
 
     /// The repository of an open model, as `mlx-community/gemma-4-e2b-it-4bit`.
@@ -420,13 +473,30 @@ public final class ModelProvider: @unchecked Sendable {
         repoID(of: choice).map { ModelDownloads.shared.pausedBytes(repo: $0) } ?? 0
     }
 
-    /// The bytes a download of an open model goes on from: the files in place in the snapshot of its commit
-    /// (`bytesInPlace`) and what stopped downloads kept of its weights (`pausedBytes`). The space a download needs is
-    /// counted from them. The storage the model takes (`storedBytes`) is another number: the files of another commit
-    /// take room, and deleting the model frees it, but they spare a download nothing. Until 26 December 2026 the
-    /// space check counted them as fetched (the review of that day).
+    /// The bytes a download of an open model goes on from: the files of its list that are in place in the snapshot of
+    /// its commit (`bytesInPlace`) and what stopped downloads kept of the weights that are not (`pausedBytes`). The
+    /// space a download needs is counted from them. The storage the model takes (`storedBytes`) is another number: the
+    /// files of another commit take room, and deleting the model frees it, but they spare a download nothing. Until
+    /// 26 December 2026 the space check counted them as fetched, and then every file in the snapshot folder, also
+    /// weights cut short that the download fetches again (the reviews of that day).
     public func resumableBytes(of choice: ModelChoice) -> Int64 {
         bytesInPlace(of: choice) + pausedBytes(of: choice)
+    }
+
+    /// What is on the phone of a model's downloads, for a record kept without its commit (`RecordStanding`).
+    public func evidence(of choice: ModelChoice) async -> DownloadEvidence {
+        guard let manifest = choice.manifest else { return DownloadEvidence() }
+        return await Self.evidence(manifest, downloads: .shared)
+    }
+
+    /// `cacheRoot` and `downloads` replace the library's download folder and the app's downloads, for the self-check.
+    public static func evidence(_ manifest: SnapshotManifest, cacheRoot: URL? = nil, downloads: ModelDownloads) async -> DownloadEvidence {
+        let underWay = await !downloads.jobsUnderWay(repo: manifest.repo).isEmpty || downloads.pausedBytes(repo: manifest.repo) > 0
+        let retired = await downloads.metAnotherCommit(repo: manifest.repo)
+        guard let folder = manifest.folder(in: cacheRoot) else { return DownloadEvidence(underWay: underWay, retired: retired) }
+        let commits = (try? FileManager.default.contentsOfDirectory(atPath: folder.deletingLastPathComponent().path)) ?? []
+        return DownloadEvidence(underWay: underWay, pinnedSnapshot: manifest.files.contains { manifest.holds($0, in: folder) },
+                                otherSnapshots: commits.contains { $0 != manifest.commit && !$0.hasPrefix(".") }, retired: retired)
     }
 
     /// How many bytes the download of an open model lacks on this phone: what is still to fetch, less the free
@@ -583,76 +653,63 @@ public final class ModelProvider: @unchecked Sendable {
         return Self.storedBytes(forModelID: m.modelID)
     }
 
-    /// Whether an open model can be loaded as it is, with nothing to download: the snapshot of its commit holds its
-    /// weights in full, its configuration and its tokenizer (`isStoredInFull(forModelID:commit:)`).
+    /// Whether an open model can be loaded as it is, with nothing to download: the snapshot of its commit holds every
+    /// file of its list (`SnapshotManifest.isWhole`).
     public func isStoredInFull(_ choice: ModelChoice) -> Bool {
-        guard let pin = pin(of: choice) else { return false }
-        return Self.isStoredInFull(forModelID: pin.repo, commit: pin.commit)
+        choice.manifest.map { Self.isStoredInFull($0) } ?? false
     }
 
-    /// Whether the snapshot of one commit of a model can be loaded as it is (`snapshotWhole`). The app loads the
-    /// snapshot of the model's commit and no other, so that snapshot alone decides. Until 26 December 2026 the size of
-    /// the whole repository did (90% of `downloadGB`): a phone with another commit in full and a few files of the
-    /// model's own said "ready", and loading would have downloaded the rest in silence (the review of that day).
-    public static func isStoredInFull(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> Bool {
-        snapshot(forModelID: id, commit: commit, cacheRoot: cacheRoot).map(snapshotWhole) ?? false
+    /// Whether the snapshot of a model's commit holds every file of its list. The app loads the snapshot of the
+    /// model's commit and no other, so that snapshot alone decides. Until 26 December 2026 the size of the whole
+    /// repository did (90% of `downloadGB`): a phone with another commit in full and a few files of the model's own
+    /// said "ready", and loading would have downloaded the rest in silence (the review of that day).
+    public static func isStoredInFull(_ manifest: SnapshotManifest, cacheRoot: URL? = nil) -> Bool {
+        manifest.folder(in: cacheRoot).map { manifest.isWhole(in: $0) } ?? false
     }
 
-    /// Whether the weights of an open model are on the device in full (`weightsStored(forModelID:commit:)`).
+    /// Whether the weights of an open model are on the device in full: then loading and a download fetch at most its
+    /// small files, and need no room for more.
     public func weightsStored(_ choice: ModelChoice) -> Bool {
-        guard let pin = pin(of: choice) else { return false }
-        return Self.weightsStored(forModelID: pin.repo, commit: pin.commit)
+        choice.manifest.map { Self.weightsStored($0) } ?? false
     }
 
-    /// Whether the snapshot folder of one commit of a model holds every file that its `model.safetensors.index.json`
-    /// names, or `model.safetensors` when there is no index. The library links a file into that folder only once it has
-    /// downloaded in full, so the bytes of a file cut short do not count, wherever they lie: the size alone took a
-    /// resumed download for complete (the fifth review, 19 December 2026). The four models name one file each. The
-    /// weights of another commit do not count: loading does not take them (the review of 26 December 2026).
-    public static func weightsStored(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> Bool {
-        snapshot(forModelID: id, commit: commit, cacheRoot: cacheRoot).map(weightsWhole) ?? false
+    /// Whether the snapshot of a model's commit holds its weights, each file with its exact size. The bytes of a file
+    /// cut short do not count, wherever they lie: the size of the repository alone took a resumed download for
+    /// complete (the fifth review, 19 December 2026). Nor do the weights of another commit: loading does not take
+    /// them (the review of 26 December 2026).
+    public static func weightsStored(_ manifest: SnapshotManifest, cacheRoot: URL? = nil) -> Bool {
+        manifest.folder(in: cacheRoot).map { manifest.weightsWhole(in: $0) } ?? false
     }
 
-    /// The bytes of an open model's files that are in place for its commit (`bytesInPlace(forModelID:commit:)`).
+    /// The bytes of an open model's files that are in place for its commit (`SnapshotManifest.usableBytes`).
     public func bytesInPlace(of choice: ModelChoice) -> Int64 {
-        guard let pin = pin(of: choice) else { return 0 }
-        return Self.bytesInPlace(forModelID: pin.repo, commit: pin.commit)
+        choice.manifest.map { Self.bytesInPlace($0) } ?? 0
     }
 
-    /// The bytes of the files that the snapshot folder of one commit of a model leads to: what a download of that
-    /// commit finds in place and does not fetch again. A link whose file is not there yet counts nothing.
-    public static func bytesInPlace(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> Int64 {
-        guard let folder = snapshot(forModelID: id, commit: commit, cacheRoot: cacheRoot),
-              let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return 0 }
-        var total: Int64 = 0
-        for case let file as URL in files {
-            let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            if values?.isRegularFile == true { total += Int64(values?.fileSize ?? 0) }
-        }
-        return total
+    public static func bytesInPlace(_ manifest: SnapshotManifest, cacheRoot: URL? = nil) -> Int64 {
+        manifest.folder(in: cacheRoot).map { manifest.usableBytes(in: $0) } ?? 0
     }
 
-    /// Whether one snapshot folder can be loaded as it is: it holds its weights in full (`weightsWhole`), its
-    /// configuration and its tokenizer.
+    /// Whether the snapshot folder of a model the app has no list for can be loaded as it is: it holds its weights
+    /// (`weightsWhole`), its configuration and its tokenizer. For the folders of models that join the library's folder
+    /// (`ModelStorage`); an open model of the app is checked against its list.
     static func snapshotWhole(_ folder: URL) -> Bool {
         weightsWhole(in: folder) && ["config.json", "tokenizer.json"].allSatisfy { isFile(folder.appendingPathComponent($0)) }
     }
 
     /// Whether one snapshot folder holds every file that its `model.safetensors.index.json` names, or
-    /// `model.safetensors` when there is no index (`weightsStored(forModelID:commit:)`).
+    /// `model.safetensors` when there is no index. An index that does not parse names nothing the loader can follow:
+    /// the loader fails on it, so such a folder has no weights.
     static func weightsWhole(in folder: URL) -> Bool {
         var names: Set<String> = ["model.safetensors"]
-        if let data = try? Data(contentsOf: folder.appendingPathComponent("model.safetensors.index.json")),
-           let index = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let map = index["weight_map"] as? [String: String], !map.isEmpty {
-            names = Set(map.values)
+        if FileManager.default.fileExists(atPath: folder.appendingPathComponent(SnapshotManifest.indexName).path) {
+            guard let indexed = SnapshotManifest.indexedWeights(in: folder) else { return false }
+            names = indexed
         }
         return names.allSatisfy { isFile(folder.appendingPathComponent($0)) }
     }
 
-    /// Whether a link or file leads to a regular file that is not empty. What the snapshot folder leads to decides,
-    /// never what `blobs/` holds: files copied back to a phone by a tool that makes no links are real files in the
-    /// snapshot folder, and the blob beside them may be empty or gone (met on a phone on 26 December 2026).
+    /// Whether a link or file leads to a regular file that is not empty.
     static func isFile(_ url: URL) -> Bool {
         let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0

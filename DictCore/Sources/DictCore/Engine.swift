@@ -121,8 +121,11 @@ public final class DictEngine: @unchecked Sendable {
             return LookupResult(retrieval: retrieval, outcome: outcome, instantOutcome: instant, modelName: modelName, modelMs: ms, modelNote: note)
         } catch {
             let ms = Date().timeIntervalSince(t0) * 1000
+            // The system's text of the error is for the model log, not for the feed (the review of 26 December 2026).
+            ModelLog.note("lookup: the model did not answer, \(ModelLog.clean(error.localizedDescription))")
             return LookupResult(retrieval: retrieval, outcome: instant, instantOutcome: instant, modelName: modelName, modelMs: ms,
-                                modelNote: "Модель не ответила, показан результат поиска: \(error.localizedDescription)")
+                                modelNote: lang == .ru ? "Модель не ответила, показан результат поиска."
+                                                       : "The model did not answer; showing the search result.")
         }
     }
 

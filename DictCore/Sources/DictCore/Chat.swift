@@ -71,6 +71,7 @@ extension DictEngine {
     /// as an answer (`Generations`), so choosing another model stops it and waits for it. Call it once the model has
     /// loaded. The task tells whether the model answered. A model that has just downloaded must answer before the
     /// models it replaces are deleted, because a model can load and still fail at its first answer (the third review).
+    /// Why it failed goes to the model log: the app tells the learner in its own words (`ModelIssue`).
     @discardableResult
     public func prewarm(model: any LanguageModel) -> Task<FirstAnswer, Never> {
         let session = LanguageModelSession(model: model, instructions: Self.resolverInstructions)
@@ -86,11 +87,16 @@ extension DictEngine {
                 for try await snapshot in word { text = snapshot }
                 if Task.isCancelled { return .stopped }
                 // A model can end its answer at once, without a word: that is no answer.
-                return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .failed("no text") : .answered
+                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    ModelLog.note("first answer: no text")
+                    return .failed
+                }
+                return .answered
             } catch is CancellationError {
                 return .stopped
             } catch {
-                return .failed(error.localizedDescription)
+                ModelLog.note("first answer: \(ModelLog.clean(error.localizedDescription))")
+                return .failed
             }
         }
     }
@@ -101,7 +107,7 @@ public enum FirstAnswer: Sendable {
     case answered
     /// Stopped before it ended: another model was chosen, or the models are about to be unloaded.
     case stopped
-    case failed(String)
+    case failed
 }
 
 /// The answers the models are writing now, from `stream` and `answer`. A model stays in memory until its answer has

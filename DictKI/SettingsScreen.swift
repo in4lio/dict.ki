@@ -184,6 +184,11 @@ struct SettingsScreen: View {
 /// at the right edge, so they line up from row to row. A model not downloaded has a Download icon; one downloading,
 /// a Stop icon; one whose download stopped, Continue and Cancel, with a line that says how much of it is on the phone
 /// (the owner, 19 December 2026: a Download and a Delete icon on such a row said nothing); one on the phone, Delete.
+///
+/// Continue is offered for what a download can go on from: the files of the commit the app loads and what a stopped
+/// download of it kept. Files of another commit of the model, which an earlier build downloaded, are nothing to go on
+/// from: until 26 December 2026 they gave a Continue that went on from zero, with the answer of the old download (the
+/// review of that day). Such a row has Download, a line that says what is left on the phone, and Delete for it.
 struct ModelRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -201,9 +206,11 @@ struct ModelRow: View {
         // What is on the phone of the model: its files, and the part of the weights the system kept of a download that
         // stopped. Deleting the model or cancelling its download frees it.
         let partial = model.haveBytes(choice)
-        let unfinished = status == .needsDownload && choice.isMLX && partial > 1_000_000
         // What Continue goes on from. Less than `partial` when files of another commit of the model are on the phone.
         let resumable = model.resumableBytes[choice] ?? 0
+        let unfinished = status == .needsDownload && choice.isMLX && resumable > 1_000_000
+        // Only files that no download goes on from: they take room, and can be deleted.
+        let leftover = status == .needsDownload && choice.isMLX && !unfinished && partial > 1_000_000
         let name = choice.displayName
         HStack(spacing: 12) {
             Image(systemName: model.modelChoice == choice ? "largecircle.fill.circle" : "circle")
@@ -215,6 +222,11 @@ struct ModelRow: View {
                 }
                 let text = unfinished ? unfinishedText(resumable) : detail(status)
                 if !text.isEmpty { Text(text).font(.caption).foregroundStyle(theme.secondaryInk) }
+                if leftover {
+                    Text(model.t("На телефоне осталось \(sizeText(partial, model)) от прежней версии модели",
+                                 "\(sizeText(partial, model)) of an earlier version of this model is still on the phone"))
+                        .font(.caption).foregroundStyle(theme.secondaryInk)
+                }
                 if unfinished, let gb = choice.downloadGB {
                     // Grey and still: the download does not run.
                     ProgressView(value: min(Double(resumable) / (gb * 1_000_000_000), 1)).tint(theme.secondaryInk)
@@ -238,6 +250,12 @@ struct ModelRow: View {
             case .needsDownload?:
                 icon("icloud.and.arrow.down", model.t("Скачать модель \(name)", "Download model \(name)")) { askToDownload() }
                     .disabled(model.deleting.contains(choice))
+                if leftover {
+                    icon("trash", model.t("Удалить оставшиеся файлы \(name)", "Delete the files left of \(name)")) {
+                        question = ModelQuestion(choice: choice, kind: .delete, bytes: partial)
+                    }
+                    .disabled(model.deleting.contains(choice))
+                }
             default:
                 if choice.isMLX && partial > 1_000_000 {
                     icon("trash", model.t("Удалить модель \(name)", "Delete model \(name)")) {
