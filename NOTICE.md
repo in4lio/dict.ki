@@ -63,10 +63,9 @@ app. Each model comes under its own terms from its publisher.
 MIT, Apache 2.0, BSD and zlib licences. Some of them carry code of other projects inside: MLX in mlx-swift has
 PocketFFT, {fmt}, JSON for Modern C++, metal-cpp and smaller pieces from V8, Thrust and others, and mlx-swift-lm has
 XGrammar with picojson and DLPack. Some code is adapted from PyTorch, NumPy, opt_einsum, fastermath, Julien Pommier's
-NEON math, Stack Overflow answers and mlx-vlm, whose licences the packages do not carry. Their texts are in
-`scripts/third-party/`. The app's page "Licences and sources" shows their licence and notice texts, in full except for
-the Stack Overflow answers, whose licence it links to. `scripts/make-licenses.py` collects them from the packages
-before each build and stops when a notice is not where it was.
+NEON math and mlx-vlm, whose licences the packages do not carry. Their texts are in `scripts/third-party/`. The app's
+page "Licences and sources" shows their licence and notice texts in full. `scripts/make-licenses.py` collects them
+from the packages before each build and stops when a notice is not where it was.
 
 ## App icon
 

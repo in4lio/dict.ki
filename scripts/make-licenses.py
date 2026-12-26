@@ -99,8 +99,6 @@ UPSTREAM = {
         ("opt_einsum, in MLX", "opt_einsum-LICENSE", "MIT", [("Source/Cmlx/mlx/mlx/einsum.cpp", "opt_einsum")]),
         ("fastermath, in MLX", "fastermath-NOTICE", "BSD-3-Clause", [(MATH, "akohlmey/fastermath")]),
         ("NEON math (Julien Pommier), in MLX", "neon_mathfun-NOTICE", "Zlib", [(MATH, "simd_utils")]),
-        ("erf and erfinv, in MLX", "erf-NOTICE", "CC-BY-SA", [("Source/Cmlx/mlx/mlx/backend/metal/kernels/erf.h", "stackoverflow.com/questions/35148198"),
-                                                 (MATH, "erfinv")]),
     ],
     "mlx-swift-lm": [
         ("mlx-vlm, in mlx-swift-lm", "mlx-vlm-LICENSE", "MIT", [("Libraries/MLXLMCommon/InterpolationUtils.swift", "Blaizzy/mlx-vlm"),
@@ -125,8 +123,6 @@ def kind(text):
         return "BSD-3-Clause" if "Neither the name" in text else "BSD-2-Clause"
     if "Permission is granted to anyone to use this software for any purpose" in text:
         return "Zlib"
-    if "Attribution-ShareAlike" in text:
-        return "CC-BY-SA"
     return "notice"
 
 
@@ -134,8 +130,7 @@ def check_whole(text, where):
     """Stops when a licence text lacks its last part: a notice cut short by a reformatted header would still name its
     licence and its authors."""
     ends = {"MIT": ["THE SOFTWARE IS PROVIDED", "OTHER DEALINGS IN"], "BSD-2-Clause": ["SUCH DAMAGE"],
-            "BSD-3-Clause": ["SUCH DAMAGE"], "Zlib": ["may not be removed or altered"],
-            "CC-BY-SA": ["https://creativecommons.org/licenses/by-sa/4.0/"]}
+            "BSD-3-Clause": ["SUCH DAMAGE"], "Zlib": ["may not be removed or altered"]}
     licence = kind(text)
     needed = ends.get(licence, [])
     text = " ".join(text.split())
