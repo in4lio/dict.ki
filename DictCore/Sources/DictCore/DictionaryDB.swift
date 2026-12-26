@@ -293,8 +293,12 @@ public final class DictionaryDB: @unchecked Sendable {
     /// The release of the dictionary, as the GitHub release `dictionary-<release>` and the folder of its sources index
     /// on the website are named: "2026-12-11", or "2026-12-11.2" for a second release that day. Every build for a
     /// release writes it into `meta`; only the first release, published before the key existed, lacks it, and
-    /// `scripts/archive-for-app-store.sh` lets that database ship only as the very file it published.
-    public var release: String { meta("release") ?? Self.firstRelease }
+    /// `scripts/archive-for-app-store.sh` lets that database ship only as the very file it published. A development
+    /// build writes an empty value: it belongs to no release, and nil keeps the app from linking into one.
+    public var release: String? {
+        guard let value = meta("release") else { return Self.firstRelease }
+        return value.isEmpty ? nil : value
+    }
     public static let firstRelease = "2026-12-11"
 
     public func meta(_ key: String) -> String? {

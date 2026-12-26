@@ -17,7 +17,11 @@ The file is not kept in git: some notices name their authors' e-mail addresses, 
 (scripts/check-public.sh). It is built before every build of the app, as scripts/install-on-iphone.sh and
 scripts/archive-for-app-store.sh do, from the checkouts the build uses.
 
-    /usr/bin/python3 -I scripts/make-licenses.py [checkouts folder]
+    /usr/bin/python3 -I scripts/make-licenses.py [checkouts folder] [--release]
+
+A notice of scripts/third-party/ that upstream heads with its author's e-mail address is kept here without it; the full
+text lies in private/third-party/ under the same name and is used when present. --release, as the archive for the App
+Store passes it, requires those full texts.
 
 The checkouts folder defaults to .xcbuild-app/SourcePackages/checkouts, then .xcbuild-sim/SourcePackages/checkouts.
 """
@@ -95,6 +99,10 @@ NLOHMANN_ABSEIL_NOTE = ("The code JSON for Modern C++ takes from Google Abseil (
 # (scripts/third-party/README.md). A source that no longer names its project stops the script, so that the notice is
 # looked at again.
 THIRD_PARTY = ROOT / "scripts/third-party"
+# The full upstream notices of the ones kept here without their e-mail address, and the address pattern they differ by.
+FULL_THIRD_PARTY = ROOT / "private/third-party"
+WITH_ADDRESS = {"fastermath-NOTICE"}
+ADDRESS = re.compile(r" <[^<>@\s]+@[^<>\s]+>")
 MATH = "Source/Cmlx/mlx/mlx/backend/cpu/simd/math.h"
 # MLX says that fastermath and the NEON math took their algorithms and constants from Cephes.
 CEPHES = ("The algorithms and constants of this code come from the Cephes Math Library by Stephen L. Moshier "
@@ -195,9 +203,28 @@ def git(checkout, *args):
     return result.stdout
 
 
+RELEASE = "--release" in sys.argv[1:]
+ARGS = [a for a in sys.argv[1:] if a != "--release"]
+
+
+def third_party_text(file_name):
+    text = read(THIRD_PARTY / file_name)
+    if file_name not in WITH_ADDRESS:
+        return text
+    full = FULL_THIRD_PARTY / file_name
+    if not full.is_file():
+        if RELEASE:
+            stop(f"{full.relative_to(ROOT)} is missing: a release ships the notice with its author's address, as upstream has it")
+        return text
+    full_text = read(full)
+    if full_text == text or ADDRESS.sub("", full_text) != text:
+        stop(f"{full.relative_to(ROOT)} is not scripts/third-party/{file_name} with the author's address")
+    return full_text
+
+
 def checkouts_folder():
-    if len(sys.argv) > 1:
-        return pathlib.Path(sys.argv[1])
+    if ARGS:
+        return pathlib.Path(ARGS[0])
     for candidate in (".xcbuild-app", ".xcbuild-sim"):
         folder = ROOT / candidate / "SourcePackages/checkouts"
         if folder.is_dir():
@@ -291,7 +318,7 @@ def main():
             for relative, phrase in sources:
                 if phrase not in read(checkout / relative):
                     stop(f"{relative} no longer names “{phrase}”: check whether the notice {file_name} is still needed")
-            text = read(THIRD_PARTY / file_name)
+            text = third_party_text(file_name)
             if kind(text) != licence_kind:
                 stop(f"{file_name} reads as {kind(text)}, not {licence_kind}")
             check_whole(text, f"{name}: {title}")

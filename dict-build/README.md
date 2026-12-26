@@ -1,7 +1,7 @@
 # Building the dictionary and sources index
 
 Run these commands from the repository root with the local dumps under `dict-build/raw/`.
-A development build uses the available sources and writes no release keys.
+A development build uses the available sources and writes an empty `release`: it belongs to no release, the app shows no Sources link for it, and the packer and the App Store archive refuse it.
 
 ```sh
 /usr/bin/python3 -I dict-build/build_dict.py

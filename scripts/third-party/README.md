@@ -9,7 +9,7 @@ puts these texts on the app's page "Licences and sources", beside the package th
 | `pytorch-LICENSE` | PyTorch | MLX: `fp8.h`, `hypot` in `utils.h`, an approximation in `backend/cpu/simd/math.h` | `LICENSE` at a82aae9 (the revisions e3643e1 and abf2898 that MLX also names differ in one year of one line) |
 | `numpy-LICENSE.txt` | NumPy | MLX: `einsum.cpp` | `LICENSE.txt` at 1d49c7f |
 | `opt_einsum-LICENSE` | opt_einsum | MLX: `einsum.cpp`, through NumPy | `LICENSE` on main |
-| `fastermath-NOTICE` | fastermath | MLX: `exp` in `backend/cpu/simd/math.h` | the notice at the head of `src/exp.c`; its author's e-mail address is left out, since this repository takes none |
+| `fastermath-NOTICE` | fastermath | MLX: `exp` in `backend/cpu/simd/math.h` | the notice at the head of `src/exp.c` without its author's e-mail address, since this repository takes none; the full text is in `private/third-party/` and goes into the app (`--release` requires it) |
 | `neon_mathfun-NOTICE` | Julien Pommier's NEON math, in simd_utils | MLX: `sincos` in `backend/cpu/simd/math.h` | the notice in `neon_mathfun.h` at 3c1433a |
 | `mlx-vlm-LICENSE` | mlx-vlm | mlx-swift-lm: `InterpolationUtils.swift`, `MTPSpeculativeTokenIterator.swift` | `LICENSE` at d49d428 |
 | `supervised-lda-LICENSE` | supervised-lda | MLX: the loader of NumPy files, `io/load.cpp` | `LICENSE` on master |

@@ -84,6 +84,16 @@ def quotation_keys():
     return keys
 
 
+# A sentence that names its author, work or publication in brackets at the end is a quotation too, even where
+# Wiktionary gives no reference: "… (Bertolt Brecht)", "… (aus: SPIEGEL ONLINE, …)", "… (Lied)".
+ATTRIBUTED = re.compile(r'\((?:[^()]*\b(?:von|nach|aus|Zitat|Buchtitel|Lied|Song|Film|Roman)\b[^()]*|'
+                        r'[A-ZÄÖÜ][a-zäöüß]+(?: [A-ZÄÖÜ]\.)*(?: [A-ZÄÖÜ][a-zäöüß\-]+)+)\)\s*$')
+
+
+def is_quotation(text, keys):
+    return norm_de(clean(text)) in keys or bool(ATTRIBUTED.search(clean(text)))
+
+
 def write_tsv(name, header, rows):
     with open(os.path.join(HERE, name), 'w', encoding='utf-8', newline='') as f:
         w = csv.writer(f, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_NONE, quotechar=None)
@@ -96,7 +106,7 @@ def write_sentences(name, header, rows):
     column = header.index('de' if name == 'examples' else 'example_de')
     public, quotes = [], []
     for row in rows:
-        target = quotes if norm_de(clean(row[column])) in keys else public
+        target = quotes if is_quotation(row[column], keys) else public
         target.append(row)
     write_tsv(name + '.tsv', header, public)
     private = name + '-quotes.tsv'

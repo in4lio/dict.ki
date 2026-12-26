@@ -38,16 +38,16 @@ SOURCES = [
     {'key': 'dewikt', 'name': 'German Wiktionary (de.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
      'url': 'https://kaikki.org/dewiktionary/Deutsch/kaikki.org-dictionary-Deutsch.jsonl.gz',
      'path': 'raw/dewiktionary-de/kaikki.org-dictionary-Deutsch.jsonl.gz',
-     'licence': 'CC BY-SA 4.0 and GFDL (Wiktionary content licence)'},
+     'licence': 'CC BY-SA 4.0 (Wiktionary content licence)'},
     {'key': 'enwikt', 'name': 'English Wiktionary (en.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
      'url': 'https://kaikki.org/dictionary/German/kaikki.org-dictionary-German.jsonl.gz',
      'path': 'raw/enwiktionary-de/kaikki.org-dictionary-German.jsonl.gz',
-     'licence': 'CC BY-SA 4.0 and GFDL (Wiktionary content licence)'},
+     'licence': 'CC BY-SA 4.0 (Wiktionary content licence)'},
     {'key': 'ruwikt', 'name': 'Russian Wiktionary (ru.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
      'url': 'https://kaikki.org/ruwiktionary/%D0%9D%D0%B5%D0%BC%D0%B5%D1%86%D0%BA%D0%B8%D0%B9/'
             'kaikki.org-dictionary-%D0%9D%D0%B5%D0%BC%D0%B5%D1%86%D0%BA%D0%B8%D0%B9.jsonl.gz',
      'path': 'raw/ruwiktionary-de/kaikki.org-dictionary-Nemeckij.jsonl.gz',
-     'licence': 'CC BY-SA 4.0 and GFDL (Wiktionary content licence)'},
+     'licence': 'CC BY-SA 4.0 (Wiktionary content licence)'},
     {'key': 'freq', 'name': 'FrequencyWords (hermitdave), German 50k list from OpenSubtitles 2018',
      'url': 'https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/de/de_50k.txt',
      'path': 'raw/frequencywords-de/de_50k.txt',
@@ -2219,8 +2219,10 @@ def build_database(out_dir, release):
             'attribution': ATTRIBUTION,
             'counts': json.dumps(counts, ensure_ascii=False),
             'schema_version': '1'}
+    # A development build is of no release: an empty value keeps the app from linking its entry ids into the sources
+    # index of one (DictionaryDB.release), and the archive for the App Store refuses it.
+    meta['release'] = release or ''
     if release:
-        meta['release'] = release
         meta['sources_url'] = 'https://mobiusprompt.com/dict.ki/sources/%s/' % release
     db.executemany('INSERT INTO meta VALUES (?,?)', sorted(meta.items()))
     db.commit()

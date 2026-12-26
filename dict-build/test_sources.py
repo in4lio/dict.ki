@@ -108,7 +108,7 @@ class SourcesTest(unittest.TestCase):
         tool = root / 'sources_release.py'
         command = (tool, '--db', db, '--sources', out / 'sources', '--out', out / 'a.zip')
         self.cli(root / 'build_dict.py')
-        self.cli(*command, '--release', '2026-12-11', error='missing meta.release')
+        self.cli(*command, '--release', '2026-12-11', error='a development build')
         self.cli(root / 'build_dict.py', '--release', RELEASE)
         self.cli(*command, '--release', '2026-12-26', error='does not match')
         self.cli(*command, '--release', RELEASE)

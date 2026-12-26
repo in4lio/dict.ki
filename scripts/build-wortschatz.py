@@ -894,7 +894,7 @@ def read_licence(folder):
         if not colon or key.strip() not in ('name', 'url', 'text') or key.strip() in licence or not value.strip():
             sys.exit('%s: expected the lines "name: ...", "url: ..." and "text: ...", each once' % os.path.relpath(path, REPO))
         licence[key.strip()] = value.strip()
-    if len(licence) != 3 or not licence['url'].startswith('https://'):
+    if len(licence) != 3 or not re.fullmatch(r'https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/\S*)?', licence['url']):
         sys.exit('%s: expected the lines "name: ...", "url: https://..." and "text: ..."' % os.path.relpath(path, REPO))
     return licence
 

@@ -31,6 +31,8 @@ def package(archive, release, db_path, sources):
     if row is None:
         if (release, digest) != SHIPPED:
             raise ValueError('missing meta.release: only the pinned database with --release 2026-12-11 is accepted')
+    elif not row[0]:
+        raise ValueError('a development build (empty meta.release) belongs to no release; build with --release')
     else:
         if release is not None and release != row[0]:
             raise ValueError('requested release does not match meta.release')

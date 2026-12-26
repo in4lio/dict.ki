@@ -51,7 +51,9 @@ The data files `dict-build/ai/*.tsv` (glosses, translations of examples and expr
 built. They are adaptations of Wiktionary content and are shared under CC BY-SA 4.0 as well. No person has reviewed
 them line by line. The model itself marked 779 lines as unsure, with `(?)`. The model's translations of quotations are
 not kept in this repository: they belong with the quotations, inside the dictionary. In the app every text a model
-prepared carries a small mark, and the answers of the model on the phone stand in blocks headed "Model".
+prepared carries a small mark. The answers of the model on the phone stand in blocks headed "Model", and a translation
+it writes into a dictionary block carries the same mark, while the line under the question field names the model in
+use.
 
 ## Word sets
 
@@ -81,14 +83,15 @@ its publisher.
 [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm),
 [swift-huggingface](https://github.com/huggingface/swift-huggingface) and
 [swift-transformers](https://github.com/huggingface/swift-transformers), and through them on further packages, under
-MIT, Apache 2.0, BSD and zlib licences. The page lists every package the build resolves, including two that put no
-code into the app: swift-syntax runs at build time for macros, and swift-asn1 serves swift-crypto. Some of them carry code of other projects inside: MLX in mlx-swift has
-PocketFFT, {fmt}, JSON for Modern C++, metal-cpp and smaller pieces from V8, Thrust and others, and mlx-swift-lm has
-XGrammar with picojson and DLPack. JSON for Modern C++ carries a piece of Google Abseil under Apache 2.0. Some code is
-adapted from PyTorch, NumPy, opt_einsum, fastermath, Julien Pommier's NEON math and mlx-vlm, whose licences the
-packages do not carry, and the last two took their algorithms from the Cephes Math Library. Their texts are in `scripts/third-party/`. The app's
-page "Licences and sources" shows their licence and notice texts in full. `scripts/make-licenses.py` collects them
-from the packages before every scripted release build and stops when a notice is not where it was.
+MIT, Apache 2.0, BSD and zlib licences. The page lists every package the build resolves, including two that put no code
+into the app: swift-syntax runs at build time for macros, and swift-asn1 serves swift-crypto. Some of them carry code of
+other projects inside: MLX in mlx-swift has PocketFFT, {fmt}, JSON for Modern C++, metal-cpp and smaller pieces from V8,
+Thrust and others, and mlx-swift-lm has XGrammar with picojson and DLPack. JSON for Modern C++ carries a piece of Google
+Abseil under Apache 2.0. Some code is adapted from PyTorch, NumPy, opt_einsum, fastermath, Julien Pommier's NEON math
+and mlx-vlm, whose licences the packages do not carry; fastermath and the NEON math took their algorithms from the
+Cephes Math Library. Their texts are in `scripts/third-party/`. The app's page "Licences and sources" shows their
+licence and notice texts in full. `scripts/make-licenses.py` collects them from the packages before every scripted
+release build and stops when a notice is not where it was.
 
 ## App icon
 
