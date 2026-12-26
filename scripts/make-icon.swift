@@ -97,8 +97,10 @@ guard (CTFontCopyPostScriptName(letterFont) as String) == face else {
 }
 var characters = Array("ä".utf16)
 var glyphs = [CGGlyph](repeating: 0, count: characters.count)
-CTFontGetGlyphsForCharacters(letterFont, &characters, &glyphs, characters.count)
-let thin = CTFontCreatePathForGlyph(letterFont, glyphs[0], nil)!
+guard CTFontGetGlyphsForCharacters(letterFont, &characters, &glyphs, characters.count), glyphs[0] != 0,
+      let thin = CTFontCreatePathForGlyph(letterFont, glyphs[0], nil) else {
+    print("Inter SemiBold has no outline for “ä”: is the font file whole?"); exit(1)
+}
 // A 10-point outline with sharp corners brings SemiBold to the weight of the bold letter the icon had.
 let outline = thin.union(thin.copy(strokingWithWidth: 10, lineCap: .butt, lineJoin: .miter, miterLimit: 4))
 let bounds = outline.boundingBoxOfPath

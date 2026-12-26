@@ -36,8 +36,14 @@ if [[ $BUILD == 1 ]]; then
   # build uses: the packages are resolved first, then the texts collected.
   xcodebuild -resolvePackageDependencies -project DictKI.xcodeproj -scheme DictKI -derivedDataPath .xcbuild-app >/dev/null
   /usr/bin/python3 -I scripts/make-licenses.py .xcbuild-app/SourcePackages/checkouts
-  xcodebuild -project DictKI.xcodeproj -scheme DictKI -configuration Release \
-    -destination 'generic/platform=iOS' -derivedDataPath .xcbuild-app \
-    -skipMacroValidation -skipPackagePluginValidation -allowProvisioningUpdates $TEAM build | grep -E "error:|BUILD" || true
+  # A failed build stops here, so that the app of an earlier build is never installed in its place.
+  LOG=.xcbuild-app/build.log
+  if ! xcodebuild -project DictKI.xcodeproj -scheme DictKI -configuration Release \
+      -destination 'generic/platform=iOS' -derivedDataPath .xcbuild-app \
+      -skipMacroValidation -skipPackagePluginValidation -allowProvisioningUpdates $TEAM build >"$LOG" 2>&1; then
+    grep -E "error:" "$LOG" | head -20
+    echo "The build failed: $LOG"; exit 1
+  fi
+  echo "** BUILD SUCCEEDED **"
 fi
 xcrun devicectl device install app --device "$DEVICE" .xcbuild-app/Build/Products/Release-iphoneos/DictKI.app

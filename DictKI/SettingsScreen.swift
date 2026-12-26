@@ -2,6 +2,11 @@ import DictCore
 import SwiftUI
 
 struct SettingsScreen: View {
+    /// The privacy policy, on the app's page beside the catalog of word sets. The App Store page links to it too.
+    static let privacyPolicy = URL(string: "https://mobiusprompt.com/dict.ki/privacy.html")!
+    /// The last row of the page, for `-autosettingsabout`.
+    private static let lastRow = "settings.last"
+
     @Environment(AppModel.self) private var model
     @Environment(TrainerModel.self) private var trainer
     @Environment(SetCatalog.self) private var catalog
@@ -84,6 +89,10 @@ struct SettingsScreen: View {
                         }
                         // the dictionary's licence in full, the word sets', the models', and the libraries' texts
                         NavigationLink(model.t("Лицензии и источники", "Licences and sources")) { LicensesScreen() }
+                        // Apple wants the privacy policy reachable inside the app too, not only from the App Store page
+                        // (guideline 5.1.1). It opens in the browser.
+                        Link(model.t("Политика конфиденциальности", "Privacy policy"), destination: Self.privacyPolicy).tint(theme.tint)
+                            .id(Self.lastRow)
                     }
                     .listRowBackground(theme.surface)
                 }
@@ -158,6 +167,10 @@ struct SettingsScreen: View {
                     }
                     if ProcessInfo.processInfo.arguments.contains("-autosettingsfooter"), let first = model.listedModels.first {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { proxy.scrollTo(first.id, anchor: .bottom) }
+                    }
+                    // `-autosettingsabout` scrolls to the end of the page, "About the dictionary".
+                    if ProcessInfo.processInfo.arguments.contains("-autosettingsabout") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { proxy.scrollTo(Self.lastRow, anchor: .bottom) }
                     }
                 }
             }
