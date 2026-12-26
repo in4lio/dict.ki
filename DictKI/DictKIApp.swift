@@ -83,6 +83,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   -autosetsadd          with -autosettings: open the choice of a file of a set
 ///   -autosettingssets     with -autosettings: scroll to the word sets
 ///   -autosettingsfooter   with -autosettings: scroll to the footer of the word sets
+///   -autosettingsabout    with -autosettings: scroll to the end, "About the dictionary"
+///   -autosettingslicenses with -autosettings: open the page "Licences and sources"
 ///   -autoimport <file>    open a file of a word set, as Files or AirDrop would; an alert says what became of it
 ///   -autoimportok         close the alert about an opened file of a set after two seconds, as a tap on OK would
 ///   -autolink <address>   open a link to sets ("https://mobiusprompt.com/dict.ki/link/<name>/") as a tap on it would;

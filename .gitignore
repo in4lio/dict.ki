@@ -2,6 +2,7 @@
 .xcbuild/
 .xcbuild-app/
 .xcbuild-sim/
+.xcbuild-archive/
 build/
 .build/
 .swiftpm/

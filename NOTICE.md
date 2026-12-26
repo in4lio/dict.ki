@@ -23,9 +23,12 @@ made with Wiktextract: Tatu Ylonen, "Wiktextract: Wiktionary as Machine-Readable
 the 13th Conference on Language Resources and Evaluation (LREC), pp. 1317-1325, Marseille, 20-25 June 2022.
 
 Wiktionary text is available under the Creative Commons Attribution-ShareAlike 4.0 licence
-(https://creativecommons.org/licenses/by-sa/4.0/) and the GNU Free Documentation License. The built dictionary is an
-adaptation of those works and is shared under CC BY-SA 4.0. The same attribution is stored inside the database
-(table `meta`).
+(https://creativecommons.org/licenses/by-sa/4.0/) and the GNU Free Documentation License. Its entries were written by
+Wiktionary's contributors. Each entry of the dictionary is made from the Wiktionary entries of the same title in one,
+two or all three Wiktionaries, such as `https://de.wiktionary.org/wiki/Arbeit`. Some forms and spellings come from the
+pages of those forms. The history of each page lists its authors. The
+built dictionary is an adaptation of those works and is shared under CC BY-SA 4.0. A shorter attribution is stored
+inside the database (table `meta`).
 
 The built database, as the app ships it, is published under CC BY-SA 4.0 as the release
 [dictionary-2026-12-11](https://github.com/in4lio/dict.ki/releases/tag/dictionary-2026-12-11) of this repository
@@ -47,17 +50,23 @@ fields, word forms and wrong answers among them, are taken from the dictionary.
 
 ## Language models
 
-The app can use the system's on-device model or download an open model to the phone from Hugging Face
-(mlx-community): Gemma 4 E4B and E2B by Google, Qwen 3 4B and Qwen 3.5 2B by Alibaba Cloud, all under Apache 2.0. No
-model weights are part of this repository or of the app. Each model comes under its own terms from its publisher.
+The app can use the system's on-device model or download an open model to the phone from Hugging Face: Gemma 4 E4B
+and E2B by Google, Qwen 3 4B and Qwen 3.5 2B by Alibaba Cloud, all under Apache 2.0 on their publishers' model cards.
+The app downloads their MLX versions made by the mlx-community. No model weights are part of this repository or of the
+app. Each model comes under its own terms from its publisher.
 
 ## Swift packages
 
 `DictCore` depends on [mlx-swift-lm](https://github.com/ml-explore/mlx-swift-lm),
 [swift-huggingface](https://github.com/huggingface/swift-huggingface) and
 [swift-transformers](https://github.com/huggingface/swift-transformers), and through them on further packages, under
-MIT, Apache 2.0 and BSD licences. The app's page "Licences and sources" shows the full licence texts of every library
-compiled into it. `scripts/make-licenses.py` collects them from the packages before each build.
+MIT, Apache 2.0, BSD and zlib licences. Some of them carry code of other projects inside: MLX in mlx-swift has
+PocketFFT, {fmt}, JSON for Modern C++, metal-cpp and smaller pieces from V8, Thrust and others, and mlx-swift-lm has
+XGrammar with picojson and DLPack. Some code is adapted from PyTorch, NumPy, opt_einsum, fastermath, Julien Pommier's
+NEON math, Stack Overflow answers and mlx-vlm, whose licences the packages do not carry. Their texts are in
+`scripts/third-party/`. The app's page "Licences and sources" shows their licence and notice texts, in full except for
+the Stack Overflow answers, whose licence it links to. `scripts/make-licenses.py` collects them from the packages
+before each build and stops when a notice is not where it was.
 
 ## App icon
 
