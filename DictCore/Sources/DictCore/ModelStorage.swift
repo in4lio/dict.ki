@@ -113,11 +113,12 @@ public enum ModelStorage {
     /// Joins `old` to `new` when both hold something. A model only `old` has moves. Of a model both have, `new` keeps
     /// a copy that is whole (`whole`), its own or else the one from `old`, and the other copy goes; when neither is
     /// whole, both stay as they are (the second review, 19 December 2026: one revision cut short must not push out
-    /// another that is whole), but for the files of an open model's commit, which are brought together in `new`
-    /// (`gather`). Whole is the copy the app can load: for an open model, the one with its commit. The lock files and
-    /// the library's notes on each commit (`.metadata`) join the same way one level down: they are named after the
-    /// model and the commit they belong to. Anything else both hold stays, and so does what cannot move, for the next
-    /// launch. Returns whether `old` is gone.
+    /// another that is whole), and `new` gets links to the files of an open model's commit that only `old` holds
+    /// (`gather`). The copy in `old` goes only when it has no file that `new` lacks (`holdsNothingMore`): the files of
+    /// another commit are not the app's to clear away (the second review of 26 December 2026). Whole is the copy the
+    /// app can load: for an open model, the one with its commit. The lock files and the library's notes on each commit
+    /// (`.metadata`) join the same way one level down: they are named after the model and the commit they belong to.
+    /// Anything else both hold stays, and so does what cannot move, for the next launch. Returns whether `old` is gone.
     static func merge(_ old: URL, into new: URL) -> Bool {
         let fm = FileManager.default
         guard case .names(let names) = list(old) else { return false }
@@ -128,12 +129,11 @@ public enum ModelStorage {
                 try? fm.moveItem(at: from, to: to)
             } else if name.hasPrefix("models--") {
                 if whole(to) {
-                    try? fm.removeItem(at: from)
+                    if holdsNothingMore(from, than: to) { try? fm.removeItem(at: from) }
                 } else if whole(from), (try? fm.removeItem(at: to)) != nil {
                     try? fm.moveItem(at: from, to: to)
                 } else if let manifest = pinnedFolders[name] {
                     gather(manifest, from: from, into: to)
-                    if whole(to) || holdsNoFiles(from) { try? fm.removeItem(at: from) }
                 }
             } else if name == ".locks" || name == ".metadata" {
                 join(from, into: to)
@@ -143,80 +143,49 @@ public enum ModelStorage {
         return kind(old) == nil
     }
 
-    /// Brings the files of an open model's commit together in `new`, the folder the library uses, when neither folder
-    /// holds them all: each file of the list (`SnapshotManifest`) that `old` holds and `new` does not moves, a linked
-    /// one with what it links to in `blobs/` and the same link, a real one as it is; one that both hold goes from
-    /// `old`. A download whose small files lay in one folder while the system delivered its weights into the other
-    /// ended with a model split between the two, which no launch could load, though everything was on the phone (the
-    /// review of 26 December 2026). It runs at launch, before any download is gone on with. What cannot move stays for
-    /// the next launch.
+    /// Gives `new`, the folder the library uses, the files of an open model's commit that it lacks and `old` holds,
+    /// when neither folder holds them all: a download whose small files lay in one folder while the system delivered
+    /// its weights into the other ended with a model split between the two, which no launch could load, though
+    /// everything was on the phone (the review of 26 December 2026).
+    ///
+    /// Each file comes as a hard link to the file in `old`: it takes no room and no time, and `old` is not touched,
+    /// so nothing can be lost, whenever the app is ended (the first form moved the files, and an app ended between two
+    /// steps left weights that neither folder showed; the second review of that day). The link is made under another
+    /// name and then takes the place of the entry in one step, so the entry is the old one or a whole file, never
+    /// half of one. Only the entry in the snapshot folder of the commit is replaced, and only one that is not the
+    /// commit's file (`SnapshotManifest.holds`): no file in `blobs/` and no other snapshot is looked at. What cannot
+    /// be linked stays lacking, and the download fetches it. `old` goes at a later launch, by the rule for a model
+    /// that is whole in `new` (`merge`), or when the model is deleted.
     private static func gather(_ manifest: SnapshotManifest, from old: URL, into new: URL) {
         let fm = FileManager.default
         let source = old.appendingPathComponent("snapshots").appendingPathComponent(manifest.commit)
         let target = new.appendingPathComponent("snapshots").appendingPathComponent(manifest.commit)
-        let blobs = old.appendingPathComponent("blobs").standardizedFileURL
-        var moved: [String] = []
-        for file in manifest.files where manifest.holds(file, in: source) {
-            let from = source.appendingPathComponent(file.name)
-            let to = target.appendingPathComponent(file.name)
-            // What a link as the library makes it leads to: a file in the model's own `blobs/`.
-            var blob: URL?
-            let link = try? fm.destinationOfSymbolicLink(atPath: from.path)
-            if let link {
-                let linked = source.appendingPathComponent(link).standardizedFileURL
-                guard !link.hasPrefix("/"), linked.deletingLastPathComponent().path == blobs.path else { continue }
-                blob = linked
-            }
+        var linked: [String] = []
+        for file in manifest.files where !manifest.holds(file, in: target) && manifest.holds(file, in: source) {
+            let entry = target.appendingPathComponent(file.name)
+            let staged = target.appendingPathComponent(".\(file.name).gathered")
             do {
-                if manifest.holds(file, in: target) {
-                    // `new` has the file: the copy in `old` is of no use.
-                    if let blob { try fm.removeItem(at: blob) }
-                    try fm.removeItem(at: from)
-                    continue
-                }
                 try fm.createDirectory(at: target, withIntermediateDirectories: true)
-                if kind(to) != nil { try fm.removeItem(at: to) }
-                if let link, let blob {
-                    let place = new.appendingPathComponent("blobs").appendingPathComponent(blob.lastPathComponent)
-                    try fm.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    // A file of that name and size there is the same file: another commit in `new` may link to it.
-                    if fileSize(place) == file.size {
-                        try fm.removeItem(at: blob)
-                    } else {
-                        if kind(place) != nil { try fm.removeItem(at: place) }
-                        try fm.moveItem(at: blob, to: place)
-                    }
-                    try fm.createSymbolicLink(atPath: to.path, withDestinationPath: link)
-                    try? fm.removeItem(at: from)
-                } else {
-                    try fm.moveItem(at: from, to: to)
-                }
-                moved.append(file.name)
+                // What a launch that was ended here left.
+                try? fm.removeItem(at: staged)
+                try fm.linkItem(at: source.appendingPathComponent(file.name).resolvingSymlinksInPath(), to: staged)
+                guard rename(staged.path, entry.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+                linked.append(file.name)
             } catch {
-                ModelLog.note("models: \(file.name) of \(manifest.repo) stays in the caches: \(error.localizedDescription)")
+                try? fm.removeItem(at: staged)
+                ModelLog.note("models: \(file.name) of \(manifest.repo) is not linked from the caches: \(error.localizedDescription)")
             }
         }
-        if !moved.isEmpty { ModelLog.note("models: brought together in the app's folder, of \(manifest.repo): \(moved)") }
+        if !linked.isEmpty { ModelLog.note("models: linked from the caches into the app's folder, of \(manifest.repo): \(linked)") }
     }
 
-    /// The size of a regular file, a link not followed; nil when it is none.
-    private static func fileSize(_ url: URL) -> Int64? {
-        guard kind(url) == .typeRegular else { return nil }
-        return ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value
-    }
-
-    /// Whether the folder of a model holds no file any more, only folders and the names of its branches: what is left
-    /// of a copy once its files were brought together in the other folder.
-    private static func holdsNoFiles(_ repo: URL) -> Bool {
-        guard let items = FileManager.default.enumerator(at: repo, includingPropertiesForKeys: [.isDirectoryKey]) else { return false }
-        for case let item as URL in items {
-            if item.lastPathComponent == "refs", (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                items.skipDescendants()
-            } else if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true {
-                return false
-            }
-        }
-        return true
+    /// Whether every file in the snapshots of `old`, a model's folder, is in those of `new` too: then nothing is lost
+    /// with `old`. A file `new` has as a link that leads nowhere is not there.
+    private static func holdsNothingMore(_ old: URL, than new: URL) -> Bool {
+        let fm = FileManager.default
+        let snapshots = old.appendingPathComponent("snapshots")
+        guard let entries = try? fm.subpathsOfDirectory(atPath: snapshots.path) else { return kind(snapshots) == nil }
+        return entries.allSatisfy { fm.fileExists(atPath: new.appendingPathComponent("snapshots").appendingPathComponent($0).path) }
     }
 
     /// Moves into `new` what `old` holds and `new` lacks, a level at a time, and removes from `old` what both hold.

@@ -16,9 +16,9 @@ public struct PendingDownload: Codable, Sendable {
     /// At a launch nothing of it was under way and its files were not complete. The system may still hand over the
     /// end of its download in that run; at the next launch the record goes.
     public var foundIdle = false
-    /// The commit of the model's repository the download is of: the one the app loaded when it began. A record of
-    /// another commit than the app loads now is about files the app no longer takes, so what was agreed for it is
-    /// void (`RecordStanding`). Nil in a record a build before 26 December 2026 kept.
+    /// The commit of the model's repository the download is of: the one the app loaded when it began. Nil in a
+    /// record a build before 26 December 2026 kept. Only a record of the commit the app loads now may choose its model
+    /// and have others deleted (`takenUp`).
     public var commit: String?
 
     public init(agreed: [ModelChoice], previous: ModelChoice, choose: Bool, commit: String?) {
@@ -36,29 +36,28 @@ public struct PendingDownload: Codable, Sendable {
         commit = try c.decodeIfPresent(String.self, forKey: .commit)
     }
 
-    /// The record as a launch takes it up; nil when it goes. A record of another commit goes: nothing is chosen and
-    /// nothing deleted for a download of files the app does not load. One whose model was chosen already and waits for
-    /// its first answer stays without its agreement, so that the model chosen before can still come back when the
-    /// model does not answer.
-    public func takenUp(_ standing: RecordStanding, pin: String?) -> PendingDownload? {
+    /// The record as a launch takes it up for the commit the app loads now (`pin`). A record of that commit stands as
+    /// it is. Any other one, of another commit or of none, loses what it could decide: it chooses no model and has no
+    /// model deleted. It stays, so that its download shows on its row and goes on, and so that the model chosen before
+    /// can come back when a model chosen already does not answer.
+    ///
+    /// These records named the model alone, and a download of another commit could choose the model and delete the
+    /// models agreed for it once the new commit happened to be on the phone in full (the review of 26 December 2026).
+    /// The first answer to that guessed the commit of an unnamed record from what was on the phone, and could guess
+    /// wrong, and differently by the moment a download ended (the second review of that day). Nothing is guessed now.
+    public func takenUp(pin: String?) -> PendingDownload {
+        guard commit != pin else { return self }
         var record = self
-        switch standing {
-        case .current: return record
-        case .currentUnmarked:
-            record.commit = pin
-            return record
-        case .void:
-            guard settling else { return nil }
-            record.agreed = []
-            record.commit = pin
-            return record
-        }
+        record.agreed = []
+        record.choose = false
+        record.commit = pin
+        return record
     }
 }
 
 /// The learner's answer to the question of a download: the other models to delete for it and the ones to keep.
 /// Continue on a download that stopped goes on with it and does not ask again. It is an answer about a download of one
-/// commit (`commit`, as in `PendingDownload`): for a download of another commit the question is asked again.
+/// commit (`commit`, as in `PendingDownload`).
 public struct DownloadAnswer: Codable, Equatable, Sendable {
     public var replacing: [ModelChoice]
     public var keeping: [ModelChoice]
@@ -68,61 +67,10 @@ public struct DownloadAnswer: Codable, Equatable, Sendable {
         self.replacing = replacing; self.keeping = keeping; self.commit = commit
     }
 
-    /// The answer as a launch takes it up; nil when it goes, and Continue asks again.
-    public func takenUp(_ standing: RecordStanding, pin: String?) -> DownloadAnswer? {
-        var answer = self
-        switch standing {
-        case .current: return answer
-        case .currentUnmarked:
-            answer.commit = pin
-            return answer
-        case .void: return nil
-        }
-    }
-}
-
-/// What is on the phone of a model's downloads, for a record that an earlier build kept without its commit.
-public struct DownloadEvidence: Equatable, Sendable {
-    /// A download of the commit the app loads is with the system, or a pause of one is kept.
-    public var underWay = false
-    /// The snapshot folder of that commit holds a file of it.
-    public var pinnedSnapshot = false
-    /// A snapshot folder of another commit is there.
-    public var otherSnapshots = false
-    /// A download of another commit, or what one kept, was met in this run and retired.
-    public var retired = false
-
-    public init(underWay: Bool = false, pinnedSnapshot: Bool = false, otherSnapshots: Bool = false, retired: Bool = false) {
-        self.underWay = underWay; self.pinnedSnapshot = pinnedSnapshot; self.otherSnapshots = otherSnapshots; self.retired = retired
-    }
-}
-
-/// Whether what the app kept about a download of a model (`PendingDownload`, `DownloadAnswer`) is about the commit
-/// the app loads now. The downloads themselves were held to their commit, but these records named the model alone:
-/// a download of another commit, retired by the new build, could still choose the model and delete the models agreed
-/// for it, once the new commit happened to be on the phone in full (the review of 26 December 2026).
-public enum RecordStanding: Equatable, Sendable {
-    case current
-    /// Kept without its commit, and what is on the phone shows that it is of today's commit: it stands, and gets the
-    /// commit written into it.
-    case currentUnmarked
-    case void
-
-    /// A record with its commit stands when that is the commit the app loads (`pin`). One without stands only on
-    /// evidence: a download or a pause of today's commit is there, or the snapshot folder of today's commit holds
-    /// files and no other commit has a folder, so the files the download left can only be of today's commit. Not when
-    /// a download of another commit was just retired with nothing of today's under way: the record was its.
-    public init(recorded: String?, pin: String?, evidence: DownloadEvidence) {
-        guard let pin else { self = .void; return }
-        if let recorded {
-            self = recorded == pin ? .current : .void
-        } else if evidence.underWay {
-            self = .currentUnmarked
-        } else if evidence.retired {
-            self = .void
-        } else {
-            self = evidence.pinnedSnapshot && !evidence.otherSnapshots ? .currentUnmarked : .void
-        }
+    /// Whether the answer still says what becomes of each of `others`, for a download of the commit the app loads now
+    /// (`pin`). An answer of another commit, or of none, covers nothing: Continue asks again.
+    public func covers(_ others: [ModelChoice], pin: String?) -> Bool {
+        commit == pin && Set(others).isSubset(of: Set(replacing + keeping))
     }
 }
 
@@ -133,8 +81,11 @@ public enum RecordStanding: Equatable, Sendable {
 public enum ModelIssue: Equatable, Sendable {
     case memory(neededGB: Double, availableGB: Double)
     case space(neededGB: Double, freeGB: Double)
-    /// No connection to the server.
+    /// The system says that there is no connection to the internet.
     case offline
+    /// The server was not found or did not answer, or the connection to it was lost: that happens with a working
+    /// connection to the internet too, so the app does not say there is none (the second review of 26 December 2026).
+    case unreachable
     /// The download ended, and part of the model is still missing.
     case incomplete
     case other
@@ -147,7 +98,7 @@ public enum ModelIssue: Equatable, Sendable {
         } else if error is ModelProvider.Incomplete {
             self = .incomplete
         } else {
-            self = Self.isOffline(error) ? .offline : .other
+            self = Self.connection(error) ?? .other
         }
     }
 
@@ -167,6 +118,8 @@ public enum ModelIssue: Equatable, Sendable {
             return operation == .load ? text : (ru ? "Загрузка не удалась: " : "Download failed: ") + text
         case (.download, .offline):
             return ru ? "Загрузка не удалась: нет соединения с интернетом." : "Download failed: no internet connection."
+        case (.download, .unreachable):
+            return ru ? "Не удалось связаться с сервером загрузки. Попробуйте ещё раз." : "Couldn't reach the download server. Try again."
         case (.download, .incomplete):
             return ru ? "Загрузка не закончилась: модель скачалась не целиком. Проверьте интернет и попробуйте снова."
                       : "The download did not finish: part of the model is missing. Check the internet and try again."
@@ -181,17 +134,18 @@ public enum ModelIssue: Equatable, Sendable {
         }
     }
 
-    /// Whether an error says that the server could not be reached, itself or in what it wraps.
-    static func isOffline(_ error: Error) -> Bool {
-        let codes: Set<Int> = [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorCannotFindHost,
-                               NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed, NSURLErrorDataNotAllowed,
-                               NSURLErrorInternationalRoamingOff]
+    /// What an error says of the connection, itself or in what it wraps; nil when it is about something else.
+    static func connection(_ error: Error) -> ModelIssue? {
+        let offline: Set<Int> = [NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff]
+        let unreachable: Set<Int> = [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorCannotConnectToHost,
+                                     NSURLErrorNetworkConnectionLost]
         var next: NSError? = error as NSError
         for _ in 0..<5 {
-            guard let e = next else { return false }
-            if e.domain == NSURLErrorDomain, codes.contains(e.code) { return true }
+            guard let e = next else { return nil }
+            if e.domain == NSURLErrorDomain, offline.contains(e.code) { return .offline }
+            if e.domain == NSURLErrorDomain, unreachable.contains(e.code) { return .unreachable }
             next = e.userInfo[NSUnderlyingErrorKey] as? NSError
         }
-        return false
+        return nil
     }
 }

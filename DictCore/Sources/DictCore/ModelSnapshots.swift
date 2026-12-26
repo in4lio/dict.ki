@@ -12,11 +12,12 @@ import HuggingFace
 /// the download fetches the same files (`ModelProvider.fetch`), so it cannot end in a snapshot the check refuses.
 ///
 /// The files, as the loader reads them: the weights; `model.safetensors.index.json`, which names them and which the
-/// loader follows when it is there; `config.json`; `generation_config.json` where the commit has one (Gemma's names
-/// the tokens that end an answer); `tokenizer.json` and `tokenizer_config.json`; `chat_template.jinja` where the
-/// template is a file of its own (Qwen 3 keeps it in `tokenizer_config.json`). Without the template the library
-/// joins the messages as plain text, and the model answers to prompts it was never checked with. A file of the commit
-/// that the loader does not read (`vocab.json`, the image settings) is not asked for.
+/// loader follows when it is there; `config.json`; `generation_config.json` where the commit has one (Gemma's: the
+/// loader reads it when it is there, and the model was checked with it); `tokenizer.json` and
+/// `tokenizer_config.json`; `chat_template.jinja` where the template is a file of its own (Qwen 3 keeps it in
+/// `tokenizer_config.json`). Without the template the library joins the messages as plain text, and the model answers
+/// to prompts it was never checked with. A file of the commit that the loader does not read (`vocab.json`, the image
+/// settings) is not asked for.
 public struct SnapshotManifest: Sendable, Equatable {
     public struct File: Sendable, Equatable {
         public let name: String
@@ -98,20 +99,15 @@ public struct SnapshotManifest: Sendable, Equatable {
         return Set(index.weight_map.values)
     }
 
-    /// Removes from a snapshot folder the small files of the list that are there but are not the commit's own: of
-    /// another size, or an index that does not parse. The library takes any file it finds in the folder for
-    /// downloaded, so such a file would never be fetched again and the model would stay incomplete for ever. What a
-    /// removed link led to in `blobs/` goes with it. Called before the small files are fetched; whole files stay.
+    /// Removes from a snapshot folder the entries of the small files of the list that are there but are not the
+    /// commit's own: of another size, or an index that does not parse. The library takes any file it finds in the
+    /// folder for downloaded, so such a file would never be fetched again and the model would stay incomplete for ever.
+    /// The entry alone goes, a link or a real file. What a link led to stays where it is: a wrong link may lead to a
+    /// good file, the weights too, and the first form of this, which removed it, could delete them (the second review
+    /// of 26 December 2026). Called before the small files are fetched; whole files stay.
     public func removeBrokenSmallFiles(in folder: URL) {
-        let fm = FileManager.default
-        let blobs = folder.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("blobs").standardizedFileURL
         for file in smallFiles where !holds(file, in: folder) {
-            let entry = folder.appendingPathComponent(file.name)
-            if let target = try? fm.destinationOfSymbolicLink(atPath: entry.path), !target.hasPrefix("/") {
-                let blob = folder.appendingPathComponent(target).standardizedFileURL
-                if blob.deletingLastPathComponent().path == blobs.path { try? fm.removeItem(at: blob) }
-            }
-            try? fm.removeItem(at: entry)
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file.name))
         }
     }
 }

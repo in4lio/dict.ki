@@ -115,15 +115,13 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     private var finished: Set<Int> = []
     /// The bytes the current download of a file went on from, as the system reported them (`didResumeAtOffset`).
     private var resumedAt: [Job: Int64] = [:]
-    /// The tasks whose first report was held against the bytes their pause had (`endedForRoom`).
+    /// The tasks that were held to the free space again because they had fewer bytes than their pause (`endedForRoom`).
     private var roomChecked: Set<Int> = []
     /// Models being deleted, or deleted: nothing of their downloads is kept or put in place until a new download of
     /// the model begins.
     private var forgottenRepos: Set<String> = []
     /// Why the last download of a model's files failed, for a failure no one waited for (the app was not running).
     private var failures: [String: ModelIssue] = [:]
-    /// The models of which a download of another commit, or what one kept, was met in this run.
-    private var metAnother: Set<String> = []
     /// Told the model of a download no one waits for when it ends or begins anew (`onUnattended`).
     private var unattended: (@Sendable (String) -> Void)?
     private var eventsDone: (() -> Void)?
@@ -235,7 +233,6 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
                 guard isCurrent(ticket.job) else {
                     finished.insert(task.taskIdentifier)
                     retired.append(task)
-                    metAnother.insert(ticket.job.repo)
                     ModelLog.note("weights \(ticket.job.repo): a download of another commit under way, retired")
                     continue
                 }
@@ -253,7 +250,6 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
             for pause in pauses() {
                 if !isCurrent(pause.job) {
                     removePause(of: pause.job)
-                    metAnother.insert(pause.job.repo)
                     ModelLog.note("weights \(pause.job.repo): the pause of another commit goes, \(pause.received) bytes")
                 } else if running[pause.job] != nil || isPlaced(pause.job) {
                     removePause(of: pause.job)
@@ -286,7 +282,11 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     /// file under way, also one begun before the app was started anew, is joined; a download that stopped with a
     /// pause goes on from it. `progress` gets the bytes of this file downloaded so far. Cancelling the task that waits
     /// stops the download, and what the system has of it is kept as a pause.
-    public func download(_ job: Job, progress: @escaping @Sendable (Int64) -> Void) async throws {
+    ///
+    /// A download of the whole file begins only when the file fits in the free space (`fresh`); otherwise the call
+    /// ends with `NotEnoughSpace`. With `joining`, no download begins at all: the caller came for one that was under
+    /// way, and when that one has ended meanwhile without its file the call fails.
+    public func download(_ job: Job, joining: Bool = false, progress: @escaping @Sendable (Int64) -> Void) async throws {
         try Self.validate(job)
         guard isCurrent(job) else { throw Failure("not the commit the app loads: \(job.commit)") }
         if isPlaced(job) { return }
@@ -298,13 +298,13 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         if let bytes = lock.withLock({ received[job] }) { progress(bytes) }
         let token = UUID()
         try await withTaskCancellationHandler {
-            try await begin(job, token)
+            try await begin(job, token, joining: joining)
         } onCancel: {
             self.stopNow(job, token)
         }
     }
 
-    private func begin(_ job: Job, _ token: UUID) async throws {
+    private func begin(_ job: Job, _ token: UUID, joining: Bool) async throws {
         let session = currentSession()
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             // Under the lock, the reports of the delegate cannot come between finding no download and beginning one,
@@ -312,25 +312,27 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
             let start: (task: URLSessionDownloadTask, resumed: Int64?)? = lock.withLock {
                 if isPlaced(job) { c.resume(); return nil }
                 if Task.isCancelled { c.resume(throwing: CancellationError()); return nil }
-                // The learner wants the model again.
-                forgottenRepos.remove(job.repo)
-                waiters[job, default: []].append(Waiter(token: token, c: c))
                 if let task = running[job] {
+                    // The learner wants the model again.
+                    forgottenRepos.remove(job.repo)
+                    waiters[job, default: []].append(Waiter(token: token, c: c))
                     if task.state == .suspended { task.resume() }
                     return nil
                 }
+                guard !joining else { c.resume(throwing: Failure("the download of \(job.path) is no longer under way")); return nil }
                 let task: URLSessionDownloadTask
                 var resumed: Int64?
                 if let pause = pause(of: job) {
                     task = session.downloadTask(withResumeData: pause.data)
-                    received[job] = pause.received
+                    task.taskDescription = Self.describe(Ticket(job: job, resumed: true, credited: pause.received))
+                    task.countOfBytesClientExpectsToReceive = job.size
                     resumed = pause.received
                 } else {
-                    task = session.downloadTask(with: Self.request(for: job))
-                    received[job] = 0
+                    do { task = try fresh(job, in: session) } catch { c.resume(throwing: error); return nil }
                 }
-                task.taskDescription = Self.describe(Ticket(job: job, resumed: resumed != nil, credited: resumed))
-                task.countOfBytesClientExpectsToReceive = job.size
+                forgottenRepos.remove(job.repo)
+                waiters[job, default: []].append(Waiter(token: token, c: c))
+                received[job] = resumed ?? 0
                 running[job] = task
                 resumedAt[job] = nil
                 removePause(of: job)
@@ -342,6 +344,18 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
                 start.task.resume()
             }
         }
+    }
+
+    /// Under the lock: a download of the whole of a file, made only when the file fits in the free space. Every
+    /// download that begins at zero is made here, whatever led to it: the space check before a download counts what a
+    /// pause kept as fetched, and the pause can be gone, or be of no use, by the time the weights begin (the second
+    /// review of 26 December 2026: with 4 GB counted and 1.5 GB free, a download of 5 GB began).
+    private func fresh(_ job: Job, in session: URLSession) throws -> URLSessionDownloadTask {
+        if let short = shortOfSpace(job, from: 0) { throw short }
+        let task = session.downloadTask(with: Self.request(for: job))
+        task.taskDescription = Self.describe(Ticket(job: job, resumed: false))
+        task.countOfBytesClientExpectsToReceive = job.size
+        return task
     }
 
     /// The files of a model downloading now, also those the system went on with while the app was not running. They
@@ -362,27 +376,29 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     /// running. Read once. What the system said of it is in the model log; the app words the failure itself.
     public func takeFailure(repo: String) -> ModelIssue? { lock.withLock { failures.removeValue(forKey: repo) } }
 
-    /// Whether a download of another commit of the model than the app loads, or what one kept, was met in this run:
-    /// then a record the app kept of a download without its commit may be that download's (`RecordStanding`).
-    public func metAnotherCommit(repo: String) async -> Bool {
-        await untilRestored()
-        return lock.withLock { metAnother.contains(repo) }
-    }
-
     /// The bytes of a model's weights that stopped downloads have and the next download goes on from: the space a
     /// download needs is counted without them. Only bytes that are of use count (the review of 26 December 2026).
     /// What was kept of a download of another commit does not: no download goes on from it. Nor does a pause of a
-    /// file that is in place, or that a download under way stands for: the file is counted where it is. Each file
-    /// counts once, with no more than its size, and the least when two pauses name it.
+    /// file that is in place, or that a download under way stands for: the file is counted where it is. Nor one that
+    /// a download would not find (`pause(of:)`), or of a file of another size than the list gives. Each file counts
+    /// once, with no more than its size, and the least when two pauses name it.
     public func pausedBytes(repo: String) -> Int64 {
         let downloading = lock.withLock { Set(running.keys) }
         var kept: [String: Int64] = [:]
-        for pause in pauses() where pause.job.repo == repo && isCurrent(pause.job) && !downloading.contains(pause.job) && !isPlaced(pause.job) {
+        for pause in pauses() where pause.job.repo == repo && reusable(pause) && !downloading.contains(pause.job) && !isPlaced(pause.job) {
             let size = expectedSize(pause.job)
             let bytes = max(0, size > 0 ? min(pause.received, size) : pause.received)
             kept[pause.job.path] = min(kept[pause.job.path] ?? bytes, bytes)
         }
         return kept.values.reduce(0, +)
+    }
+
+    /// Whether a download of the file would go on from the pause: it is of the commit the app loads, it lies where a
+    /// download looks for it (`pause(of:)`), and its file is one of the list, with the list's size.
+    private func reusable(_ pause: Pause) -> Bool {
+        guard isCurrent(pause.job), self.pause(of: pause.job) != nil else { return false }
+        guard let manifest = manifests[pause.job.repo] else { return true }
+        return manifest.file(pause.job.path)?.size == pause.job.size
     }
 
     /// Whether anything of the model weights is downloading or paused: then the leftovers of the temporary folder stay,
@@ -652,10 +668,7 @@ extension ModelDownloads: URLSessionDownloadDelegate {
         if let owner = running[ticket.job] { return owner.taskIdentifier == id }
         guard !finished.contains(id), !forgottenRepos.contains(ticket.job.repo), let download = task as? URLSessionDownloadTask
         else { return false }
-        guard isCurrent(ticket.job) else {
-            metAnother.insert(ticket.job.repo)
-            return false
-        }
+        guard isCurrent(ticket.job) else { return false }
         // A file that is in place needs no download: this one is retired, as `restore` would have retired it.
         guard !isPlaced(ticket.job) else {
             finished.insert(id)
@@ -681,29 +694,31 @@ extension ModelDownloads: URLSessionDownloadDelegate {
 
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                            totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        if endedForRoom(downloadTask, at: totalBytesWritten) { return }
+        if endedForRoom(downloadTask, at: totalBytesWritten, resumed: false) { return }
         observing(downloadTask, bytes: totalBytesWritten).forEach { $0(totalBytesWritten) }
     }
 
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didResumeAtOffset fileOffset: Int64,
                            expectedTotalBytes: Int64) {
-        if endedForRoom(downloadTask, at: fileOffset) { return }
+        if endedForRoom(downloadTask, at: fileOffset, resumed: true) { return }
         observing(downloadTask, bytes: fileOffset, resumed: true).forEach { $0(fileOffset) }
     }
 
     /// A download that goes on from a pause begins at the bytes the pause had, or at fewer: the system may have lost
     /// part of what it kept, or all of it when the phone ran short of space. The space check before the download
-    /// counted the whole pause as fetched, so a download that has fewer bytes is checked again, and ends with the same
-    /// refusal when the rest does not fit (the review of 26 December 2026: with a pause of 4 GB and 1.5 GB free, a
-    /// download of 5 GB began). Whether it was ended.
+    /// counted the whole pause as fetched, so a download that has fewer bytes is held to the free space again, and
+    /// ends with the same refusal when the rest does not fit (the review of 26 December 2026: with a pause of 4 GB and
+    /// 1.5 GB free, a download of 5 GB began). Whether it was ended.
     ///
-    /// Asked at the first report of a task, whichever it is: the system says where a download goes on
-    /// (`didResumeAtOffset`), but one whose pause it does not take may begin at zero without saying so, and then the
-    /// first bytes written tell.
-    private func endedForRoom(_ task: URLSessionDownloadTask, at bytes: Int64) -> Bool {
-        guard let ticket = Self.ticket(of: task), let credited = ticket.credited,
-              lock.withLock({ roomChecked.insert(task.taskIdentifier).inserted }), bytes < credited,
-              let short = shortOfSpace(ticket.job, from: bytes), refuse(task, ticket, short) else { return false }
+    /// The system says where a download goes on (`resumed`), and that is asked whenever it shows a loss. One whose
+    /// pause the system does not take may begin at zero without saying so: then the bytes written tell, once, and
+    /// only while nothing was asked before. A report that shows no loss asks nothing and uses nothing up. What the
+    /// download has by now counts, not only what the report says: a report can come late.
+    private func endedForRoom(_ task: URLSessionDownloadTask, at bytes: Int64, resumed: Bool) -> Bool {
+        guard let ticket = Self.ticket(of: task), let credited = ticket.credited, bytes < credited else { return false }
+        let first = lock.withLock { roomChecked.insert(task.taskIdentifier).inserted }
+        guard resumed || first, let short = shortOfSpace(ticket.job, from: max(bytes, task.countOfBytesReceived)),
+              refuse(task, ticket, short) else { return false }
         ModelLog.note("weights \(ticket.job.repo): went on with \(bytes) bytes, not the \(credited) kept, and the rest does not fit: ended")
         return true
     }
@@ -788,16 +803,16 @@ extension ModelDownloads: URLSessionDownloadDelegate {
             // A pause the system no longer has: the download begins anew once, for the same waiters. The ticket says
             // whether the task went on from a pause, also for one taken up just now (the third review).
             if case .failure(let e) = outcome, ticket.resumed, !kept, !fenced, !Self.isCancel(e) {
-                // Beginning anew fetches the whole file, and the space check counted the pause as fetched: checked
-                // again, and refused as before a download when the file does not fit.
-                if let short = shortOfSpace(job, from: 0) {
-                    let waiting = settle(id, job, .failure(short))
-                    return .settled(waiting, .failure(short), kept: false, tell: waiting.isEmpty ? unattended : nil)
+                // Beginning anew fetches the whole file, and the space check counted the pause as fetched: refused
+                // as before a download when the file does not fit (`fresh`).
+                let fresh: URLSessionDownloadTask
+                do {
+                    fresh = try self.fresh(job, in: session)
+                } catch {
+                    let waiting = settle(id, job, .failure(error))
+                    return .settled(waiting, .failure(error), kept: false, tell: waiting.isEmpty ? unattended : nil)
                 }
                 finished.insert(id)
-                let fresh = session.downloadTask(with: Self.request(for: job))
-                fresh.taskDescription = Self.describe(Ticket(job: job, resumed: false))
-                fresh.countOfBytesClientExpectsToReceive = job.size
                 running[job] = fresh
                 received[job] = 0
                 resumedAt[job] = nil
@@ -989,8 +1004,6 @@ extension ModelDownloads {
         idle.restore([])
         expect(!fm.fileExists(atPath: idle.pauseFile(obsolete).path) && fm.fileExists(atPath: idle.pauseFile(current).path)
                && idle.pausedBytes(repo: "test/pinned") == 500, "what the obsolete download kept is removed, and the pause of the pinned commit stays")
-        let (metPinned, metUnpinned) = (await idle.metAnotherCommit(repo: "test/pinned"), await idle.metAnotherCommit(repo: "test/unpinned"))
-        expect(metPinned && !metUnpinned, "and the app can tell that a download of another commit was met")
         // The leftovers of the temporary folder stay while a download may still need its part there (`hasWork`).
         let stale = selfCheck(folder.appendingPathComponent("stale"), manifests: manifests)
         stale.savePause(obsolete, received: 100, data: Data([1]))
@@ -1024,7 +1037,6 @@ extension ModelDownloads {
         expect(await check.jobsUnderWay(repo: "test/pinned") == [current], "of the downloads under way, only the one of the pinned commit is the model's")
         expect(cancelled(old), "the download of another commit is cancelled")
         expect(await check.jobsUnderWay(repo: "test/unpinned") == [unpinned], "a download of a repository without a pinned commit goes on")
-        expect(await check.metAnotherCommit(repo: "test/pinned"), "the download of another commit was met, for the records the app kept")
         expect(check.pausedBytes(repo: "test/pinned") == 0 && !fm.fileExists(atPath: check.pauseFile(current).path),
                "a download under way stands for what an earlier stop kept of its file: the pause goes, and counts nothing twice")
 
@@ -1038,6 +1050,37 @@ extension ModelDownloads {
         do { try await check.download(obsolete) { _ in } } catch { refused = error.localizedDescription.hasPrefix("not the commit the app loads") }
         expect(refused && !check.isPlaced(obsolete), "a download of another commit is not begun")
         session.invalidateAndCancel()
+        return results
+    }
+
+    /// A check that what a launch makes of the record of a download (`PendingDownload.takenUp`) does not depend on
+    /// when the system reports the end of the download: before the downloads are listed or after (the second review of
+    /// 26 December 2026: the commit of a record without one was guessed from the downloads met, and came out
+    /// differently by that moment). `kept` is a record an earlier build wrote, `today` one of the commit `kept` is
+    /// taken up for. As `commitCheck`: made-up folders, no network.
+    public static func recordCheck(folder: URL, kept: PendingDownload, today: PendingDownload) async -> [(ok: Bool, what: String)] {
+        var results: [(ok: Bool, what: String)] = []
+        guard let pin = today.commit else { return [(false, "the record of today names its commit")] }
+        let manifest = SnapshotManifest(repo: "test/pinned", commit: pin, files: [.init("model.safetensors", 2_000)])
+        let job = Job(repo: manifest.repo, commit: pin, path: "model.safetensors", etag: String(repeating: "0a", count: 32), size: 2_000)
+        /// The model is whole at the end, and what each record decides then.
+        var ends: [String] = []
+        for early in [true, false] {
+            let here = folder.appendingPathComponent(early ? "early" : "late")
+            let check = selfCheck(here, manifests: [manifest.repo: manifest])
+            let task = check.made(job)
+            if early { check.report(task, endedWith: arrived("weights", in: here)) }
+            check.restore(early ? [] : [task])
+            let (old, new) = (kept.takenUp(pin: pin), today.takenUp(pin: pin))
+            if !early { check.report(task, endedWith: arrived("weights", in: here)) }
+            ends.append("\(check.isPlaced(job)) \(old.choose) \(old.agreed) \(old.previous) \(new.choose) \(new.agreed)")
+            check.currentSession().invalidateAndCancel()
+        }
+        let unnamed = kept.takenUp(pin: pin)
+        results.append((ends[0] == ends[1] && ends[0].hasPrefix("true false [] "),
+                        "a download that ends before the downloads are listed and one that ends after leave the same: the model whole, and a record without a commit that chooses and deletes nothing"))
+        results.append((unnamed.commit == pin && !unnamed.choose && unnamed.agreed.isEmpty && today.takenUp(pin: pin).choose == today.choose
+                        && today.takenUp(pin: pin).agreed == today.agreed, "while the record of today's commit decides as it was written, either way"))
         return results
     }
 
@@ -1145,6 +1188,20 @@ extension ModelDownloads {
         check.removePause(of: current)
         check.savePause(job(etag: "0e"), received: 5_000, data: Data([1]))
         expect(check.pausedBytes(repo: manifest.repo) == 2_000, "a pause counts no more than its file has")
+        check.removePause(of: job(etag: "0e"))
+
+        // Only what a download would go on from counts (the second review of 26 December 2026).
+        check.savePause(current, received: 500, data: Data([1]))
+        try? fm.moveItem(at: check.pauseFile(current), to: check.pauseFile(job(etag: "0f")))
+        expect(check.pausedBytes(repo: manifest.repo) == 0, "a pause that no download of its file would find counts nothing")
+        try? fm.removeItem(at: check.pauseFile(job(etag: "0f")))
+        let short = Job(repo: manifest.repo, commit: pinned, path: "model.safetensors", etag: String(repeating: "1a", count: 32), size: 1_999)
+        check.savePause(short, received: 500, data: Data([1]))
+        expect(check.pausedBytes(repo: manifest.repo) == 0, "nor does a pause of a file of another size than the list gives")
+        check.removePause(of: short)
+        check.savePause(Job(repo: manifest.repo, commit: pinned, path: "other.safetensors", etag: String(repeating: "1b", count: 32), size: 2_000),
+                        received: 500, data: Data([1]))
+        expect(check.pausedBytes(repo: manifest.repo) == 0, "nor one of a file the list does not have")
         check.currentSession().invalidateAndCancel()
         return results
     }
@@ -1222,11 +1279,31 @@ extension ModelDownloads {
         check.urlSession(session, downloadTask: task, didWriteData: 100, totalBytesWritten: 1_600, totalBytesExpectedToWrite: 2_000)
         now = await underWay()
         expect(now == [job] && check.receivedBytes(job) == 1_600, "and one that went on from its pause goes on writing")
-        retire()
+        // What the system says of where the download goes on counts whenever it comes: the reports before it, which
+        // showed no loss or one that fitted, did not use the question up (the second review of 26 December 2026).
+        check.urlSession(session, downloadTask: task, didResumeAtOffset: 0, expectedTotalBytes: 2_000)
+        now = await underWay()
+        expect(cancelled(task) && now.isEmpty && check.takeFailure(repo: manifest.repo) != nil,
+               "a report that shows no loss does not use the question up: the download is ended when it is said to go on from the start")
+        (job, task) = resumed()
+        check.urlSession(session, downloadTask: task, didWriteData: 10, totalBytesWritten: 1_450, totalBytesExpectedToWrite: 2_000)
+        now = await underWay()
+        let wentOn = now == [job]
+        check.urlSession(session, downloadTask: task, didResumeAtOffset: 0, expectedTotalBytes: 2_000)
+        now = await underWay()
+        expect(wentOn && cancelled(task) && now.isEmpty && check.takeFailure(repo: manifest.repo) != nil,
+               "and where the download goes on, as the system says it, outranks the bytes written before: asked again, and ended")
+        (job, task) = resumed()
+        check.urlSession(session, downloadTask: task, didResumeAtOffset: 1_500, expectedTotalBytes: 2_000)
+        check.urlSession(session, downloadTask: task, didWriteData: 100, totalBytesWritten: 100, totalBytesExpectedToWrite: 2_000)
+        now = await underWay()
+        expect(cancelled(task) && now.isEmpty && check.takeFailure(repo: manifest.repo) != nil,
+               "nor is the question used up for the bytes written: one that went on from all its pause and then begins anew is ended at those bytes")
 
         // The same for a caller that waits for the download.
         (job, task) = resumed()
         let asked = job
+        let toldBefore = told.all.count
         let waiting = Task { () -> Error? in
             do { try await check.download(asked) { _ in } } catch { return error }
             return nil
@@ -1234,7 +1311,7 @@ extension ModelDownloads {
         for _ in 0..<500 where check.lock.withLock({ check.waiters[asked]?.isEmpty != false }) { try? await Task.sleep(for: .milliseconds(10)) }
         check.urlSession(session, downloadTask: task, didResumeAtOffset: 700, expectedTotalBytes: 2_000)
         let thrown = await waiting.value
-        expect((thrown as? ModelProvider.NotEnoughSpace).map { abs($0.neededGB - 0.0000013) < 1e-9 } == true && told.all.count == 2,
+        expect((thrown as? ModelProvider.NotEnoughSpace).map { abs($0.neededGB - 0.0000013) < 1e-9 } == true && told.all.count == toldBefore,
                "a caller that waits for the download gets that refusal, and no one else is told: 1,300 bytes into 600")
         _ = check.takeFailure(repo: manifest.repo)
 
@@ -1256,6 +1333,55 @@ extension ModelDownloads {
         now = await underWay()
         expect(now.contains(job), "where the system does not say how much is free, nothing is refused")
         retire()
+
+        // Every download from the start is held to the free space, whatever led to it (the second review of
+        // 26 December 2026): the space check before a download counted a pause that the download does not find.
+        func call(_ job: Job, joining: Bool = false) -> Task<Error?, Never> {
+            Task {
+                do { try await check.download(job, joining: joining) { _ in } } catch { return error }
+                return nil
+            }
+        }
+        func begun(_ job: Job) -> Bool { check.lock.withLock { check.running[job] != nil } }
+        func next() -> Job {
+            etags += 1
+            return Job(repo: manifest.repo, commit: pinned, path: "model.safetensors", etag: String(format: "%064x", etags), size: 2_000)
+        }
+        room.free = 600
+        job = next()
+        var answer = await call(job).value
+        expect(answer is ModelProvider.NotEnoughSpace && !begun(job),
+               "a download with no pause to go on from does not begin when the whole file does not fit: 2,000 bytes into 600")
+        let kept = next()
+        check.savePause(kept, received: 1_500, data: Data([1]))
+        let counted = check.pausedBytes(repo: manifest.repo)
+        answer = await call(job).value
+        expect(counted == 1_500 && answer is ModelProvider.NotEnoughSpace && !begun(job),
+               "nor when the pause that was counted is of another name on the server, and so not its to go on from")
+        check.removePause(of: kept)
+        room.free = 5_000
+        var waiting2 = call(job)
+        for _ in 0..<500 where !begun(job) { try? await Task.sleep(for: .milliseconds(10)) }
+        expect(begun(job), "with room for the whole file it begins")
+        retire()
+        _ = await waiting2.value
+
+        // A caller that came for a download under way joins it and begins none (the same review): one that ended
+        // meanwhile is not begun anew without a word.
+        job = next()
+        check.savePause(job, received: 1_500, data: Data([1]))
+        answer = await call(job, joining: true).value
+        expect(answer != nil && !(answer is CancellationError) && !begun(job) && check.pausedBytes(repo: manifest.repo) == 1_500,
+               "a caller that joins begins no download when none is under way, with room and a pause to go on from: it fails, and the pause stays")
+        check.removePause(of: job)
+        task = check.made(job)
+        check.restore([task])
+        waiting2 = call(job, joining: true)
+        for _ in 0..<500 where check.lock.withLock({ check.waiters[job]?.isEmpty != false }) { try? await Task.sleep(for: .milliseconds(10)) }
+        check.report(task, endedWith: arrived("joined", in: folder))
+        answer = await waiting2.value
+        let joinedPlaced = await call(job, joining: true).value
+        expect(answer == nil && check.isPlaced(job) && joinedPlaced == nil, "one under way is joined to its end, and a file in place is no failure")
         session.invalidateAndCancel()
         return results
     }

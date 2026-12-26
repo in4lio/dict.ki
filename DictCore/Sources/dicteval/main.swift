@@ -41,8 +41,9 @@ func fetchCheckRefusal(_ list: SnapshotManifest, cacheRoot: URL? = nil) -> Strin
 // Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory, and of the space
 // a download lacks, the memory estimate and the removal of downloads left over in the temporary folder; of what makes
 // a model ready (the list of its snapshot), which copy of a model stays when the folders of models join and how its
-// files are brought together, and what becomes of downloads of another commit than the app loads, of files in place
-// and of what the app kept about a download; and of how a failed answer or operation reads. It touches no real model.
+// files are brought together, where loading takes a model's files from, and what becomes of downloads of another
+// commit than the app loads, of files in place and of what the app kept about a download; and of how a failed answer
+// or operation reads. It touches no real model.
 // The made-up snapshots of the open models have the sizes of the real ones, with no room taken: only the length of a
 // large file is set.
 // Usage: dicteval --check-model-delete
@@ -208,19 +209,49 @@ if args.first == "--check-model-delete" {
            && !ModelProvider.isStoredInFull(badRepo, cacheRoot: hub) && ModelProvider.bytesInPlace(badRepo, cacheRoot: hub) == 0,
            "a commit that is a path, or an identifier that is no repository, has nothing in place")
 
-    // Before a download fetches the small files, those that are there but are not the commit's go, with what they link
-    // to: the library takes any file it finds in the snapshot folder for downloaded, and would never fetch them again.
+    // Before a download fetches the small files, the entries of those that are there but are not the commit's go: the
+    // library takes any file it finds in the snapshot folder for downloaded, and would never fetch them again. The
+    // entry alone goes. What a link led to stays: a wrong link may lead to a good file.
+    func entry(_ url: URL) -> Bool { (try? fm.attributesOfItem(atPath: url.path)) != nil }
     hub = listedHub()
     try plantListed(listed, in: hub, sizes: ["tokenizer.json": 7, "model.safetensors": 100], indexData: Data("{".utf8))
     if let folder = listed.folder(in: hub) {
         let blobs = hub.appendingPathComponent("models--test--listed/blobs")
         listed.removeBrokenSmallFiles(in: folder)
-        expect(!there(folder.appendingPathComponent("tokenizer.json")) && !there(blobs.appendingPathComponent("a1a1a1-tokenizer.json"))
-               && !there(folder.appendingPathComponent("model.safetensors.index.json")) && !there(blobs.appendingPathComponent("a1a1a1-model.safetensors.index.json")),
-               "a small file cut short and an index that does not parse are removed with what they link to, to be fetched anew")
+        expect(!entry(folder.appendingPathComponent("tokenizer.json")) && !entry(folder.appendingPathComponent("model.safetensors.index.json")),
+               "the entries of a small file cut short and of an index that does not parse are removed, to be fetched anew")
+        expect(there(blobs.appendingPathComponent("a1a1a1-tokenizer.json")) && there(blobs.appendingPathComponent("a1a1a1-model.safetensors.index.json")),
+               "what they linked to is not touched")
         expect(there(folder.appendingPathComponent("config.json")) && there(blobs.appendingPathComponent("a1a1a1-config.json"))
                && there(folder.appendingPathComponent("chat_template.jinja")) && there(blobs.appendingPathComponent("a1a1a1-model.safetensors")),
                "the whole files stay, and the weights are left to their own download")
+    }
+    // A small file whose link leads to the weights, which are whole (the second review of 26 December 2026: the repair
+    // removed what the link led to, and the download then fetched the weights again).
+    hub = listedHub()
+    try plantListed(listed, in: hub)
+    if let folder = listed.folder(in: hub) {
+        let weights = hub.appendingPathComponent("models--test--listed/blobs/a1a1a1-model.safetensors")
+        for name in ["config.json", "tokenizer.json"] {
+            try fm.removeItem(at: folder.appendingPathComponent(name))
+            try fm.createSymbolicLink(atPath: folder.appendingPathComponent(name).path, withDestinationPath: "../../blobs/a1a1a1-model.safetensors")
+        }
+        try fm.removeItem(at: hub.appendingPathComponent("models--test--listed/blobs/a1a1a1-tokenizer.json"))
+        listed.removeBrokenSmallFiles(in: folder)
+        expect(!entry(folder.appendingPathComponent("config.json")) && !entry(folder.appendingPathComponent("tokenizer.json"))
+               && (try? weights.resourceValues(forKeys: [.fileSizeKey]).fileSize) == 3_000 && listedState(hub)[1] == 1,
+               "small files whose links lead to the weights lose their entries, and the weights stay whole")
+        // The list of the repository is asked for only to make downloads of weights: asking fails the check here.
+        var listAsked = false
+        let none = try? await ModelProvider.weightsToFetch(listed, in: folder, smallFilesOnly: false) { listAsked = true; return [] }
+        expect(none?.isEmpty == true && !listAsked, "and no download of the weights is made for them: the server is not even asked for their names")
+        try? fm.removeItem(at: weights)
+        var refused = false
+        do { _ = try await ModelProvider.weightsToFetch(listed, in: folder, smallFilesOnly: true) { listAsked = true; return [] } }
+        catch { refused = error is ModelProvider.Incomplete }
+        expect(refused && !listAsked, "a fetch of the small files alone, as the fetch check runs, fails where the weights are not whole, and asks nothing")
+        let asked = (try? await ModelProvider.weightsToFetch(listed, in: folder, smallFilesOnly: false) { listAsked = true; return [] }) == nil
+        expect(asked && listAsked, "a download asks for the names only then, and makes no download from a list without the weights")
     }
     hub = listedHub()
     try plantListed(listed, in: hub, real: true, sizes: ["chat_template.jinja": 3])
@@ -472,11 +503,17 @@ if args.first == "--check-model-delete" {
     expect(!there(caches) && !there(caches.deletingLastPathComponent()), "then the caches keep nothing")
 
     (caches, support) = hubs(4)
-    try plant(caches, "x", commit: "aaaa", blobs: whole, links: wholeLinks)
+    try plant(caches, "x", commit: "bbbb", blobs: whole, links: wholeLinks)
     try plant(support, "x", commit: "bbbb", blobs: whole, links: wholeLinks)
     expect(ModelStorage.settle(old: caches, new: support) == support && loadable("x", in: support) == "bbbb",
            "of two whole copies the app's folder keeps its own")
-    expect(!there(caches), "and the copy in the caches goes")
+    expect(!there(caches), "and the copy in the caches goes: it has no file the app's folder lacks")
+    // The copy in the caches goes only when nothing is lost with it (the second review of 26 December 2026).
+    (caches, support) = hubs(27)
+    try plant(caches, "x", commit: "aaaa", blobs: whole, links: wholeLinks)
+    try plant(support, "x", commit: "bbbb", blobs: whole, links: wholeLinks)
+    expect(ModelStorage.settle(old: caches, new: support) == support && loadable("x", in: support) == "bbbb" && loadable("x", in: caches) == "aaaa",
+           "a copy in the caches of another revision than the whole one in the app's folder stays: it is not the app's to clear away")
 
     (caches, support) = hubs(9)
     try plant(caches, "x", commit: "aaaa", blobs: whole, links: wholeLinks)
@@ -558,6 +595,18 @@ if args.first == "--check-model-delete" {
     func mark(_ hub: URL) -> String? { try? String(contentsOf: hub.appendingPathComponent("\(openFolder)/refs/origin"), encoding: .utf8) }
     func hasRef(_ hub: URL) -> Bool { there(hub.appendingPathComponent("\(openFolder)/refs/main")) }
     func isLink(_ url: URL) -> Bool { (try? fm.destinationOfSymbolicLink(atPath: url.path))?.hasPrefix("../../blobs/") == true }
+    /// Whether two names lead to one file on the disk, links followed: the file is stored once.
+    func sameFile(_ a: URL, _ b: URL) -> Bool {
+        func number(_ url: URL) -> Int? {
+            ((try? fm.attributesOfItem(atPath: url.resolvingSymlinksInPath().path))?[.systemFileNumber] as? NSNumber)?.intValue
+        }
+        return number(a) != nil && number(a) == number(b)
+    }
+    // Whether the weights in the pinned snapshot are a real file of their size, not a link.
+    func copiedWeights(in hub: URL) -> Bool {
+        let attributes = try? fm.attributesOfItem(atPath: openFile(hub, "model.safetensors").path)
+        return attributes?[.type] as? FileAttributeType == .typeRegular && (attributes?[.size] as? NSNumber)?.int64Value == weightBytes
+    }
 
     (caches, support) = hubs(10)
     try plantOpen(caches, mark: "caches")
@@ -569,8 +618,9 @@ if args.first == "--check-model-delete" {
     (caches, support) = hubs(11)
     try plantOpen(caches, mark: "caches", other: true)
     try plantOpen(support, mark: "support")
-    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support" && !there(caches),
-           "the app's folder keeps its whole pinned copy without a branch, and the copy of another commit in the caches goes")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support"
+           && mark(caches) == "caches" && there(openFile(caches, "model.safetensors", commit: stale)),
+           "the app's folder keeps its whole pinned copy without a branch, and the copy of another commit in the caches stays as it is")
 
     (caches, support) = hubs(12)
     try plantOpen(caches, mark: "caches")
@@ -605,11 +655,12 @@ if args.first == "--check-model-delete" {
     try plantOpen(caches, mark: "caches", lacking: ["model.safetensors"])
     try plantOpen(support, mark: "support", other: true)
     expect(ModelStorage.settle(old: caches, new: support) == support && !openReady(support) && openLacking(support) == ["model.safetensors"],
-           "the small files of a pinned download that lay in the caches are brought to the app's folder: only the weights are still to come")
-    expect(isLink(openFile(support, "config.json")) && isLink(openFile(support, "tokenizer.json")) && mark(support) == "support"
-           && there(openFile(support, "model.safetensors", commit: stale)) && hasRef(support),
-           "as the links the library made, beside the copy of another commit, which stays as it is")
-    expect(!there(caches) && !there(caches.deletingLastPathComponent()), "and the caches keep nothing of the model")
+           "the small files of a pinned download that lay in the caches are in the app's folder too: only the weights are still to come")
+    expect(sameFile(openFile(support, "config.json"), openFile(caches, "config.json")) && sameFile(openFile(support, "tokenizer.json"), openFile(caches, "tokenizer.json"))
+           && mark(support) == "support" && there(openFile(support, "model.safetensors", commit: stale)) && hasRef(support),
+           "each as a second name of the file in the caches, which takes no room, beside the copy of another commit, which stays as it is")
+    expect(mark(caches) == "caches" && openLacking(caches) == ["model.safetensors"] && isLink(openFile(caches, "config.json")),
+           "and the caches keep their copy as it was: nothing of it is moved or removed")
     let weightsEtag = String(repeating: "5e", count: 32)
     let weightsJob = ModelDownloads.Job(repo: open.repo, commit: open.commit, path: "model.safetensors", etag: weightsEtag, size: weightBytes)
     try file(root.appendingPathComponent("storage14/incoming"), bytes: weightBytes)
@@ -618,7 +669,9 @@ if args.first == "--check-model-delete" {
     let delivered = await supportDownloads.deliver(root.appendingPathComponent("storage14/incoming"), for: weightsJob)
     expect(delivered && openReady(support) && ModelProvider.bytesInPlace(open, cacheRoot: support) == openBytes,
            "when the system then delivers the weights, the model is whole in the app's folder, with nothing to download")
-    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support), "and the next launch keeps it so")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && !there(caches)
+           && there(openFile(support, "model.safetensors", commit: stale)),
+           "the next launch keeps it so, and only then the copy in the caches goes: the app's folder has every file of it")
 
     (caches, support) = hubs(15)
     try plantOpen(caches, mark: "caches")
@@ -630,19 +683,25 @@ if args.first == "--check-model-delete" {
     (caches, support) = hubs(16)
     try plantOpen(caches, mark: "caches", lacking: ["tokenizer.json", "config.json"])
     try plantOpen(support, mark: "support", lacking: ["model.safetensors"])
-    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support" && !there(caches),
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support",
            "two halves of the pinned commit, the weights in the caches and the small files in the app's folder, make one whole model there")
-    expect(isLink(openFile(support, "model.safetensors"))
-           && (try? openFile(support, "model.safetensors").resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize) == Int(weightBytes),
-           "the weights moved with the link the library made to them")
+    expect(sameFile(openFile(support, "model.safetensors"), openFile(caches, "model.safetensors")) && copiedWeights(in: support)
+           && isLink(openFile(caches, "model.safetensors")) && openLacking(caches) == ["config.json", "tokenizer.json"],
+           "the weights are there as a second name of the file in the caches, and the caches keep theirs as they were")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && !there(caches) && copiedWeights(in: support),
+           "at the next launch the copy in the caches goes, and the model stays whole: the weights are the app's folder's own now")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support), "and every launch after that keeps it so")
 
     (caches, support) = hubs(22)
     try plantOpen(caches, mark: "caches", lacking: ["tokenizer.json"])
     try plantOpen(support, mark: "support", lacking: ["tokenizer.json", "model.safetensors"])
     let before = ModelProvider.bytesInPlace(open, cacheRoot: support)
     expect(ModelStorage.settle(old: caches, new: support) == support && !openReady(support) && openLacking(support) == ["tokenizer.json"]
-           && ModelProvider.weightsStored(open, cacheRoot: support) && !there(caches),
+           && ModelProvider.weightsStored(open, cacheRoot: support) && openLacking(caches) == ["tokenizer.json"],
            "what both folders lack is still lacking once their files are together: the weights are there, the tokenizer is to fetch")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openLacking(support) == ["tokenizer.json"] && openLacking(caches) == ["tokenizer.json"]
+           && sameFile(openFile(support, "model.safetensors"), openFile(caches, "model.safetensors")),
+           "another launch finds nothing to do, and both copies stay until the model is whole")
     expect(ModelProvider.bytesInPlace(open, cacheRoot: support) == openBytes - 32_169_626 && before < 1_000_000
            && ModelProvider.spaceShortfall(downloadGB: 5.2, fetched: openBytes - 32_169_626, free: 100_000_000) == 0,
            "and a download of it goes on from all but that file: megabytes to fetch, not the weights again")
@@ -650,15 +709,105 @@ if args.first == "--check-model-delete" {
     (caches, support) = hubs(23)
     try plantOpen(caches, mark: "caches", lacking: ["config.json"])
     try plantOpen(support, mark: "support", sizes: ["model.safetensors": 1_000])
-    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support" && !there(caches),
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support"
+           && sameFile(openFile(support, "model.safetensors"), openFile(caches, "model.safetensors")) && openLacking(caches) == ["config.json"],
            "weights cut short in the app's folder give way to the whole ones from the caches")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && !there(caches), "and the next launch clears the caches")
 
     (caches, support) = hubs(24)
     try plantOpen(caches, mark: "caches", lacking: ["model.safetensors"], real: true)
     try plantOpen(support, mark: "support", lacking: Set(open.smallFiles.map(\.name)))
-    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && !there(caches)
-           && !isLink(openFile(support, "config.json")) && isLink(openFile(support, "model.safetensors")),
-           "small files that are real files, not links, are brought over as they are")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support)
+           && sameFile(openFile(support, "config.json"), openFile(caches, "config.json")) && isLink(openFile(support, "model.safetensors")),
+           "small files that are real files, not links, come over the same way")
+
+    // The app can be ended between any two steps of that. The first form moved the files, and an app ended midway
+    // left weights that neither folder showed (the second review of 26 December 2026). Now a file comes as a second
+    // name of the file in the caches, made beside its place and put there in one step, and the caches are not
+    // touched: whatever state an app that was ended leaves, the next launch ends in the same whole model. Here those
+    // states, made by hand: the weights, their index and the chat template lie in the caches, the rest in the app's
+    // folder.
+    let fromCaches: Set<String> = ["model.safetensors", "model.safetensors.index.json", "chat_template.jinja"]
+    let notInCaches = open.files.map(\.name).filter { !fromCaches.contains($0) }
+    func staged(_ hub: URL, _ name: String) -> URL { openFile(hub, ".\(name).gathered") }
+    func entries(_ hub: URL) -> [String] { ((try? fm.contentsOfDirectory(atPath: openFile(hub, "x").deletingLastPathComponent().path)) ?? ["?"]).sorted() }
+    func cachesAsPlanted(_ hub: URL) -> Bool {
+        mark(hub) == "caches" && openLacking(hub) == notInCaches && fromCaches.allSatisfy { isLink(openFile(hub, $0)) }
+    }
+    let endedAt: [(String, (URL, URL) throws -> Void)] = [
+        ("before the first step", { _, _ in }),
+        ("with the weights linked beside their place, not yet in it", { caches, support in
+            try fm.linkItem(at: openFile(caches, "model.safetensors").resolvingSymlinksInPath(), to: staged(support, "model.safetensors"))
+        }),
+        ("with the weights in place and the index linked beside its place", { caches, support in
+            try fm.linkItem(at: openFile(caches, "model.safetensors").resolvingSymlinksInPath(), to: openFile(support, "model.safetensors"))
+            try fm.linkItem(at: openFile(caches, "model.safetensors.index.json").resolvingSymlinksInPath(), to: staged(support, "model.safetensors.index.json"))
+        }),
+        ("with all but the chat template in place", { caches, support in
+            for name in ["model.safetensors", "model.safetensors.index.json"] {
+                try fm.linkItem(at: openFile(caches, name).resolvingSymlinksInPath(), to: openFile(support, name))
+            }
+        }),
+        ("leaving half a file beside the place of the weights", { _, support in try file(staged(support, "model.safetensors"), bytes: 77) }),
+    ]
+    var ends: [[String]] = []
+    for (n, (what, leave)) in endedAt.enumerated() {
+        (caches, support) = hubs(30 + n)
+        try plantOpen(caches, mark: "caches", lacking: Set(notInCaches))
+        try plantOpen(support, mark: "support", lacking: fromCaches)
+        try leave(caches, support)
+        let first = ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support"
+            && fromCaches.allSatisfy { sameFile(openFile(support, $0), openFile(caches, $0)) }
+        expect(first && cachesAsPlanted(caches), "an app ended \(what): the next launch makes the model whole in the app's folder, and the caches are as they were")
+        ends.append(entries(support))
+        let second = ModelStorage.settle(old: caches, new: support) == support && openReady(support) && !there(caches) && copiedWeights(in: support)
+        let third = ModelStorage.settle(old: caches, new: support) == support && openReady(support) && entries(support) == ends[n]
+        expect(second && third, "and the launches after it clear the caches and change nothing else")
+    }
+    expect(Set(ends).count == 1 && ends.first == open.files.map(\.name).sorted(),
+           "every one of them ends with the same files in the snapshot folder, and nothing left beside them")
+
+    // A file that two snapshots refer to. In the caches, the configuration of the pinned commit is also that of
+    // another commit: the app's folder gets it, and the caches keep it, with the other commit, also once the model is
+    // whole. In the app's folder, the entry of the pinned commit leads to the configuration of another commit: the
+    // entry is replaced, and the file it led to stays for the snapshot it belongs to.
+    (caches, support) = hubs(36)
+    try plantOpen(caches, mark: "caches", lacking: ["tokenizer.json"])
+    let third = String(repeating: "0e", count: 20)
+    try fm.createDirectory(at: openFile(caches, "x", commit: third).deletingLastPathComponent(), withIntermediateDirectories: true)
+    try fm.createSymbolicLink(atPath: openFile(caches, "config.json", commit: third).path,
+                              withDestinationPath: "../../blobs/\(open.commit.prefix(6))-config.json")
+    try plantOpen(support, mark: "support", other: true)
+    try plantOpen(support, mark: "support", lacking: ["config.json", "model.safetensors"])
+    try fm.createSymbolicLink(atPath: openFile(support, "config.json").path, withDestinationPath: "../../blobs/\(stale.prefix(6))-config.json")
+    func size(_ url: URL) -> Int? { try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize }
+    let wrongBefore = !openReady(support) && openLacking(support) == ["config.json", "model.safetensors"] && size(openFile(support, "config.json")) == 10
+    expect(wrongBefore && ModelStorage.settle(old: caches, new: support) == support && openReady(support)
+           && sameFile(openFile(support, "config.json"), openFile(caches, "config.json")),
+           "an entry of the pinned snapshot that leads to a file of another commit is replaced by the commit's own file from the caches")
+    expect(size(openFile(support, "config.json", commit: stale)) == 10 && size(openFile(support, "model.safetensors", commit: stale)) == 1_000 && hasRef(support),
+           "and the file it led to stays, for the snapshot of the other commit: nothing that another snapshot refers to is touched")
+    expect(size(openFile(caches, "config.json", commit: third)) == 6_628 && isLink(openFile(caches, "config.json")) && openLacking(caches) == ["tokenizer.json"],
+           "in the caches the file that two snapshots share is still there for both")
+    expect(ModelStorage.settle(old: caches, new: support) == support && ModelStorage.settle(old: caches, new: support) == support && openReady(support)
+           && size(openFile(caches, "config.json", commit: third)) == 6_628 && mark(caches) == "caches",
+           "and the copy in the caches stays at the launches after it: it holds a file of another commit that the app's folder lacks")
+
+    // An index in the app's folder of the right length that does not parse, and a good one in the caches: the length
+    // alone says nothing of a file (the same review).
+    (caches, support) = hubs(37)
+    try plantOpen(caches, mark: "caches", lacking: ["tokenizer.json"])
+    try plantOpen(support, mark: "support")
+    try plantListed(open, in: support, lacking: Set(open.files.map(\.name)).subtracting(["model.safetensors.index.json"]),
+                    indexData: Data(String(repeating: "x", count: 240_961).utf8))
+    let badIndex = !openReady(support) && openLacking(support) == ["model.safetensors.index.json"] && size(openFile(support, "model.safetensors.index.json")) == 240_961
+    expect(badIndex && ModelStorage.settle(old: caches, new: support) == support && openReady(support)
+           && sameFile(openFile(support, "model.safetensors.index.json"), openFile(caches, "model.safetensors.index.json")),
+           "an index of the right length that does not parse gives way to the good one from the caches")
+    expect(openLacking(caches) == ["tokenizer.json"] && isLink(openFile(caches, "model.safetensors.index.json")),
+           "and the good one is still in the caches, as it was")
+    expect(isLink(openFile(support, "config.json")) && isLink(openFile(support, "model.safetensors")) && mark(support) == "support",
+           "the files of the app's folder that were whole stay its own: only an entry that is not the commit's file is replaced")
 
     // A model whose files were copied back to a phone by a tool that makes no links (met on a phone on 26 December
     // 2026): the snapshot of the pinned commit holds real files, the blob of the weights beside it was emptied so that
@@ -674,11 +823,6 @@ if args.first == "--check-model-delete" {
         try file(hub.appendingPathComponent("\(openFolder)/blobs/\(weightsEtag)"), bytes: 0)
         try fm.createDirectory(at: hub.appendingPathComponent("\(openFolder)/refs"), withIntermediateDirectories: true)
         try Data(open.commit.utf8).write(to: hub.appendingPathComponent("\(openFolder)/refs/main"))
-    }
-    // Whether the weights in the pinned snapshot are still the copied ones: a real file of their size, not a link.
-    func copiedWeights(in hub: URL) -> Bool {
-        let attributes = try? fm.attributesOfItem(atPath: openFile(hub, "model.safetensors").path)
-        return attributes?[.type] as? FileAttributeType == .typeRegular && (attributes?[.size] as? NSNumber)?.int64Value == weightBytes
     }
     let phone = root.appendingPathComponent("phone/Support/huggingface/hub")
     try plantCopied(phone)
@@ -726,7 +870,7 @@ if args.first == "--check-model-delete" {
     try plantCopied(support)
     try plantOpen(caches, mark: "caches", other: true)
     expect(ModelStorage.settle(old: caches, new: support) == support && copiedWeights(in: support) && openReady(support)
-           && !there(caches), "the copied model stays in the app's folder when the caches hold a whole copy of another commit, which goes")
+           && mark(caches) == "caches", "the copied model stays in the app's folder when the caches hold a whole copy of another commit, which stays too")
 
     (caches, support) = hubs(18)
     try plantCopied(support)
@@ -756,9 +900,36 @@ if args.first == "--check-model-delete" {
     expect(fetchCheckRefusal(open, cacheRoot: phone) == nil && fetchCheckRefusal(open, cacheRoot: lost) == nil,
            "and runs where they are in place: then the app's download fetches small files at most")
 
-    // What the app kept about a download names the commit it was of. A record of another commit than the app loads is
-    // void: nothing is chosen for it and nothing agreed for it is deleted, and Continue asks its question again. What
-    // an earlier build kept names no commit, and stands only when what is on the phone shows the commit to be today's.
+    // Loading takes the files of an open model from the snapshot folder of its commit, once that holds every file of
+    // the list, and has no way to the network: until 26 December 2026 it went through the library's downloader, which
+    // asked the server for the file list of the repository whenever its notes on the commit were missing (the second
+    // review of that day). Here the library resolves the app's configuration of Gemma 4 E4B, as it does when it loads
+    // the model, in made-up folders that hold no such notes.
+    func loadingFolder(_ hub: URL) async -> (folder: URL?, incomplete: Bool) {
+        do {
+            let folders = try await ModelProvider.foldersForLoading(.gemma4_e4b, cacheRoot: hub)
+            return (folders.model == folders.tokenizer ? folders.model : nil, false)
+        } catch {
+            return (nil, error is ModelProvider.Incomplete)
+        }
+    }
+    let cold = root.appendingPathComponent("cold/hub")
+    try plantListed(open, in: cold)
+    let (coldLoad, phoneLoad) = (await loadingFolder(cold), await loadingFolder(phone))
+    expect(!there(cold.appendingPathComponent(".metadata")) && coldLoad.folder != nil
+           && coldLoad.folder?.standardizedFileURL.path == open.folder(in: cold)?.standardizedFileURL.path,
+           "a whole snapshot loads from its own folder, model and tokenizer, with no notes of the library on its commit: what loading is given is the folder")
+    expect(phoneLoad.folder?.standardizedFileURL.path == open.folder(in: phone)?.standardizedFileURL.path, "so does the snapshot of real files")
+    let (lostLoad, branchLoad, absentLoad) = (await loadingFolder(lost), await loadingFolder(branchOnly), await loadingFolder(root.appendingPathComponent("nothing")))
+    expect(lostLoad.folder == nil && lostLoad.incomplete && branchLoad.folder == nil && branchLoad.incomplete && absentLoad.folder == nil && absentLoad.incomplete,
+           "a snapshot that lacks a file of its list, one of another commit and one that is not there do not load: nothing is fetched to complete them")
+
+    // What the app kept about a download names the commit it was of, and only a record of the commit the app loads
+    // decides anything: it alone chooses its model and has others deleted. A record of another commit, or of none, as
+    // a build before 26 December 2026 kept it, stays for its download to go on and for the way back, and decides
+    // nothing: Continue asks its question again. Nothing on the phone is asked about it (the first answer to the
+    // review of that day guessed the commit of such a record from the folders and downloads, and could guess wrong).
+    // Here the records as the build of the commit 4de01ba wrote them.
     struct KeptPending: Codable {
         var agreed: [ModelChoice]
         var previous: ModelChoice
@@ -782,52 +953,32 @@ if args.first == "--check-model-delete" {
     let today = PendingDownload(agreed: [.gemma4_e2b], previous: .gemma4_e2b, choose: true, commit: open.commit)
     let readBack = try JSONDecoder().decode([ModelChoice: PendingDownload].self, from: JSONEncoder().encode([ModelChoice.gemma4_e4b: today]))[.gemma4_e4b]
     expect(readBack?.commit == open.commit && readBack?.agreed == [.gemma4_e2b], "a record kept now names its commit, and is read back with it")
-    let nothing = DownloadEvidence()
-    expect(RecordStanding(recorded: open.commit, pin: open.commit, evidence: nothing) == .current, "a record of the commit the app loads stands")
-    expect(RecordStanding(recorded: open.commit, pin: stale, evidence: DownloadEvidence(underWay: true, pinnedSnapshot: true)) == .void
-           && today.takenUp(.void, pin: stale) == nil,
-           "once the app loads another commit, that record is void whatever is on the phone, and goes: nothing is chosen or deleted for it")
-    expect(RecordStanding(recorded: nil, pin: open.commit, evidence: DownloadEvidence(underWay: true)) == .currentUnmarked
-           && RecordStanding(recorded: nil, pin: open.commit, evidence: DownloadEvidence(underWay: true, otherSnapshots: true, retired: true)) == .currentUnmarked,
-           "a record without a commit stands when a download of today's commit is under way or paused")
-    expect(RecordStanding(recorded: nil, pin: open.commit, evidence: DownloadEvidence(pinnedSnapshot: true)) == .currentUnmarked,
-           "or when the snapshot of today's commit holds files of it and no other commit has a folder")
-    expect(RecordStanding(recorded: nil, pin: open.commit, evidence: DownloadEvidence(pinnedSnapshot: true, otherSnapshots: true)) == .void
-           && RecordStanding(recorded: nil, pin: open.commit, evidence: DownloadEvidence(pinnedSnapshot: true, retired: true)) == .void
-           && RecordStanding(recorded: nil, pin: open.commit, evidence: nothing) == .void
-           && RecordStanding(recorded: nil, pin: nil, evidence: DownloadEvidence(underWay: true)) == .void,
-           "not when another commit has a folder too, a download of another commit was just retired, or nothing shows the commit")
+    /// What a record may decide: whether its model is chosen when the download ends, and the models deleted for it.
+    func authority(_ record: PendingDownload) -> String { "\(record.choose) \(record.agreed.map(\.rawValue))" }
+    let stands = today.takenUp(pin: open.commit)
+    expect(authority(stands) == "true [\"gemma4_e2b\"]" && stands.commit == open.commit,
+           "a record of the commit the app loads stands as it is: it chooses its model and has the agreed model deleted")
+    let moved = today.takenUp(pin: stale)
+    expect(authority(moved) == "false []" && moved.previous == .gemma4_e2b && moved.commit == stale,
+           "once the app loads another commit, that record decides nothing: no model is chosen for it and none deleted")
+    let unnamed = legacy.takenUp(pin: open.commit)
+    expect(authority(unnamed) == "false []" && unnamed.previous == .gemma4_e2b && !unnamed.settling && unnamed.commit == open.commit,
+           "nor does a record an earlier build kept without a commit, whatever is on the phone: it stays, for its download to go on")
+    expect(authority(unnamed.takenUp(pin: open.commit)) == "false []", "and it gets nothing back at the next launch")
     var picked = legacy
     picked.settling = true
-    let keptChosen = picked.takenUp(.void, pin: open.commit)
-    expect(legacy.takenUp(.void, pin: open.commit) == nil && keptChosen?.agreed == [] && keptChosen?.previous == .gemma4_e2b
-           && keptChosen?.settling == true && keptChosen?.commit == open.commit,
-           "a void record whose model was chosen already keeps the model chosen before, to come back, and loses what was agreed to delete")
-    let marked = legacy.takenUp(.currentUnmarked, pin: open.commit)
-    expect(marked?.commit == open.commit && marked?.agreed == [.gemma4_e2b] && marked?.choose == true && legacy.takenUp(.current, pin: open.commit)?.commit == nil,
-           "a record that stands without a commit gets today's written into it, and keeps what was agreed")
-    expect(legacyAnswer.takenUp(.void, pin: open.commit) == nil
-           && legacyAnswer.takenUp(.currentUnmarked, pin: open.commit) == DownloadAnswer(replacing: [.gemma4_e2b], keeping: [.qwen3_4b], commit: open.commit)
-           && DownloadAnswer(replacing: [.gemma4_e2b], keeping: [], commit: open.commit).takenUp(
-               RecordStanding(recorded: open.commit, pin: stale, evidence: nothing), pin: stale) == nil,
-           "the answer to a download's question likewise: of another commit it goes, and Continue asks again")
-    // What is on a phone, read from made-up folders, with no download under way.
-    func standing(_ hub: URL, _ name: String) async -> (DownloadEvidence, RecordStanding) {
-        let quiet = ModelDownloads.forCheck(cacheRoot: hub, pauseFolder: root.appendingPathComponent("quiet/\(name)"), manifests: ModelChoice.manifests)
-        let evidence = await ModelProvider.evidence(open, cacheRoot: hub, downloads: quiet)
-        return (evidence, RecordStanding(recorded: nil, pin: open.commit, evidence: evidence))
-    }
-    let beside = root.appendingPathComponent("beside/hub")
-    try plantOpen(beside, mark: "beside", other: true)
-    try plantOpen(beside, mark: "beside", lacking: ["model.safetensors"])
-    let onlyOther = root.appendingPathComponent("other/hub")
-    try plantOpen(onlyOther, mark: "other", other: true)
-    let (onPhone, withOther, otherAlone) = (await standing(phone, "phone"), await standing(beside, "beside"), await standing(onlyOther, "other"))
-    expect(onPhone.0 == DownloadEvidence(pinnedSnapshot: true) && onPhone.1 == .currentUnmarked,
-           "on a phone that holds the pinned snapshot and no other, a record an earlier build kept stands")
-    expect(withOther.0 == DownloadEvidence(pinnedSnapshot: true, otherSnapshots: true) && withOther.1 == .void
-           && otherAlone.0 == DownloadEvidence(otherSnapshots: true) && otherAlone.1 == .void,
-           "with files of another commit on the phone it is void: the download it was of may have been that commit's")
+    picked.foundIdle = true
+    let keptChosen = picked.takenUp(pin: open.commit)
+    expect(authority(keptChosen) == "false []" && keptChosen.previous == .gemma4_e2b && keptChosen.settling && keptChosen.foundIdle,
+           "one whose model was chosen already keeps the model chosen before, to come back when the model does not answer, and has nothing deleted")
+    expect(!legacyAnswer.covers([.gemma4_e2b], pin: open.commit) && !legacyAnswer.covers([], pin: open.commit)
+           && !DownloadAnswer(replacing: [.gemma4_e2b], keeping: [], commit: open.commit).covers([.gemma4_e2b], pin: stale),
+           "the answer to a download's question likewise: without the commit the app loads it covers nothing, and Continue asks again")
+    expect(DownloadAnswer(replacing: [.gemma4_e2b], keeping: [.qwen3_4b], commit: open.commit).covers([.gemma4_e2b, .qwen3_4b], pin: open.commit)
+           && !DownloadAnswer(replacing: [.gemma4_e2b], keeping: [], commit: open.commit).covers([.gemma4_e2b, .qwen3_4b], pin: open.commit),
+           "an answer of that commit covers the models it names, and no others")
+    // The same whenever the system reports the end of the download: before the downloads are listed, or after.
+    for result in await ModelDownloads.recordCheck(folder: root.appendingPathComponent("records"), kept: legacy, today: today) { expect(result.ok, result.what) }
 
     // The folders are settled before the library is told where its folder is, and the library reads that once. So
     // nothing above may have asked the library for its folder, the names of the pinned models' folders least of all.
@@ -903,10 +1054,11 @@ if args.first == "--check-model-delete" {
     let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet,
                           userInfo: [NSLocalizedDescriptionKey: "The Internet connection appears to be offline."])
     let wrapped = NSError(domain: "XYZZY", code: 7, userInfo: [NSLocalizedDescriptionKey: systemText, NSUnderlyingErrorKey: offline])
+    func urlError(_ code: Int) -> NSError { NSError(domain: NSURLErrorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: systemText]) }
     func cyrillic(_ text: String) -> Bool { text.unicodeScalars.contains { (0x400...0x4FF).contains($0.value) } }
     var leaks: [String] = []
     for operation in [ModelIssue.Operation.load, .download, .delete, .firstAnswer] {
-        for issue in [ModelIssue(unknown), ModelIssue(offline), ModelIssue(wrapped), ModelIssue(ModelProvider.Incomplete()),
+        for issue in [ModelIssue(unknown), ModelIssue(offline), ModelIssue(wrapped), ModelIssue(ModelProvider.Incomplete()), .unreachable,
                       .space(neededGB: 5.1, freeGB: 1.5), .memory(neededGB: 5.9, availableGB: 3.3)] {
             let (ru, en) = (issue.message(operation, .ru), issue.message(operation, .en))
             for text in [ru, en] where text.contains("XYZZY") || text.contains("couldn") || text.contains("appears to be offline") || text.isEmpty {
@@ -920,6 +1072,18 @@ if args.first == "--check-model-delete" {
     expect(ModelIssue(unknown) == .other && ModelIssue(offline) == .offline && ModelIssue(wrapped) == .offline
            && ModelIssue(ModelProvider.Incomplete()) == .incomplete,
            "an error is read for what a learner can act on: no connection, also inside another error, or an incomplete download")
+    // A server that is not found or does not answer is not "no internet": that happens with a working connection too
+    // (the second review of 26 December 2026).
+    let serverCodes = [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost]
+    let phoneCodes = [NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff]
+    expect(serverCodes.allSatisfy { ModelIssue(urlError($0)) == .unreachable } && phoneCodes.allSatisfy { ModelIssue(urlError($0)) == .offline }
+           && ModelIssue(NSError(domain: "XYZZY", code: 1, userInfo: [NSUnderlyingErrorKey: urlError(NSURLErrorCannotFindHost)])) == .unreachable
+           && ModelIssue(urlError(NSURLErrorBadServerResponse)) == .other,
+           "a server that is not found, cannot be connected to or drops the connection is told apart from a phone without a connection")
+    expect(ModelIssue.unreachable.message(.download, .en) == "Couldn't reach the download server. Try again."
+           && ModelIssue.unreachable.message(.download, .ru) == "Не удалось связаться с сервером загрузки. Попробуйте ещё раз."
+           && ModelIssue.offline.message(.download, .ru) == "Загрузка не удалась: нет соединения с интернетом.",
+           "the first says that the download server could not be reached, and only the second that there is no internet connection")
     expect(ModelIssue.offline.message(.download, .en) == "Download failed: no internet connection."
            && ModelIssue.other.message(.firstAnswer, .ru) == "Модель загрузилась, но не ответила."
            && ModelIssue.other.message(.delete, .en) == "The model could not be deleted."
@@ -934,8 +1098,9 @@ if args.first == "--check-model-delete" {
 
 // The two steps of a download for a model that is on this Mac in full, at the commit the app loads: the small files
 // come from the cache, and every weight file of the list is found in place, so `fetch` downloads nothing again. Where
-// the weights of that commit are absent the check refuses before it asks anything of the network: it never downloads
-// weights by itself (`fetchCheckRefusal`). Needs the network for the lists.
+// the weights of that commit are absent the check refuses before it asks anything of the network
+// (`fetchCheckRefusal`), and the download itself runs in the mode that makes no download of weights
+// (`smallFilesOnly`): whatever the cache looks like, the check downloads no weights. Needs the network for the lists.
 // Usage: dicteval --check-fetch <model>
 if args.first == "--check-fetch", args.count >= 2 {
     guard let choice = ModelChoice(rawValue: args[1]), let list = choice.manifest,
@@ -955,7 +1120,7 @@ if args.first == "--check-fetch", args.count >= 2 {
     // Only then the app's own download, which must end at once: nothing of several gigabytes is fetched by mistake.
     guard placed, fetchCheckRefusal(list) == nil else { print("fetch check: the weights are not in place, fetch not run"); exit(1) }
     let t = Date()
-    try await ModelProvider.shared.fetch(choice) { _ in }
+    try await ModelProvider.shared.fetch(choice, smallFilesOnly: true) { _ in }
     let seconds = Date().timeIntervalSince(t)
     let ready = await ModelProvider.shared.status(of: choice) == .ready
     print(String(format: "fetch check: %@ fetched in %.1f s, %@", choice.rawValue, seconds, ready ? "ready" : "NOT ready"))
@@ -1042,6 +1207,11 @@ if choice != .none {
     let status = await ModelProvider.shared.status(of: choice)
     print("model status:", status)
     if choice.isMLX {
+        // Loading downloads nothing (since 26 December 2026): the files must be in the library's download folder.
+        guard status == .ready else {
+            print("model not on this machine in full: fetch \(ModelProvider.shared.repoID(of: choice) ?? "?") at commit \(choice.commit ?? "?") first")
+            exit(1)
+        }
         let t = Date()
         _ = try await ModelProvider.shared.prepare(choice)
         print(String(format: "model prepared in %.1fs", Date().timeIntervalSince(t)))

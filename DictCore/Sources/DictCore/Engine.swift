@@ -117,7 +117,7 @@ public final class DictEngine: @unchecked Sendable {
             if ProcessInfo.processInfo.environment["DICT_DEBUG"] != nil {
                 print("----- prompt -----\n\(prompt)\n----- raw -----\n\(raw)\n-----")
             }
-            let (outcome, note) = Self.interpret(resolution, retrieval: retrieval, fallback: instant)
+            let (outcome, note) = Self.interpret(resolution, retrieval: retrieval, fallback: instant, lang: lang)
             return LookupResult(retrieval: retrieval, outcome: outcome, instantOutcome: instant, modelName: modelName, modelMs: ms, modelNote: note)
         } catch {
             let ms = Date().timeIntervalSince(t0) * 1000
@@ -240,7 +240,7 @@ public final class DictEngine: @unchecked Sendable {
         return Resolution(verdict: verdict ?? (numbers.isEmpty ? .none : .one), picks: numbers)
     }
 
-    static func interpret(_ res: Resolution, retrieval r: Retrieval, fallback: Outcome) -> (Outcome, String?) {
+    static func interpret(_ res: Resolution, retrieval r: Retrieval, fallback: Outcome, lang: ExplainLang) -> (Outcome, String?) {
         var seen = Set<Int>()
         // Guided generation of integer lists proved unreliable across models, so the numbers arrive as text.
         let numbers = res.picks.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
@@ -249,7 +249,10 @@ public final class DictEngine: @unchecked Sendable {
         case .phrase: return (.phrase, nil)
         case .none: return (.unknown, nil)
         case .one, .several:
-            if picked.isEmpty { return (fallback, "Модель не указала кандидата, показан результат поиска.") }
+            if picked.isEmpty {
+                return (fallback, lang == .ru ? "Модель не указала кандидата, показан результат поиска."
+                                              : "The model named no candidate; showing the search result.")
+            }
             if res.verdict == .one || picked.count == 1 { return (.entry(picked[0]), nil) }
             return (.choose(picked), nil)
         }

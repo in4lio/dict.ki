@@ -256,8 +256,8 @@ final class AppModel {
     /// (`PendingDownload`). The system downloads the weights on while the app is not running; when the app starts
     /// again, the download is finished as in one run (`resumeDownloads`): the model is chosen, unless another one was,
     /// and the models agreed for it are deleted once it answers (`loaded`), or the model chosen before comes back when
-    /// it does not. A record is of one commit of its model, and one of another commit than the app loads now chooses
-    /// and deletes nothing (`takeUpRecords`).
+    /// it does not. A record is of one commit of its model, and only one of the commit the app loads now chooses or
+    /// deletes anything (`takeUpRecords`).
     private static let pendingKey = "pendingModelDownloads"
     /// The learner's answer to the question of a download (`DownloadQuestion`): the other models to delete for it and
     /// the ones to keep. Continue on a download that stopped or was cut short goes on with it, and the question is not
@@ -267,8 +267,8 @@ final class AppModel {
     /// asks about it (the review of 19 December 2026). A consent to delete before the download, given for want of
     /// room, is not kept. The newest answer wins: the models it deletes are taken off the keeps of the earlier ones, as
     /// the ones it keeps are taken off their deletions. The answer goes once nothing is left to go on with: the model is
-    /// in place, or nothing of it is on the phone to go on from. It is an answer about a download of one commit: for a
-    /// download of another commit the question is asked again (`takeUpRecords`).
+    /// in place, or nothing of it is on the phone to go on from. It is an answer about a download of one commit: one
+    /// of another commit than the app loads now, or of none, is not taken, and the question is asked again.
     ///
     /// The second form of the key: what a build of that evening without the rules above kept is not read (`init`).
     private static let answersKey = "modelDownloadAnswers.2"
@@ -282,8 +282,7 @@ final class AppModel {
 
     /// The answer given when the download of `choice` began, if it still says what becomes of each of `others`.
     func earlierAnswer(for choice: ModelChoice, others: [ModelChoice]) -> DownloadAnswer? {
-        guard let answer = downloadAnswers[choice], answer.commit == choice.commit,
-              Set(others).isSubset(of: Set(answer.replacing + answer.keeping)) else { return nil }
+        guard let answer = downloadAnswers[choice], answer.covers(others, pin: choice.commit) else { return nil }
         return answer
     }
     /// The tasks of the downloads under way, so that the learner can stop one (`stopDownload`).
@@ -537,15 +536,13 @@ final class AppModel {
     }
 
     func start() async {
+        takeUpRecords()
         // A download that no one in the app waits for, when it ends or begins anew, shows here as in one run: the
         // system may hand its reports over after the launch has looked at the downloads under way.
         ModelDownloads.shared.onUnattended { repo in
             Task { @MainActor [weak self] in self?.resumeUnattended(repo: repo) }
         }
-        // First in the chain of the downloads of earlier runs: a download that ends meanwhile finds its record taken up.
-        let taken = inResumeChain { [self] in await takeUpRecords() }
         ModelDownloads.shared.connect()
-        await taken.value
         await refreshStatuses()
         chooseAtFirstLaunch()
         await inResumeChain { [self] in await resumeDownloads() }.value
@@ -571,31 +568,18 @@ final class AppModel {
         }
     }
 
-    /// At launch, before anything reads them: the records of the downloads and the answers kept for them are held to
-    /// the commit the app loads now (`RecordStanding`). The downloads themselves were held to their commit, but these
-    /// records named the model alone: a download of another commit, which the new build retires, could still choose
-    /// the model and delete the models agreed for it once the files of the new commit happened to be complete, and
-    /// its answer went on without the question (the review of 26 December 2026). A record of another commit goes; one
-    /// whose model was chosen already and has not answered yet keeps only the model chosen before. A record a build
-    /// before that day kept names no commit, and stands when what is on the phone shows the commit to be today's.
-    private func takeUpRecords() async {
-        for choice in Set(pendingDownloads.keys).union(downloadAnswers.keys) {
-            // A record with today's commit stands as it is, and the phone is not asked.
-            guard pendingDownloads[choice].map({ $0.commit != choice.commit }) == true
-                    || downloadAnswers[choice].map({ $0.commit != choice.commit }) == true else { continue }
-            let evidence = await ModelProvider.shared.evidence(of: choice)
-            // Read after the wait, and written one at a time: a record made meanwhile is its own.
-            if let record = pendingDownloads[choice], record.commit != choice.commit {
-                let standing = RecordStanding(recorded: record.commit, pin: choice.commit, evidence: evidence)
-                ModelLog.note("resume \(choice.rawValue): the record of its download is \(standing) (\(evidence))")
-                pendingDownloads[choice] = record.takenUp(standing, pin: choice.commit)
-            }
-            if let answer = downloadAnswers[choice], answer.commit != choice.commit {
-                let standing = RecordStanding(recorded: answer.commit, pin: choice.commit, evidence: evidence)
-                ModelLog.note("resume \(choice.rawValue): the answer kept for its download is \(standing)")
-                downloadAnswers[choice] = answer.takenUp(standing, pin: choice.commit)
-            }
+    /// At launch, before anything reads them: the records of the downloads are held to the commit the app loads now.
+    /// One of another commit, or of none (a build before 26 December 2026 named the model alone), chooses and deletes
+    /// nothing from here on (`PendingDownload.takenUp`).
+    private func takeUpRecords() {
+        var pending = pendingDownloads
+        let others = pending.keys.filter { pending[$0]?.commit != $0.commit }
+        guard !others.isEmpty else { return }
+        for choice in others {
+            ModelLog.note("resume \(choice.rawValue): the record of its download is not of the commit the app loads, it decides nothing")
+            pending[choice] = pending[choice]?.takenUp(pin: choice.commit)
         }
+        pendingDownloads = pending
     }
 
     @discardableResult
@@ -654,8 +638,8 @@ final class AppModel {
     private func resumeDownloads() async {
         for choice in ModelChoice.allCases { await adoptUnrecorded(choice) }
         for choice in Array(pendingDownloads.keys) {
-            guard let pending = pendingDownloads[choice], pending.commit == choice.commit, ModelProvider.shared.repoID(of: choice) != nil,
-                  !downloads.contains(choice) else { continue }
+            guard let pending = pendingDownloads[choice], ModelProvider.shared.repoID(of: choice) != nil, !downloads.contains(choice)
+            else { continue }
             guard pending.settling else {
                 await resume(choice, atLaunch: true)
                 continue
@@ -689,8 +673,8 @@ final class AppModel {
         let underWay = await ModelDownloads.shared.jobsUnderWay(repo: repo)
         let complete = await ModelProvider.shared.status(of: choice) == .ready
         // Read after the waits: the learner may have begun, stopped or deleted the download meanwhile.
-        guard let pending = pendingDownloads[choice], pending.commit == choice.commit, !pending.settling, !downloads.contains(choice),
-              !finishing.contains(choice), !deleting.contains(choice) else { return }
+        guard let pending = pendingDownloads[choice], !pending.settling, !downloads.contains(choice), !finishing.contains(choice),
+              !deleting.contains(choice) else { return }
         ModelLog.note("resume \(choice.rawValue): \(underWay.count) files under way, complete: \(complete)")
         let agreement = Agreement(models: pending.agreed.filter { $0 != choice })
         guard !underWay.isEmpty || complete else {

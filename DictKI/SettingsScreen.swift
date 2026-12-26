@@ -223,8 +223,8 @@ struct ModelRow: View {
                 let text = unfinished ? unfinishedText(resumable) : detail(status)
                 if !text.isEmpty { Text(text).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if leftover {
-                    Text(model.t("На телефоне осталось \(sizeText(partial, model)) от прежней версии модели",
-                                 "\(sizeText(partial, model)) of an earlier version of this model is still on the phone"))
+                    // What they are is not known: of another commit, cut short, or outside the model's list.
+                    Text(model.t("Неиспользуемые файлы модели · \(sizeText(partial, model))", "Unused model files · \(sizeText(partial, model))"))
                         .font(.caption).foregroundStyle(theme.secondaryInk)
                 }
                 if unfinished, let gb = choice.downloadGB {
