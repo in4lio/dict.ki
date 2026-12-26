@@ -1,5 +1,6 @@
 """Shared rules for the offline dictionary build and its public sources index."""
 import datetime
+import functools
 import hashlib
 import json
 from pathlib import Path
@@ -97,6 +98,24 @@ _BIBLIO = re.compile(r'\b1[4-9]\d\d\b|\b20[0-2]\d\b|Quelle|Hrsg|Seite|S\.\s?\d|V
 DASH_WORDS = 5        # after a dash, a name ("… – Anna Beispiel"), never a headline's second half
 
 
+@functools.lru_cache(maxsize=None)
+def read_reference_lines(path=HERE / 'reference-lines.tsv'):
+    """The SHA-256 of the sentences a person has read and found to be a reference alone where the rule does not see
+    it: a title in quotation marks, a file number at the end ("…, Urteil vom 1. 2. 2015 - I ZR 1/15").
+    dict-build/reference-lines.tsv; sentence_end gives such a line whole."""
+    lines = set()
+    with open(path, encoding='utf-8') as f:
+        if f.readline().rstrip('\n') != 'sha256\tnote':
+            raise ValueError('%s: expected sha256 and note columns' % path)
+        for n, line in enumerate(f, 2):
+            fields = line.rstrip('\n').split('\t')
+            if len(fields) != 2 or not re.fullmatch('[0-9a-f]{64}', fields[0]) or not fields[1].strip() \
+                    or fields[0] in lines:
+                raise ValueError('%s:%d: expected a full SHA-256 and a note, each sentence once' % (path, n))
+            lines.add(fields[0])
+    return frozenset(lines)
+
+
 def _balanced(tail):
     depth = 0
     for ch in tail:
@@ -169,19 +188,61 @@ def opening_length(text):
     return len(' '.join(words[:6])) if len(words) > 6 else len(text)
 
 
+SENSE_LENGTH = 120
+# A clause shorter than this says too little of a long sense: "to be; …", "Vorname; …".
+_SENSE_CLAUSE = 40
+# The stop that ends a label. The one of an abbreviation stays: "usw.", "u. a.", "etc.".
+_LABEL_STOP = re.compile(r'(?<![.…])(?<!\betc)(?<!\busw)(?<!\bbzw)(?<!\b\w)\.$')
+# What a cut leaves at the end and "…" replaces: a comma, a stop, an opened bracket, a dash that stood between words.
+_SENSE_TAIL = re.compile(r'(?:[\s,;:.…/(\[{„«‚–—]|(?<=\s)-)+$')
+
+
+def joined_sense(parts):
+    """A sense as one text for the index, from the pieces Wiktionary gives it: a label and the gloss under it, "As a
+    copulative verb: to be". The colon, semicolon or stop that ends the label would stand before the colon that
+    joins them, "As a copulative verb:: to be"."""
+    labels = [_LABEL_STOP.sub('', p.rstrip(' :;')) for p in parts[:-1]]
+    return ': '.join([p for p in labels if p] + list(parts[-1:]))
+
+
+def short_sense(text):
+    """The sense of an example as the index keeps it (g), or None. A sense of up to SENSE_LENGTH characters stays
+    whole. A longer one ends where a clause of it ends: before the first semicolon that stands outside brackets and
+    leaves enough to say the sense. Without such a clause it ends after the last whole word that fits. "…" says that
+    the sense goes on. Never inside a word: "aktuelle N…" reads as a fault of the screen. The words are Wiktionary's,
+    none changed. None for one word too long to keep."""
+    if len(text) <= SENSE_LENGTH:
+        return text
+    cut, depth = None, 0
+    for i, ch in enumerate(text[:SENSE_LENGTH - 1]):
+        if ch in '([{':
+            depth += 1
+        elif ch in ')]}':
+            depth = max(0, depth - 1)
+        elif ch == ';' and not depth and i >= _SENSE_CLAUSE:
+            cut = i
+            break
+    if cut is None:
+        # The last space that leaves room for "…".
+        cut = max((i for i, ch in enumerate(text[:SENSE_LENGTH]) if ch.isspace()), default=0)
+    kept = _SENSE_TAIL.sub('', text[:cut])
+    return kept + '…' if kept else None
+
+
 def sentence_end(text):
     """The end of a sentence for the sources index, or None: (end, joined). end is the text from where the sentence's
     end begins, exactly as written; joined says that it follows the six-word opening with nothing left out, and then
     holds only what the opening does not show. A Bible verse in the middle of a reference line counts as its end
-    ("1912, Martin Luther, Lutherbibel von 1912, Jeremiah 9:11 (with KJV translation)"). An end longer than ten words
+    ("1912, Martin Luther, Lutherbibel von 1912, Jeremiah 9:11 (with KJV translation)"). A line that is a reference
+    alone is given whole, by the rule or by the reviewed list (read_reference_lines). An end longer than ten words
     is kept only as a bibliographic description, at most 25 words; nothing is kept where too little is left to read
-    (a citation cut short to "DIE"). The sources page shows it as part of the sentence, never as its source."""
+    (a citation cut short to "DIE"). It is shown as part of the sentence, never as its source."""
     cut = opening_length(text)
     if cut >= len(text):
         return None
     t = text.rstrip()
-    if (_REFERENCE_LINE.search(t) and _ENDS_WITH_LOCATOR.search(t) and not re.search('[„“”»«"]', t)
-            and len(t.split()) <= BIBLIO_WORDS + 6):
+    if ((_REFERENCE_LINE.search(t) and _ENDS_WITH_LOCATOR.search(t) and not re.search('[„“”»«"]', t)
+         and len(t.split()) <= BIBLIO_WORDS + 6) or sentence_hash(text) in read_reference_lines()):
         return t[cut:].strip(), True
     start = _end_start(t)
     # A verse that falls between the opening and a short end such as "(with KJV …)", or that the opening begins.
@@ -214,16 +275,31 @@ _TEMPLATE_ERROR = re.compile(r'\s*Fehlender Parameter(?: „[^“]{1,20}“(?: u
                              r'Parameter „archiv-url“ darf ausschließlich mit dem Parameter „archiv-datum“ zusammen '
                              r'verwendet werden\. \(Hilfe\)|'
                              r'\s*\((?:Please provide [^()]{1,40}|Can we date this quote\?)\)')
+_DAMAGED = re.compile(r'Fehlender Parameter')
 _ACCESS_DATE = re.compile(r'\(?(?:URL, )?[Aa]bgerufen am \d{1,2}\. [A-ZÄÖÜ][a-zäöü]+ \d{4}\)?')
 _BIBLE_LOCATOR = re.compile(r'(?:[1-5]\.?\s?)?[A-ZÄÖÜ][a-zäöü]{1,5}\.?\s\d+\s?[,:]\s?\d+')   # "Ex 20,15"
 # A search the editor ran is not a source, and its query is often the very sentence: a Google search goes, a cached
 # page keeps the address of the page, a Google Books link keeps the book and the page.
 _GOOGLE_SEARCH = re.compile(r'https?://www\.google\.[a-z.]+/search\?\S*?(?=[).,;]*(?:\s|$))')
 _GOOGLE_CACHE = re.compile(r'https?://webcache\.googleusercontent\.com/search\?q=cache:[\w-]+:([^+&\s]+)\S*?(?=[).,;]*(?:\s|$))')
-_GOOGLE_BOOKS = re.compile(r'(https?://books\.google\.[a-z.]+/books)\?(\S*)')
+_GOOGLE_BOOKS = re.compile(r'(https?://(?:books\.google\.[a-z.]+/books|www\.google\.[a-z.]+/books/edition/[^?\s]+))'
+                           r'\?(\S*)')
+# What an address carries about the reader, not about the page: where the link was clicked, a session. A session is
+# told by its name, or, for the "sid" of a forum, by its long hexadecimal value: "sid=12" may be the page's number.
+_ADDRESS = re.compile(r'https?://\S+')
+_TRACKING = re.compile(r'(?<=[?&])(?:(?:utm_[a-z]+|fbclid|gclid|PHPSESSID|jsessionid)=[^&#]*|sid=[0-9a-f]{16,}'
+                       r'(?=[&#]|$))&?', re.I)
+_PATH_SESSION = re.compile(r';\w*jsessionid=[^?#;/]*', re.I)   # a Java server writes it into the path
 _WORD = re.compile(r'\w+')
 _LABEL = re.compile(r'^\s*\[[^\]]{1,30}\]\s*')
 QUOTED_WORDS = 4      # a sentence this long, found in a reference, is reported when it is removed
+
+
+def is_damaged(ref):
+    """Whether the extract could not fill the template of this reference: it then keeps what stood beside the title
+    and the address (an author, a page, an access date), and that is no reference to show while the page itself has
+    the whole one (wikitext_references.py). Told by the error before clean_reference takes it out."""
+    return bool(ref and _DAMAGED.search(ref))
 
 
 def clean_reference(ref):
@@ -235,6 +311,7 @@ def clean_reference(ref):
     r = _GOOGLE_SEARCH.sub(' ', r)
     r = _GOOGLE_CACHE.sub(lambda m: urllib.parse.unquote(m.group(1)), r)
     r = _GOOGLE_BOOKS.sub(_book_link, r)
+    r = _ADDRESS.sub(_address, r)
     if r != ref:   # what is left around a removed piece: doubled spaces, a comma before a colon
         r = re.sub(r'\s{2,}', ' ', r)
         r = re.sub(r'^\s*[,;:]\s*|\s*[,;]\s*(?=[,;:]|$)', '', r)
@@ -244,10 +321,19 @@ def clean_reference(ref):
     return r if len(re.findall(r'[^\W\d_]', _ACCESS_DATE.sub(' ', r))) >= 3 else None
 
 
+def _address(m):
+    url, tail = re.fullmatch(r'(.*?)([).,;]*)', m.group()).groups()   # "(http://….)": the bracket stays
+    url = re.sub(r'^https?://(?=https?://)', '', url)   # "https://https://…", a slip of the editor
+    url = _PATH_SESSION.sub('', url)
+    url = re.sub(r'[?&](?=#|$)', '', _TRACKING.sub('', url))   # and the mark a parameter leaves behind
+    return url + tail
+
+
 def _book_link(m):
     rest, tail = re.fullmatch(r'(.*?)([).,;]*)', m.group(2)).groups()   # "(http://….)": the bracket stays
     query = urllib.parse.parse_qs(rest.split('#')[0])
-    keep = [(k, query[k][0]) for k in ('id', 'pg') if k in query]
+    # The book and the page; "gbpv" opens the page in the newer address of a book, which has the book in its path.
+    keep = [(k, query[k][0]) for k in ('id', 'gbpv', 'pg') if k in query and (k != 'gbpv' or 'pg' in query)]
     return m.group(1) + ('?' + urllib.parse.urlencode(keep) if keep else '') + tail
 
 
@@ -314,26 +400,49 @@ def read_recovered_references(path=None):
 WIKITEXT_REFERENCES = HERE / 'raw' / 'dewiktionary-dump' / 'references.tsv'
 
 
+def _wikitext_rows(path):
+    seen = set()
+    for n, row in enumerate(_rows(path, ['sha256', 'page', 'reference']), 2):
+        if len(row) != 3 or not re.fullmatch('[0-9a-f]{64}', row[0]) or not is_text(row[1]) \
+                or (row[0], row[1]) in seen or (row[2] != '-' and clean_reference(row[2]) != row[2]):
+            raise ValueError('%s:%d: expected a full SHA-256, a page and a clean reference or "-", each sentence of '
+                             'a page once' % (path, n))
+        seen.add((row[0], row[1]))
+        yield row
+
+
 def read_wikitext_references(path=WIKITEXT_REFERENCES):
-    """{SHA-256 of a sentence: its reference}, read from the wikitext of the German Wiktionary where the extract lost
-    it: dict-build/raw/dewiktionary-dump/references.tsv, written by wikitext_references.py. None without the file."""
+    """{(page, SHA-256 of a sentence as that page writes it): its reference}, read from the wikitext of the German
+    Wiktionary where the extract lost or damaged it: dict-build/raw/dewiktionary-dump/references.tsv, written by
+    wikitext_references.py. A row with "-" gives no reference. Empty without the file."""
     if not path.is_file():
         return {}
-    found = {}
-    for n, row in enumerate(_rows(path, ['sha256', 'page', 'reference']), 2):
-        if len(row) != 3 or not re.fullmatch('[0-9a-f]{64}', row[0]) or row[0] in found \
-                or clean_reference(row[2]) != row[2]:
-            raise ValueError('%s:%d: expected a full SHA-256, a page and a clean reference, each once' % (path, n))
-        found[row[0]] = row[2]
-    return found
+    return {(page, h): ref for h, page, ref in _wikitext_rows(path) if ref != '-'}
 
 
-def index_reference(refs, text, fixes, recovered, wikitext=None):
-    """The reference the index gives a sentence, or None: the first of Wiktionary's that names a source, else one
-    recovered from another place, else the one the page's wikitext gives where the extract lost it; as corrected in
-    reference-fixes.tsv."""
-    h = sentence_hash(text)
-    ref = next((r for r in map(clean_reference, refs) if r), None) or recovered.get(h) or (wikitext or {}).get(h)
+def read_wikitext_citations(path=WIKITEXT_REFERENCES):
+    """The SHA-256 of every sentence of that list, also where the reference could not be written ("-"): the page
+    gives the sentence a source, so it is a quotation (ai/assemble.py). Empty without the file."""
+    if not path.is_file():
+        return set()
+    return {h for h, _, _ in _wikitext_rows(path)}
+
+
+def index_reference(sources, text, fixes, recovered, wikitext=None):
+    """The reference the index gives a sentence, or None. `sources` are the places the sentence comes from, each with
+    its Wiktionary (lang), its page there (page), the reference as the extract has it (ref) and, for the German
+    Wiktionary, the sentence as that page writes it (text).
+
+    The first whole reference of the extracts that names a source; else one found by hand in another place
+    (recovered-references.tsv); else the one the wikitext of the sentence's own German page gives. What the extract
+    keeps of a reference it damaged is never shown: an author or a page alone reads as the whole reference and is
+    not. The result is as corrected in reference-fixes.tsv."""
+    ref = next((r for r in (clean_reference(src.ref) for src in sources if not is_damaged(src.ref)) if r), None) \
+        or recovered.get(sentence_hash(text))
+    if not ref and wikitext:
+        # Only the page the sentence stands on: the same words on another page may be another book's.
+        ref = next((r for r in (wikitext.get((src.page, sentence_hash(src.text))) for src in sources
+                               if src.lang == 'de' and src.text) if r), None)
     if not ref:
         return None
     key = hashlib.sha256(ref.encode('utf-8')).hexdigest()
@@ -476,7 +585,7 @@ def check_item_shape(item, where, pages, keys=SENTENCE_KEYS):
     f = item.get('f')
     if (not isinstance(f, list) or not f or len(set(f)) != len(f)
             or not all(isinstance(x, str) and x in pages for x in f)   # each Wiktionary it comes from has its pages
-            or ('g' in item and (not is_text(item['g']) or len(item['g']) > 120))
+            or ('g' in item and (not is_text(item['g']) or len(item['g']) > SENSE_LENGTH))
             or ('r' in item and (not is_text(item['r']) or clean_reference(item['r']) != item['r']))):
         raise ValueError('%s: invalid sources, gloss or reference' % where)
 

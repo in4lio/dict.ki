@@ -216,12 +216,14 @@ final class AppModel {
     private var loadFailures: [ModelChoice: String] = [:]
     /// What the last download or deletion of a model said when it failed. The row shows it under the model's status,
     /// which stays what the files say, so a failed download keeps its Download button (the second review,
-    /// 19 December 2026). The next download or deletion of the model clears it.
+    /// 19 December 2026). The next download or deletion of the model clears it, and so does closing Settings, where
+    /// it is read: it said "no internet connection" long after the internet was back (the owner, 26 December 2026).
     private(set) var modelNotes: [ModelChoice: String] = [:]
+    func forgetModelNotes() { modelNotes.removeAll() }
     /// The open models whose last download failed, until the model is downloaded again or deleted. The row of such a
     /// model offers to delete what is left of it, however little (`ModelProvider.offersToDeleteLeftovers`): the files
-    /// may be why it fails. Kept apart from `modelNotes`, the line that says why: the offer must not go with the line
-    /// (the third review of 26 December 2026).
+    /// may be why it fails. Kept apart from `modelNotes`, the line that says why, which goes when Settings is closed:
+    /// the offer must not go with the line (the third review of 26 December 2026).
     private(set) var failedDownloads: Set<ModelChoice> = []
     /// The open models the learner agreed to delete for each download, from the start of the download until they are
     /// deleted or the agreement lapses. Downloading one of them, keeping it in a later question about another download,

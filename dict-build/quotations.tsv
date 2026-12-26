@@ -159,7 +159,7 @@ cd76f8ce1734aebc2b04b0eececdff6ad8c72dcaac661d53fee7400e98b9725e	ordinary	citati
 7d14f92a729c918c34c9ac5c7c39713cbc7ef8b00a4eb116c29aa92c4684be6a	ordinary	-	read 2026-12-26: no sign of a quotation
 15a6cbd46fce2155c4746f483034a1cae91b0db4f93594a3b41dca25790018b5	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
 207650e250757553a667c7444aceedb0ad1f9efbd52bbcb660052a76fc51d505	ordinary	-	read 2026-12-26: no sign of a quotation
-0ae06d6aeacec4bf97e2c9999c739c54e8d781148623c838a0a58c7f1433baac	ordinary	-	read 2026-12-26: no sign of a quotation
+0ae06d6aeacec4bf97e2c9999c739c54e8d781148623c838a0a58c7f1433baac	quotation	-	the German page gives it a source, a reference repeated by name (Astra, round 8)
 8d458482cfd865161ceedf1c8e977e1a99993c94a17d6321c9bf2e6b94dba3e1	ordinary	end	read 2026-12-26: no sign of a quotation
 f3513560f69929127b46929e240ab40a982de9397c2062c19a00e35a2381d975	ordinary	-	read 2026-12-26: no sign of a quotation
 9191f6300fb4950890d7f4942b0c5bc26bd037f4ed3363b3256c0e64721c5975	ordinary	citation	read 2026-12-26: no sign of a quotation
@@ -790,7 +790,7 @@ c079f16a23f3932a9d710e1a3b670a6944aeace7de3a9163392380449c7772c3	ordinary	quoted
 9227aa4632fde51c04b6654629ed89dd81cd853860872632e4d865aa56d33b27	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
 a087f945960e8784e88819b0e045c3c2ad116cca1596fd7d332f87d0dab6d5c1	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
 c1a8cdc795b51e99875de31da0071e4b3933f2c270cf07aca72434953f17f968	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
-e08fcd22644c852bbf2d91efdb785c1460575dd950af73b56a891baf4d31c599	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
+e08fcd22644c852bbf2d91efdb785c1460575dd950af73b56a891baf4d31c599	quotation	quoted	the German page gives it a source, a reference repeated by name (Astra, round 8)
 ad20116ae4ff847e2ef966b54be9e7c538caa88600c40023346b268504294aab	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
 047b96a6f4d5af5b87c28f85d5f3179a1094ab70d57f98d99038a35986641188	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
 57078b181a38ed7e3ee31ee0b7cbb891da14e74ddf9f94611b1b005eab6cfeab	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
@@ -1201,3 +1201,18 @@ c88790672bd1add880867cb3cfb22eec5e22bb2e631847422563b8c134e0a20a	quotation	-	Mat
 8c66a1367e588cdeb2f4dacdb7def13ad805af025672aab3dba7626e117ec4a7	quotation	-	a politician's saying, attributed (Astra, round 7)
 60e8c725ee2c196072ca14dec8df906c1cb2a614a59cceb88398b92bc0c3dad5	quotation	-	an aphorism, attributed (Astra, round 7)
 8be60116b58ea6620015e86e151757fa83eb79039b9e4a85c2daee091616c854	quotation	-	an aphorism, attributed (Astra, round 7)
+e1df69c81445202fc692ea062ac68007e2d1f5c61dc61bf20cccb15dd91f1b3e	quotation	-	the German page gives it a source, a reference repeated by name (Astra, round 8)
+78e9ebaadc6876802ffc3612f251a0dab6b5cd6a2bd66d1cc5ea5b541887e178	quotation	-	the German page gives it a source, a reference repeated by name (Astra, round 8)
+8b7c0f20a597069e39d504447521d19e8bb7a48c8f04d16b2ce8a6b7bed37c98	quotation	-	the German page gives it a source, a reference repeated by name (Astra, round 8)
+cce4bd6283c2b649ba582b1696dffa719b859b1436c64c334ff92a6fe8d2b9d9	quotation	-	the German page gives it a source, a reference repeated by name (Astra, round 8)
+b53c380c4d4db5af426e7970b449f5d61eabdc51feea3901de5fbe7da0c7ad4d	quotation	-	the German page gives it a source, a reference repeated by name (Astra, round 8)
+4783712ec03ef6bd65154ec5152d8526981c92263dd2df9aa837212f8275c700	quotation	-	the German page gives it a source, a book named with its ISBN (Astra, round 8)
+f1ac4f1f45db83b15f39105bae133448b93a69d557a788754bfd01497875ef57	quotation	-	Bible, Acts 20:35 (Astra, round 8)
+96bb0d16c523dd7c6bb85473b09125b5abd0c58c40c26ccc95cdd61fab02464a	quotation	-	Bible, Luke 22:42 (Astra, round 8)
+7dec3caa0110ba496d29afa960c3fd2a4fc46e9100c7f2359346de8bce9be7c4	quotation	-	Bible, Hosea 8:7, the proverb made of it (Astra, round 8)
+05a727085bf1906f843b0fba8f25280d0257e74473cce5ef76413c9ba3028f22	quotation	-	Bible, Matthew 7:8, the proverb made of it (Astra, round 8)
+5498a2f0f7c83280f03d9aa6efb0cb96003432cb47f76dd23307ade87d73a08f	quotation	-	Bible, Matthew 7:8, the proverb made of it, a variant (Astra, round 8)
+d661ce564ace231f94aca05334a45144045d01c5083c9c3ff5201086363bd0d9	quotation	-	a philosopher's dictum of 1850 (Astra, round 8)
+8bba07f35b188f8c312f2bf342944c1e944642806204a460a32255e00685f9d0	quotation	-	a king's marginal note of 1740 (Astra, round 8)
+68d74ba9f6663ef8710d5600d2e27b6e3ef389e93b3f92441b7b0501e8d44520	quotation	variant	Bible, Luke 22:42, a variant (round 8)
+9dc6d5b9e989770cfadc823a29b9b1c13fd822731a3b60bb114778e68a65edff	quotation	variant	a king's marginal note of 1740, the idiom made of it (round 8)
