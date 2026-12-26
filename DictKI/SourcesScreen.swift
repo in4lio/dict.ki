@@ -26,7 +26,7 @@ struct SourcesScreen: View {
     var body: some View {
         NavigationStack {
             SourcesPage(target: target, close: { dismiss() })
-                // An expression leads one page deeper, to the entry its translation comes from.
+                // An expression leads one page deeper, to the sources of its own entry.
                 .navigationDestination(for: SourcesTarget.self) { SourcesPage(target: $0, close: { dismiss() }) }
         }
     }
@@ -41,6 +41,11 @@ private struct SourcesPage: View {
     @State private var content = Loaded.loading
     /// The page has been brought to its row. It is done once: a return from a deeper page leaves the place alone.
     @State private var placed = false
+    /// Where VoiceOver stands on the page: it is sent to the row the sheet was opened at.
+    @AccessibilityFocusState private var spoken: SourceRow?
+    /// A sheet that comes up takes VoiceOver to its first element by itself, which may happen after the row was laid
+    /// out and VoiceOver sent to it. So while the sheet settles, VoiceOver landing elsewhere is sent to the row again.
+    @State private var settling: (row: SourceRow, until: Date)?
     private let layout: SourcesLayout = Automation.value("-autosourceslayout") == "b" ? .cards : .list
     /// The name a section is found by when the page is brought to it.
     private static func block(_ section: SourceRow.Section) -> String { "sources." + section.rawValue }
@@ -60,7 +65,7 @@ private struct SourcesPage: View {
                     case .loading:
                         Color.clear.frame(height: 1)
                     case .record(let record, let links):
-                        sections(record, links: links)
+                        sections(record, links: links, proxy: proxy)
                     case .missing:
                         NoticeView(text: model.t("В этом выпуске словаря нет статьи с таким номером.",
                                                  "This release of the dictionary has no entry with this number."))
@@ -71,17 +76,13 @@ private struct SourcesPage: View {
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .task {
-                await load()
-                guard !placed, case .record(let record, let links) = content else { return }
-                placed = true
-                // `-autosourcesscroll <x | gv | xp>` brings a section to the top, to see it on a screenshot.
-                let section = Automation.value("-autosourcesscroll").flatMap(SourceRow.Section.init(rawValue:))
-                guard let anchor = section.map(Self.block) ?? anchor(record, links: links) else { return }
-                // The rows have to be laid out before one of them can be found.
-                try? await Task.sleep(for: .milliseconds(60))
-                proxy.scrollTo(anchor, anchor: section == nil ? .center : .top)
-            }
+            .task { await load() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)) { _ in
+            guard let waiting = settling else { return }
+            guard Date() < waiting.until else { settling = nil; return }
+            // On the next turn, when `spoken` says where VoiceOver has landed.
+            Task { @MainActor in if spoken != waiting.row { spoken = waiting.row } }
         }
         .themedGround(theme)
         .navigationTitle(model.t("Источники", "Sources"))
@@ -92,17 +93,22 @@ private struct SourcesPage: View {
     /// A chunk holds the records of about a thousand entries, so it is unpacked and read off the main thread.
     private func load() async {
         guard case .loading = content else { return }
-        guard let sources = model.sources else { content = .failed; return }
+        guard let sources = model.sources, let db = model.engine?.db else { content = .failed; return }
         let id = target.entryID
-        let db = model.engine?.db
-        content = await Task.detached(priority: .userInitiated) { () -> Loaded in
+        let loaded = await Task.detached(priority: .userInitiated) { () -> Loaded in
             do {
-                guard let record = try sources.record(entryID: id) else { return .missing }
-                return .record(record, links: record.expressionOrdinals(among: db?.expressions(entryID: id).map(\.de) ?? []))
+                // The record is shown only as the record of the entry on screen: `record(of:)` refuses another's.
+                guard let entry = db.entry(id: id) else { return .missing }
+                guard let record = try sources.record(of: entry) else { return .missing }
+                return .record(record, links: record.expressionOrdinals(among: db.expressions(entryID: id).map(\.de)))
             } catch {
+                ModelLog.note("sources of entry \(id): \(error)")
                 return .failed
             }
         }.value
+        // A sheet closed meanwhile has nothing to show.
+        guard !Task.isCancelled else { return }
+        content = loaded
     }
 
     // MARK: The row the sheet was opened at
@@ -124,10 +130,32 @@ private struct SourcesPage: View {
         return Self.block(.expression)
     }
 
+    /// Where the page goes when it opens: to the row the sheet was opened at, in the middle of the screen, or to the
+    /// section `-autosourcesscroll <x | gv | xp>` names, at the top, to see it on a screenshot.
+    private func goal(_ record: SourceRecord, links: [Int]) -> (id: AnyHashable, anchor: UnitPoint)? {
+        if let section = Automation.value("-autosourcesscroll").flatMap(SourceRow.Section.init(rawValue:)) {
+            return (Self.block(section), .top)
+        }
+        return anchor(record, links: links).map { ($0, .center) }
+    }
+
+    /// Every row and section says here that it is laid out. For the one the page goes to, this is the moment: it
+    /// can be found from now on, and there is nothing more to wait for.
+    private func arrived(_ id: AnyHashable?, goal: (id: AnyHashable, anchor: UnitPoint)?, _ proxy: ScrollViewProxy) {
+        guard !placed, let goal, id == goal.id else { return }
+        placed = true
+        proxy.scrollTo(goal.id, anchor: goal.anchor)
+        if let row = goal.id.base as? SourceRow {
+            spoken = row
+            settling = (row, Date().addingTimeInterval(1))
+        }
+    }
+
     // MARK: Sections
 
-    @ViewBuilder private func sections(_ record: SourceRecord, links: [Int]) -> some View {
+    @ViewBuilder private func sections(_ record: SourceRecord, links: [Int], proxy: ScrollViewProxy) -> some View {
         let marked = marked(record, links: links)
+        let goal = goal(record, links: links)
         VStack(alignment: .leading, spacing: 2) {
             Text(record.word).font(.title2.weight(.bold)).textSelection(.enabled)
             Text(PartOfSpeech.name(record.pos, model.lang) + " · " + model.t("выпуск словаря", "dictionary release") + " "
@@ -145,25 +173,29 @@ private struct SourcesPage: View {
             }
         }
 
-        items(model.t("Примеры", "Examples"), Array(record.examples.enumerated()), of: .example, marked: marked)
+        let landed: (AnyHashable?) -> Void = { arrived($0, goal: goal, proxy) }
+        items(model.t("Примеры", "Examples"), Array(record.examples.enumerated()), of: .example, marked: marked, landed: landed)
         // A pattern without a sentence has nothing to cite. The numbers stay those of the card's rows.
         items(model.t("Предлоги и падежи", "Prepositions and cases"), record.government.enumerated().filter(\.element.isListed),
-              of: .government, marked: marked)
+              of: .government, marked: marked, landed: landed)
 
         if !record.expressions.isEmpty {
             SourcesSection(title: model.t("Выражения", "Expressions")) {
-                Text(model.t("Переводы этих выражений взяты из их собственных статей, там же их источники.",
-                             "The translations of these expressions come from their own entries, and so do their sources."))
+                // Only what holds for every one of them: the translation on the card may be a model's.
+                Text(model.t("У этих выражений есть свои статьи в словаре. Откройте любое, чтобы увидеть источники его статьи.",
+                             "These expressions have dictionary entries of their own. Open one to see the sources of its entry."))
                     .font(.footnote).foregroundStyle(theme.secondaryInk)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(record.expressions.enumerated()), id: \.offset) { n, expression in
                         let row = links.indices.contains(n) ? SourceRow(entryID: target.entryID, section: .expression, ordinal: links[n]) : nil
                         if n > 0 { Divider() }
-                        ExpressionRow(expression: expression, marked: row != nil && row == marked).id(row)
+                        ExpressionRow(expression: expression, marked: row != nil && row == marked)
+                            .modifier(Landing(row: row, spoken: $spoken, landed: landed))
                     }
                 }
             }
             .id(Self.block(.expression))
+            .onAppear { landed(Self.block(.expression)) }
         }
 
         Text(model.t("Страницы Викисловаря пишут его участники, и распространяются они по лицензии CC BY-SA 4.0. Авторы страницы перечислены в её истории правок. Статьи отобраны и объединены для dict.ki, а часть переводов и пояснений подготовили языковые модели. Права на цитаты остаются у их авторов. Ссылки открывают Викисловарь в браузере, всё остальное на этом экране хранится в приложении.",
@@ -174,7 +206,7 @@ private struct SourcesPage: View {
 
     @ViewBuilder
     private func items(_ title: String, _ rows: [(offset: Int, element: SourceRecord.Item)], of section: SourceRow.Section,
-                       marked: SourceRow?) -> some View {
+                       marked: SourceRow?, landed: @escaping (AnyHashable?) -> Void) -> some View {
         if !rows.isEmpty {
             switch layout {
             case .list:
@@ -183,20 +215,39 @@ private struct SourcesPage: View {
                         ForEach(rows, id: \.offset) { n, item in
                             let row = SourceRow(entryID: target.entryID, section: section, ordinal: n)
                             if n != rows.first?.offset { Divider() }
-                            SourceItemView(number: n + 1, item: item, section: section, layout: layout, marked: row == marked).id(row)
+                            SourceItemView(number: n + 1, item: item, section: section, layout: layout, marked: row == marked)
+                                .modifier(Landing(row: row, spoken: $spoken, landed: landed))
                         }
                     }
                 }
                 .id(Self.block(section))
+                .onAppear { landed(Self.block(section)) }
             case .cards:
                 SourcesSection(title: title, framed: false) {
                     ForEach(rows, id: \.offset) { n, item in
                         let row = SourceRow(entryID: target.entryID, section: section, ordinal: n)
-                        SourceItemView(number: n + 1, item: item, section: section, layout: layout, marked: row == marked).id(row)
+                        SourceItemView(number: n + 1, item: item, section: section, layout: layout, marked: row == marked)
+                            .modifier(Landing(row: row, spoken: $spoken, landed: landed))
                     }
                 }
                 .id(Self.block(section))
+                .onAppear { landed(Self.block(section)) }
             }
+        }
+    }
+}
+
+/// A row the page can be brought to and VoiceOver sent to: it has the row's name, and says when it is laid out.
+private struct Landing: ViewModifier {
+    let row: SourceRow?
+    let spoken: AccessibilityFocusState<SourceRow?>.Binding
+    let landed: (AnyHashable?) -> Void
+
+    func body(content: Content) -> some View {
+        if let row {
+            content.id(row).accessibilityFocused(spoken, equals: row).onAppear { landed(row) }
+        } else {
+            content
         }
     }
 }
@@ -312,7 +363,7 @@ enum Wiktionary {
     }
 }
 
-/// An expression whose translation comes from another entry: a tap shows the sources of that entry.
+/// An expression that has an entry of its own in the dictionary: a tap shows the sources of that entry.
 private struct ExpressionRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme

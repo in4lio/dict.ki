@@ -131,6 +131,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///                         prepositions and cases, xp the expressions
 ///   -autosourceslayout b  draw the examples of the sheet as cards, the second of two layouts to compare
 ///   -autonosources        leave the file of sources closed, to see the app without it: no "Sources" anywhere
+///   -autolate             with -autosources: the file of -autoimport and the links of -autolink come a second after
+///                         the sheet is up, as when they are opened from another app meanwhile
 @MainActor
 enum Automation {
     static func value(_ flag: String) -> String? {

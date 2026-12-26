@@ -18,8 +18,12 @@ struct LookupScreen: View {
     /// A set was added: the trainer's first page opens once the alert is closed.
     @State private var trainerAfterNotes = false
     /// Files of word sets, and links to sets, opened while a study session was on screen. They are taken when it ends,
-    /// so that the words of the session do not change under it.
+    /// so that the words of the session do not change under it. A link opened while the sheet "Sources" is up waits
+    /// here too, until the sheet is closed: its Settings cannot come up over another sheet.
     @State private var waitingSets: [URL] = []
+    /// The sheet "Sources" is on screen, from its first appearance until it has gone. `model.sourcesShown` alone is
+    /// empty already while the sheet is still closing.
+    @State private var sourcesUp = false
     /// What is pushed onto the word screen: the trainer with its sets, groups and blocks, or the favourites. Each is
     /// a page of this stack, so it is left with the system's back button.
     @State private var path = NavigationPath()
@@ -95,9 +99,11 @@ struct LookupScreen: View {
             .sheet(isPresented: $showSettings, onDismiss: { catalog.cancelDownloads(arrivalsUpTo: settingsClosedAt) }) {
                 SettingsScreen().environment(\.theme, theme).tint(theme.controlTint)
             }
-            // "Sources" of a card, or of a row after a long press on it.
-            .sheet(item: $model.sourcesShown) { target in
+            // "Sources" of a card, or of a row after a long press on it. What was opened meanwhile is taken once the
+            // sheet has gone: a link that waited, and the alert about a file (below).
+            .sheet(item: $model.sourcesShown, onDismiss: { sourcesUp = false; takeWaiting() }) { target in
                 SourcesScreen(target: target).environment(\.theme, theme).tint(theme.controlTint)
+                    .onAppear { sourcesUp = true }
             }
             // Only when it closes: a link opened during the closing opens Settings again, and must not lift the bound.
             .onChange(of: showSettings) { _, shown in if !shown { settingsClosedAt = catalog.lastArrival } }
@@ -121,13 +127,25 @@ struct LookupScreen: View {
                 else if arguments.contains("-autofavorites") { open(.favorites) }
                 // `-autonofocus` leaves the keyboard down, to see the bottom of the screen on a screenshot.
                 else if model.blocks.isEmpty && model.input.isEmpty && !arguments.contains("-autonofocus") { focus = .word }
-                // `-autoimport <file>`: open a file of a word set as Files or AirDrop would, in the simulator.
-                if arguments.contains("-autoimport"), let file = Automation.value("-autoimport") {
-                    openSet(URL(fileURLWithPath: file))
+                let arrive = {
+                    // `-autoimport <file>`: open a file of a word set as Files or AirDrop would, in the simulator.
+                    if arguments.contains("-autoimport"), let file = Automation.value("-autoimport") {
+                        openSet(URL(fileURLWithPath: file))
+                    }
+                    // `-autolink <address>`: open a link to sets as a tap on it would; several, one after another.
+                    if arguments.contains("-autolink"), let links = Automation.value("-autolink") {
+                        links.split(separator: " ").compactMap { URL(string: String($0)) }.forEach(openLink)
+                    }
                 }
-                // `-autolink <address>`: open a link to sets as a tap on it would; several, one after another.
-                if arguments.contains("-autolink"), let links = Automation.value("-autolink") {
-                    links.split(separator: " ").compactMap { URL(string: String($0)) }.forEach(openLink)
+                // `-autolate`: they come a second after the sheet "Sources" of `-autosources` is up, as from another app.
+                if arguments.contains("-autolate") {
+                    Task {
+                        for _ in 0..<200 where !sourcesUp { try? await Task.sleep(for: .milliseconds(100)) }
+                        try? await Task.sleep(for: .seconds(1))
+                        arrive()
+                    }
+                } else {
+                    arrive()
                 }
             }
             // `-autocleartap`: what a tap on the clear button does, the keyboard coming up included.
@@ -141,25 +159,24 @@ struct LookupScreen: View {
         // A file of a word set opened from Files or by AirDrop (the document type in DictKI-Info.plist), or a link to
         // sets tapped anywhere (a universal link: DictKI.entitlements and the file apple-app-site-association on the
         // server). The alert hangs on the stack, not on the word screen: a set added there opens the trainer above it.
-        // It waits while Settings or a study session is on screen, since showing it from here would close them.
+        // It waits while Settings, the sheet "Sources" or a study session is on screen, since showing it from here
+        // would close them, or would not show at all.
         .onOpenURL { url in url.isFileURL ? openSet(url) : openLink(url) }
         .onChange(of: trainer.studyOnScreen) { _, studying in
-            guard !studying else { return }
-            let waiting = waitingSets
-            waitingSets = []
-            for url in waiting { url.isFileURL ? openSet(url) : openLink(url) }
+            if !studying { takeWaiting() }
         }
         .alert(model.t("Наборы слов", "Word sets"), isPresented: Binding(get: { !shownNotes.isEmpty }, set: { if !$0 { shownNotes = [] } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(shownNotes.joined(separator: "\n\n"))
         }
-        .onChange(of: shownNotes.isEmpty && !importNotes.isEmpty && !showSettings && !trainer.studyOnScreen, initial: true) { _, ready in
+        .onChange(of: shownNotes.isEmpty && !importNotes.isEmpty && !showSettings && !sourcesOpen && !trainer.studyOnScreen,
+                  initial: true) { _, ready in
             guard ready else { return }
             Task {
                 // Once the alert before is gone: put up in the same moment, an alert stays the one before, with its text.
                 try? await Task.sleep(for: .milliseconds(400))
-                guard shownNotes.isEmpty, !importNotes.isEmpty, !showSettings, !trainer.studyOnScreen else { return }
+                guard shownNotes.isEmpty, !importNotes.isEmpty, !showSettings, !sourcesOpen, !trainer.studyOnScreen else { return }
                 shownNotes = importNotes
                 importNotes = []
                 // `-autoimportok` closes the alert after a moment, as a tap on OK would, where nothing can tap; only
@@ -186,6 +203,17 @@ struct LookupScreen: View {
         path.append(route)
     }
 
+    /// The sheet "Sources" is asked for, on screen, or still closing.
+    private var sourcesOpen: Bool { model.sourcesShown != nil || sourcesUp }
+
+    /// Takes the files and links that waited for a study session or the sheet "Sources" to leave the screen. One
+    /// that still cannot be taken goes back to wait.
+    private func takeWaiting() {
+        let waiting = waitingSets
+        waitingSets = []
+        for url in waiting { url.isFileURL ? openSet(url) : openLink(url) }
+    }
+
     /// Adds a word set from its file and says what became of it; the trainer opens after that.
     private func openSet(_ url: URL) {
         guard !trainer.studyOnScreen else {
@@ -199,13 +227,14 @@ struct LookupScreen: View {
 
     /// A link to word sets, "https://mobiusprompt.com/dict.ki/link/<name>/": the app keeps it, and Settings opens at
     /// the word sets and brings the link's sets (`SetCatalog.arrival`). It waits while a study session is on screen,
-    /// as a file of a set does. Any other address of the site says it leads to no sets.
+    /// as a file of a set does, and while the sheet "Sources" is up, which Settings cannot open over. Any other
+    /// address of the site says it leads to no sets.
     private func openLink(_ url: URL) {
         guard let name = TrainerCatalog.linkName(in: url) else {
             importNotes.append(model.t("Эта ссылка не ведёт к наборам слов.", "This link does not lead to word sets."))
             return
         }
-        guard !trainer.studyOnScreen else {
+        guard !trainer.studyOnScreen, !sourcesOpen else {
             waitingSets.append(url)
             return
         }
