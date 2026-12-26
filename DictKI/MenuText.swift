@@ -162,6 +162,11 @@ final class SelectionArea: UIView, UITextViewDelegate {
             textView?.selectedTextRange = nil
             item.action()
         }
-        return UIMenu(children: suggestedActions + [own])
+        // The item stands after the system's own. At an accessibility text size that list is longer than the screen
+        // and its end out of sight, so there the item follows the system's first group, which is Copy.
+        var actions = suggestedActions
+        let large = textView.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        actions.insert(own, at: large ? min(1, actions.count) : actions.count)
+        return UIMenu(children: actions)
     }
 }
