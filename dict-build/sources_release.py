@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sources_index import (CHUNKS, SOURCE_FOOTER, check_sources, file_sha256, json_bytes, read_removed,
+from sources_index import (CHUNKS, SOURCE_FOOTER, check_sources, file_sha256, is_int, json_bytes, read_removed,
                            readonly, release_name, sentence_hash, write_member)
 
 # The one database shipped before meta.release, pinned in scripts/archive-for-app-store.sh.
@@ -62,7 +62,8 @@ def read_manifest(old):
     if sorted(names) != expected:
         raise ValueError('unexpected, duplicate or missing archive members')
     manifest = json.loads(old.read(release + '/manifest.json'))
-    if (manifest['format'] != 1 or manifest['release'] != release or manifest['chunks'] != len(CHUNKS)
+    if (not is_int(manifest.get('format'), 1) or manifest.get('release') != release
+            or not is_int(manifest.get('chunks'), len(CHUNKS))
             or sorted(manifest['files']) != list(FILES)):
         raise ValueError('invalid release manifest')
     hashes = manifest['redactions']
@@ -138,6 +139,11 @@ def redact(archive, old_path, removed, db_path=None):
             raise ValueError('previous redactions missing from archive')
         if not matched:
             raise ValueError('nothing new to redact')
+        unmatched = sorted(requested[k] for k in set(requested) - {h[:16] for h in matched})
+        if unmatched:
+            # A cumulative list holds removals of other releases. A typo in the first 16 digits looks the same.
+            print('sources_release: %d removal(s) of the list match no sentence of this release: %s'
+                  % (len(unmatched), ', '.join(h[:16] + '…' for h in unmatched)), file=sys.stderr)
         if db_path:
             check_full_hashes(db_path, matched, manifest['db_sha256'])
         manifest['redactions'] = sorted(prior | matched)

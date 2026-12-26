@@ -14,6 +14,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build_dict as build
+import sources_index as index
 from sources_index import file_sha256, sentence_hash
 
 RELEASE = '2026-12-26.2'
@@ -37,6 +38,75 @@ class SourcesTest(unittest.TestCase):
         e.en[0]['senses'][0]['ex'] = []
         self.assertEqual(build.build_government(e), [('auf', de)])
 
+    def test_sentence_end(self):
+        end = index.sentence_end   # invented sentences in the forms Wiktionary has
+        # The end as written, from where it begins, and whether anything is left out before it.
+        self.assertEqual(end('„Mitunter muss man warten, und mitunter wartet man gern!“ (Anna Beispiel, Sprüche)'),
+                         ('(Anna Beispiel, Sprüche)', False))
+        self.assertEqual(end('Der Bahnhof unserer Stadt hat heute zwei neue Gleise bekommen. '
+                             '[Quelle: example.org, 4.12.2015]'), ('[Quelle: example.org, 4.12.2015]', False))
+        self.assertEqual(end('„Warum wartet ihr nicht ? Habt ihr es nicht gehört?“ zugeschrieben: Anna Beispiel'),
+                         ('zugeschrieben: Anna Beispiel', False))
+        self.assertEqual(end('Anna Beispiel (Hrsg.): Die Reise des Zuges in die neue Stadt. Berlin 1934'),
+                         ('Berlin 1934', False))
+        # Nothing repeated: an end that begins inside the opening gives only the rest.
+        self.assertEqual(end('„Wartet hier auf mich!“ (Anna Beispiel vor ihrer Abreise)'),
+                         ('vor ihrer Abreise)', True))
+        # A Bible verse in the middle of a reference line comes with the end.
+        self.assertEqual(end('1912, Martin Luther, Lutherbibel von 1912, Jeremiah 9:11 (with KJV translation)'),
+                         ('Jeremiah 9:11 (with KJV translation)', True))
+        self.assertEqual(end('„Er sagte: „Komm her!“ und ging.“ Anna Beispiel, Ein Roman'),
+                         ('Anna Beispiel, Ein Roman', True))
+        # A reply in a dialogue; a long explanation; an audio link; an unfinished clause; an ordinary sentence.
+        for text in ('„Kommst du heute Abend mit ins Kino?“ – „Nein, ich habe keine Zeit.“',
+                     'Wir warten am Bahnhof. (Gemeint ist: Wir warten dort schon seit dem frühen Morgen, und der Zug '
+                     'kommt erst am späten Abend, wenn überhaupt noch einer fährt.)',
+                     'Wir warten heute noch lange auf den Bus … ( Audio⁽ᴵⁿᶠᵒ⁾)',
+                     '„Das Warten auf den Bus wird dann als “Geduld“ bezeichnet, wenn bei:',
+                     TEXT):
+            self.assertIsNone(end(text), text)
+
+    def test_names_a_source_and_reviewed_list(self):
+        self.assertTrue(index.names_a_source('„Wir warten gern!“ (Anna Beispiel)'))
+        self.assertTrue(index.names_a_source('Denn also hat Gott die Welt geliebt (Joh 3,16)'))
+        self.assertTrue(index.names_a_source('„Ein Pfund Zucker und zwei Eier in die Schüssel“ [Quelle: Wikisource]'))
+        self.assertFalse(index.names_a_source(TEXT))
+        self.assertFalse(index.names_a_source('Wir warten heute noch lange auf den Bus … ( Audio)'))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'quotations.tsv'
+            q, o = sentence_hash('Eins.'), sentence_hash('Zwei.')
+            path.write_text('sha256\tverdict\tnote\n%s\tquotation\tpoem\n%s\tordinary\tread\n' % (q, o))
+            self.assertEqual(index.read_quotations(path), {q})
+            self.assertEqual(index.read_quotations(path, everything=True), {q, o})
+            for bad in ('%s\tquotation\t\n' % q, '%s\tmaybe\tx\n' % q, '%s\tquotation\tx\n' % q[:16],
+                        '%s\tquotation\tx\n%s\tordinary\ty\n' % (q, q)):
+                path.write_text('sha256\tverdict\tnote\n' + bad)
+                self.assertRaises(ValueError, index.read_quotations, path)
+
+    def test_shape_and_removal_tails(self):
+        good = {'w': 'warten', 'p': 'verb', 'pg': {'de': ['warten']},
+                'x': [{'s': 'Wir warten.', 'h': '0' * 16, 'f': ['de']}], 'gv': [{'pt': 'auf + A'}]}
+        self.assertEqual(index.check_record_shape(good, 'entry 1'), (1, 1))
+        for change in ({'x': [{'s': 'Wir warten.', 'h': '0' * 16, 'f': 'de'}]},     # f must be a list
+                       {'pg': {'de': ['\ud800']}},                                  # a lone surrogate
+                       {'x': [{'s': 'Wir warten.', 'h': '0' * 16, 'f': ['en']}]},    # a site without its pages
+                       {'x': [{'s': 'Wir.', 'h': '0' * 16, 'f': ['de'], 'ej': True}]},
+                       {'gv': [{'pt': 'auf + A', 's': 'Wir.'}]}):
+            self.assertRaises(ValueError, index.check_record_shape, {**good, **change}, 'entry 1')
+        removed = {**good, 'x': [{'removed': 1, 'h': '0' * 16}], 'gv': [{'removed': 1, 'h': '1' * 16}]}
+        self.assertEqual(index.check_record_shape(removed, 'entry 1'), (1, 1))
+        for item in ({'removed': True, 'h': '0' * 16}, {'removed': 1, 'h': '0' * 16, 's': 'Wir.'}):
+            self.assertRaises(ValueError, index.check_record_shape, {**good, 'x': [item]}, 'entry 1')
+        raw = json.dumps({'v': 1, 'e': {'1': good}}).encode()
+        self.assertEqual(index.read_chunk(raw, 0)[1], (1, 1, 1))
+        self.assertRaises(ValueError, index.read_chunk, raw, 1)                         # not its chunk
+        self.assertRaises(ValueError, index.read_chunk, raw.replace(b'"v": 1', b'"v": true'), 0)
+        self.assertRaises(ValueError, index.read_chunk, raw.decode().encode('utf-16'), 0)
+        h = sentence_hash(TEXT)
+        index.check_removal_tails([TEXT], {h, sentence_hash('Anders.')})
+        with self.assertRaises(ValueError):
+            index.check_removal_tails([TEXT], {h[:16] + 'f' * 48})
+
     def fixture(self):
         tmp = tempfile.TemporaryDirectory(dir=HERE)
         self.addCleanup(tmp.cleanup)
@@ -47,6 +117,8 @@ class SourcesTest(unittest.TestCase):
             shutil.copyfile(HERE / name, root / name)
         (root / 'homonym-order.tsv').write_text('lemma\tpos\n')
         (root / 'removed.tsv').write_text(HEADER)
+        (root / 'quotations.tsv').write_text('sha256\tverdict\tnote\n')
+        (root / 'releases.tsv').write_text('release\tdb_sha256\tmanifest_sha256\n')
         (root / 'ai').mkdir()
         (root / 'ai/government.tsv').write_text(
             'lemma\tpos\tarticle\tkey_forms\twikt_ru\twikt_en\tpattern\texample_de\texample_ru\texample_en\n'

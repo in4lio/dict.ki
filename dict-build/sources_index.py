@@ -54,26 +54,52 @@ def read_removed(path=HERE / 'removed.tsv'):
 
 # A sentence can name its author, work or publication at its end, where Wiktionary often gives no reference:
 # "„…“ (Goethe)", "… – Johann Christoph Gottsched", "„…“ Schiller, Wallensteins Tod III/13". The opening the index
-# keeps would cut that off, so the index keeps the end itself, as the sentence has it (sentence_end). Whether an end
-# names a source is not decided: German capitalises every noun, and "(Nürnberg)" reads like "(Goethe)".
-_END_BRACKET = re.compile(r'\s*_?\(\s*([^()]{1,160}?)\s*\)\s*[“"«»]?\s*[.!?]?$')   # also inside the closing mark
-_END_UNCLOSED = re.compile(r'\s\((Quelle:[^()]{1,160}?)[\s“",]*$')   # "… (Quelle: Der Spiegel ONLINE"
+# keeps would cut that off, so the index keeps the end itself, a piece of the sentence exactly as written
+# (sentence_end). Whether an end names a source is not decided: German capitalises every noun, and "(Nürnberg)"
+# reads like "(Goethe)".
+_END_BRACKET = re.compile(r'_?\(\s*([^()]{1,160}?)\s*\)\s*[“"«»]?\s*[.!?]?$')   # also inside the closing mark
+_END_SQUARE = re.compile(r'\[\s*([^\[\]]{1,160}?)\s*\]\s*[.!?]?$')             # "… [Quelle: example.org, 1.2.2015]"
+_END_UNCLOSED = re.compile(r'\((Quelle:[^()]{1,160}?)[\s“",]*$')              # "… (Quelle: Der Spiegel ONLINE“"
+_END_PLACE_YEAR = re.compile(r'[.,]\s+([A-ZÄÖÜ][\w-]+(?:/[A-ZÄÖÜ][\w-]+)?,?\s+(?:1[4-9]\d\d|20[0-2]\d))\.?$')  # "… Staat. Berlin 1934"
 _END_DASH = re.compile(r'[.!?…“”"»«)]\s*\s[–—-]\s+([A-ZÄÖÜ][^–—?!.„“”"»«,:;]{1,80}?)\s*$')
 _CLOSING = {'„': '“”', '»': '«', '«': '»', '"': '"'}
-END_WORDS = 8    # after a quotation: "Wikisource-Quellentext „Schiller, Der Taucher“"
-DASH_WORDS = 5   # after a dash, a name: "Udo LindenbergBall Pompös von 1974", never a headline's second half
+_CREDIT_WORDS = ('zugeschrieben', 'in', 'aus', 'nach', 'von', 'zitiert', 'laut', 'frei')   # "„…“ zugeschrieben: Luther"
+_BIBLE_ANY = re.compile(
+    r'\b(?:[1-5]\.?\s?)?(?:Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|Samuel|Kings|Chronicles|'
+    r'Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|'
+    r'Amos|Jonah|Micah|Matthew|Mark|Luke|John|Acts|Romans|Corinthians|Galatians|Ephesians|Philippians|Colossians|'
+    r'Thessalonians|Timothy|Hebrews|James|Peter|Revelation|Mose|Matthäus|Markus|Lukas|Johannes|Römer|Korinther|'
+    r'Jesaja|Jeremia|Sprüche|Prediger|Hiob|Offenbarung)\s\d+\s?[,.:]\s?\d+')
+END_WORDS = 10        # an end of more words is shown only when it reads as a bibliographic description
+BIBLIO_WORDS = 25
+_BIBLIO = re.compile(r'\b1[4-9]\d\d\b|\b20[0-2]\d\b|Quelle|Hrsg|Seite|S\.\s?\d|Verlag|Ausgabe|ISBN|\d+\s?[,.:]\s?\d+')
+DASH_WORDS = 5        # after a dash, a name ("… – Udo Lindenberg"), never a headline's second half
 
 
-def _end(text):
-    t = text.strip()
-    m = _END_BRACKET.search(t)
-    if m and m.start() > 0 and m.group(1) != '…':
-        return '(' + m.group(1) + ')'
+def _balanced(tail):
+    depth = 0
+    for ch in tail:
+        if ch in '„»':
+            depth += 1
+        elif ch in '“”«':
+            if not depth:
+                return False   # "Geduld“ bezeichnet, wenn bei": the close of a quotation begun before it
+            depth -= 1
+    return True
+
+
+def _end_start(t):
+    """Where the end of the sentence begins in t, or None: a bracket, the words after a quotation, or a short name
+    after a dash that is no reply in a dialogue."""
+    for rule in (_END_BRACKET, _END_SQUARE):
+        m = rule.search(t)
+        if m and m.start() > 0 and m.group(1) != '…' and not m.group(1).startswith('Audio'):
+            return m.start()
     m = _END_UNCLOSED.search(t)
     if m:
-        return '(' + m.group(1)
+        return m.start()
     # The words after a quotation that opens the sentence ("prädikativ: „…“ Henisch, 1333"), when they are fewer
-    # than the quotation's own and start as a name or a title would: never "„…“, seufzte sie".
+    # than the quotation's own and start as a name, a title or a credit would: never "„…“, seufzte sie".
     opener = re.search('[„»«"]', t)
     if opener and len(t[:opener.start()].split()) <= 3:
         close, depth = None, 0
@@ -86,28 +112,65 @@ def _end(text):
                     break
                 depth -= 1
         if close is not None:
-            tail = t[close + 1:].strip(' .,;:–—-')
+            start = close + 1
+            while start < len(t) and t[start] in ' .,;:–—-':
+                start += 1
+            tail = t[start:].rstrip()
             quoted = t[opener.end():close]
+            first = re.match(r'[^\s:]+', tail)
             # A tail in quotation marks is a title only with words after it ("„Erinnerung“, Cats"); alone it is
             # the reply in a dialogue ("„Kommst du?“ – „Nein!“").
             reply = tail[:1] in _CLOSING and re.fullmatch(r'.[^„»«"“]*[“"«»]', tail)
-            if (tail and (tail[0].isupper() or tail[0].isdigit() or tail[0] in _CLOSING) and not reply
+            if (tail and (tail[0].isupper() or tail[0].isdigit() or tail[0] in _CLOSING
+                          or (first and first.group() in _CREDIT_WORDS))
+                    and not reply and _balanced(tail) and not tail.endswith((':', ','))
                     and not re.search('[!?]|[.…][“”"«»]', tail)   # more speech: "B: „Eh, entschuldige dich.“"
                     and len(tail.split()) <= END_WORDS and len(quoted.split()) > len(tail.split())):
-                return tail
+                return start
     m = _END_DASH.search(t)
     if m and len(m.group(1).split()) <= DASH_WORDS:
-        return m.group(1)
+        return m.start(1)
+    m = _END_PLACE_YEAR.search(t)
+    if m:
+        return m.start(1)
     return None
 
 
+def _end(text):
+    """The end as found, for telling whether a sentence carries a credit (names_a_source)."""
+    t = text.strip()
+    start = _end_start(t)
+    return t[start:].rstrip() if start is not None else None
+
+
+def opening_length(text):
+    words = text.split(' ', 6)
+    return len(' '.join(words[:6])) if len(words) > 6 else len(text)
+
+
 def sentence_end(text):
-    """The end of a sentence after its main part, as written: a bracket, the words after a quotation, or a short
-    phrase after a dash that is no reply in a dialogue. None where there is none, where the opening the index keeps
-    shows the whole sentence, or where too little is left to read (a citation cut short to "DIE"). The sources page
-    shows it as the end of the example, never as its source."""
-    end = None if opening(text) == text else _end(text)
-    return end if end and len(re.findall(r'\w', end)) >= 4 else None
+    """The end of a sentence for the sources index, or None: (end, joined). end is the text from where the sentence's
+    end begins, exactly as written; joined says that it follows the six-word opening with nothing left out, and then
+    holds only what the opening does not show. A Bible verse in the middle of a reference line counts as its end
+    ("1912, Martin Luther, Lutherbibel von 1912, Jeremiah 9:11 (with KJV translation)"). An end longer than ten words
+    is kept only as a bibliographic description, at most 25 words; nothing is kept where too little is left to read
+    (a citation cut short to "DIE"). The sources page shows it as part of the sentence, never as its source."""
+    cut = opening_length(text)
+    if cut >= len(text):
+        return None
+    start = _end_start(text.rstrip())
+    bible = _BIBLE_ANY.search(text, cut)
+    if bible and (start is None or bible.start() < start):
+        start = bible.start()   # the verse falls between the opening and a short end such as "(with KJV …)"
+    if start is None:
+        return None
+    joined = not text[cut:start].strip()
+    end = text[max(start, cut):].strip() if joined else text[start:].strip()
+    n = len(end.split())
+    if (not end or len(re.findall(r'\w', end)) < 4
+            or n > BIBLIO_WORDS or (n > END_WORDS and not _BIBLIO.search(end))):
+        return None
+    return end, joined
 
 
 _BIBLE = re.compile(r'\b(?:[1-5]\.\s?)?(?:Mose|Psalm|Ps|Matthäus|Mt|Markus|Mk|Lukas|Lk|Johannes|Joh|Römer|Röm|'
@@ -139,19 +202,24 @@ def names_a_source(text):
     return bool(inner[:1].isupper() or re.fullmatch(r'\d{3,4}', inner) or _SOURCE_WORDS.search(inner))
 
 
-def read_quotations(path=None):
-    """The reviewed list: full SHA-256 of the exact German text, and a short note, of each example found to be a
-    quotation that no rule recognises."""
+def read_quotations(path=None, everything=False):
+    """The reviewed list, dict-build/quotations.tsv: the full SHA-256 of the exact German text of each example read by
+    a person, `quotation` or `ordinary`, and a short note. Returns the quotations, or with everything=True every row
+    decided (dict-build/ai/quotation_review.py lists only the rest)."""
     path = Path(path or HERE / 'quotations.tsv')
     found = set()
     with open(path, encoding='utf-8', newline='') as f:
-        if f.readline().rstrip('\n').split('\t') != ['sha256', 'note']:
-            raise ValueError('%s: expected sha256 and note columns' % path)
+        if f.readline().rstrip('\n').split('\t') != ['sha256', 'verdict', 'note']:
+            raise ValueError('%s: expected sha256, verdict and note columns' % path)
         for n, line in enumerate(f, 2):
             cols = line.rstrip('\n').split('\t')
-            if len(cols) != 2 or not re.fullmatch('[0-9a-f]{64}', cols[0]) or not cols[1].strip():
-                raise ValueError('%s:%d: expected a full SHA-256 and a note' % (path, n))
-            found.add(cols[0])
+            if (len(cols) != 3 or not re.fullmatch('[0-9a-f]{64}', cols[0])
+                    or cols[1] not in ('quotation', 'ordinary') or not cols[2].strip()):
+                raise ValueError('%s:%d: expected a full SHA-256, quotation or ordinary, and a note' % (path, n))
+            if cols[0] in found:
+                raise ValueError('%s:%d: the same sentence twice' % (path, n))
+            if everything or cols[1] == 'quotation':
+                found.add(cols[0])
     return found
 
 
@@ -189,11 +257,15 @@ def government_query(db):
 
 
 LANGS = ('de', 'en', 'ru')
-SENTENCE_KEYS = frozenset({'s', 'h', 'f', 'g', 'r', 'end', 'ai'})
+SENTENCE_KEYS = frozenset({'s', 'h', 'f', 'g', 'r', 'end', 'ej', 'ai'})
 
 
 def is_int(value, wanted):
     return type(value) is int and value == wanted   # True == 1 in Python, not on the page
+
+
+def is_hash16(value):
+    return isinstance(value, str) and re.fullmatch('[0-9a-f]{16}', value) is not None
 
 
 def is_text(value):
@@ -207,39 +279,120 @@ def is_text(value):
     return True
 
 
-def check_sentence(item, text, where, pages, model=False, keys=SENTENCE_KEYS):
-    # Every key the page reads, with its type: an index that passes here renders.
+def check_item_shape(item, where, pages, keys=SENTENCE_KEYS):
+    """What the page needs of a sentence, without the database: every key it reads, with its type. The deploy and the
+    smoke test check this; check_sentence adds what only the database can tell."""
+    if isinstance(item, dict) and 'removed' in item:
+        # Removed at the request of its rights holder (sources_release.py --redact): the hash alone stays.
+        if set(item) != {'removed', 'h'} or not is_int(item['removed'], 1) or not is_hash16(item['h']):
+            raise ValueError('%s: malformed removal' % where)
+        return
     if not isinstance(item, dict) or set(item) - keys:
         raise ValueError('%s: unexpected keys' % where)
-    if item.get('h') != sentence_hash(text)[:16]:
-        raise ValueError('%s: sentence hash differs' % where)
-    if item.get('s') != opening(text):
-        raise ValueError('%s: opening does not match' % where)
-    if item.get('end') != (sentence_end(text) if 'r' not in item and not model else None):
-        raise ValueError('%s: the end of the sentence is not as the sentence has it' % where)
-    if model:
-        if not is_int(item.get('ai'), 1) or any(k in item for k in ('f', 'g', 'r')):
+    h, end = item.get('h'), item.get('end')
+    if (not is_text(item.get('s')) or not is_hash16(h)
+            or ('end' in item and (not is_text(end) or 'r' in item or 'ai' in item))
+            or ('ej' in item and (not is_int(item['ej'], 1) or 'end' not in item))):
+        raise ValueError('%s: malformed sentence' % where)
+    if 'ai' in item:
+        if not is_int(item['ai'], 1) or any(k in item for k in ('f', 'g', 'r')):
             raise ValueError('%s: incorrect model attribution' % where)
         return
     f = item.get('f')
-    if ('ai' in item or not isinstance(f, list) or not f or len(set(f)) != len(f)
-            or not all(x in pages for x in f)   # each Wiktionary a sentence comes from has its pages listed
+    if (not isinstance(f, list) or not f or len(set(f)) != len(f)
+            or not all(isinstance(x, str) and x in pages for x in f)   # each Wiktionary it comes from has its pages
             or ('g' in item and (not is_text(item['g']) or len(item['g']) > 120))
             or ('r' in item and not is_text(item['r']))):
         raise ValueError('%s: invalid sources or gloss' % where)
 
 
-def check_record(record, where, expressions):
-    pages = record.get('pg')
-    if (set(record) - {'w', 'p', 'pg', 'x', 'gv', 'xp'} or not isinstance(pages, dict) or not pages
-            or set(pages) - set(LANGS)
+def check_sentence(item, text, where, pages, model=False, keys=SENTENCE_KEYS):
+    # An index that passes here renders, and says of each sentence what the database has.
+    check_item_shape(item, where, pages, keys)
+    if model != ('ai' in item):
+        raise ValueError('%s: incorrect model attribution' % where)
+    if item['h'] != sentence_hash(text)[:16]:
+        raise ValueError('%s: sentence hash differs' % where)
+    if item['s'] != opening(text):
+        raise ValueError('%s: opening does not match' % where)
+    found = sentence_end(text) if 'r' not in item and not model else None
+    if (item.get('end'), item.get('ej')) != ((found[0], 1 if found[1] else None) if found else (None, None)):
+        raise ValueError('%s: the end of the sentence is not as the sentence has it' % where)
+
+
+def check_record_shape(record, where):
+    """An entry as the page reads it, without the database. Returns its counts of examples and government rows (with
+    an example or only a pattern, as the manifest counts them)."""
+    pages = record.get('pg') if isinstance(record, dict) else None
+    if (not isinstance(record, dict) or set(record) - {'w', 'p', 'pg', 'x', 'gv', 'xp'}
+            or not is_text(record.get('w')) or not isinstance(record.get('p'), str)
+            or not isinstance(pages, dict) or not pages or set(pages) - set(LANGS)
             or not all(isinstance(v, list) and v and all(is_text(t) for t in v) for v in pages.values())
-            or not all(isinstance(record.get(k, []), list) for k in ('x', 'gv', 'xp'))):
+            or not all(isinstance(record.get(k, []), list) for k in ('x', 'gv', 'xp'))
+            or not all(isinstance(t, str) for t in record.get('xp', []))):
         raise ValueError('%s: malformed record' % where)
+    for n, item in enumerate(record.get('x', [])):
+        check_item_shape(item, '%s example %d' % (where, n + 1), pages)
+    for n, item in enumerate(record.get('gv', [])):
+        if isinstance(item, dict) and set(item) == {'pt'} and isinstance(item['pt'], str):
+            continue   # a pattern without an example
+        if not isinstance(item, dict) or not ('removed' in item or isinstance(item.get('pt'), str)):
+            raise ValueError('%s government %d: no pattern' % (where, n + 1))
+        check_item_shape(item, '%s government %d' % (where, n + 1), pages, SENTENCE_KEYS | {'pt'})
+    return len(record.get('x', [])), len(record.get('gv', []))
+
+
+def check_record(record, where, expressions):
+    check_record_shape(record, where)
     # The expressions linked from an entry are its own, in their order.
     xp, it = record.get('xp', []), iter(expressions)
-    if not all(isinstance(t, str) for t in xp) or not all(t in it for t in xp):
+    if not all(t in it for t in xp):
         raise ValueError('%s: expressions not of this entry' % where)
+
+
+def read_chunk(raw, part, parts=SOURCE_PARTS):
+    """A chunk's bytes as the page reads them: UTF-8 JSON of version 1, each entry in the chunk its number gives and
+    of the shape the page needs. Returns the entries and their counts: entries, examples, government rows."""
+    name = '%03d.json' % part
+    try:
+        data = json.loads(raw.decode('utf-8'))   # as the browser reads it: json.loads would take UTF-16 too
+    except (UnicodeDecodeError, ValueError):
+        raise ValueError('%s: not UTF-8 JSON' % name) from None
+    if not isinstance(data, dict) or set(data) != {'v', 'e'} or not is_int(data['v'], 1) \
+            or not isinstance(data['e'], dict):
+        raise ValueError('%s: not a chunk of version 1' % name)
+    examples = government = 0
+    for key, record in data['e'].items():
+        if not re.fullmatch('[1-9][0-9]*', key) or (int(key) - 1) % parts != part:
+            raise ValueError('%s: an entry that is not its own: %r' % (name, key))
+        x, g = check_record_shape(record, 'entry %s' % key)
+        examples += x
+        government += g
+    return data['e'], (len(data['e']), examples, government)
+
+
+def registered(release, path=HERE / 'releases.tsv'):
+    """The database and manifest SHA-256 of a published release (dict-build/releases.tsv), or None."""
+    with open(path, encoding='utf-8') as f:
+        if f.readline().rstrip('\n').split('\t') != ['release', 'db_sha256', 'manifest_sha256']:
+            raise ValueError('%s: expected release, db_sha256 and manifest_sha256 columns' % path)
+        rows = [line.rstrip('\n').split('\t') for line in f]
+    found = [r for r in rows if r[:1] == [release]]
+    if len(found) > 1 or not all(len(r) == 3 and re.fullmatch('[0-9a-f]{64}', r[1]) and re.fullmatch('[0-9a-f]{64}', r[2])
+                                 for r in rows):
+        raise ValueError('%s: malformed, or %s twice' % (path, release))
+    return tuple(found[0][1:]) if found else None
+
+
+def check_removal_tails(texts, removed):
+    """A sentence of this build whose hash starts as a removal's but ends otherwise: the removal's tail is mistyped,
+    and the sentence the list means stays in. The index keeps 16 digits, so a redaction would have matched it."""
+    heads = {h[:16]: h for h in removed}
+    for text in texts:
+        h = sentence_hash(text)
+        if heads.get(h[:16], h) != h:
+            raise ValueError('removed.tsv: %s… shares its first 16 digits with a sentence of this build but not the '
+                             'rest: is its tail mistyped?' % h[:16])
 
 
 def check_sources(db_path, source_dir, on_chunk=None):
@@ -251,15 +404,10 @@ def check_sources(db_path, source_dir, on_chunk=None):
         gov_sql = government_query(db)
         for part, name in enumerate(CHUNKS):
             raw = (Path(source_dir) / name).read_bytes()
-            data = json.loads(raw.decode('utf-8'))   # as the browser reads it: json.loads would take UTF-16 too
-            if not isinstance(data, dict) or set(data) != {'v', 'e'} or not is_int(data['v'], 1) \
-                    or not isinstance(data['e'], dict):
-                raise ValueError('%s: not a chunk of version 1' % name)
-            for key, record in data['e'].items():
-                if not re.fullmatch('[1-9][0-9]*', key) or not isinstance(record, dict):
-                    raise ValueError('%s: malformed entry %r' % (name, key))
+            entries, _ = read_chunk(raw, part)
+            for key, record in entries.items():
                 i = int(key)
-                if (i - 1) % SOURCE_PARTS != part or pending.pop(i, None) != (record.get('w'), record.get('p')):
+                if pending.pop(i, None) != (record.get('w'), record.get('p')):
                     raise ValueError('%s: unexpected entry %s' % (name, key))
                 expressions = [t for (t,) in db.execute('SELECT de FROM expression WHERE entry_id = ? ORDER BY ord',
                                                          (i,))]

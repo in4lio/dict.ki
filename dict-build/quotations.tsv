@@ -1,14 +1,542 @@
-sha256	note
-cacec6e7e1f35eb51a411e21fc4de5db79c7ca8632fde6dffe96a2292070d02c	excerpt without a credit, comment on the debt crisis
-eea144efcb0647ac4f8a9a05edc4bbe90ccce7886e6c5fbd8e678ee117f3ba29	excerpt without a credit, news report
-8ef5951c88fad060ee057f77dfae82640f5c48a68594d61b76c238e9237d41dc	excerpt without a credit, probability theory
-814aa835f3c9670fd793bff252dd4da21a9c284c1e9462135ec38a36a0893b7b	Bible, after Matthew 7:16
-ec60a45e9d17c806bec16079cfc2c2f47162f50c4a418d1029adbb3534ff04f3	Eichendorff, Der frohe Wandersmann
-6c2281f594effc2601438494225b6f220d9976a3593adc5c333cf672eb6bb1f2	excerpt without a credit, on Ubuntu releases
-52660893704b26fbfab9b6338630d94c86640a66213778287adcd4e6b9285e16	excerpt without a credit, on carom billiards
-ae1521ee3fa810812bff4ee352aa8e849eb10fa9f09377682fc71b04ac2e334d	verse without a credit
-c17fed3a900ebdcaa667204be607d3dbcd527d0cbb7ca311766073cb7a96e635	excerpt without a credit, news report
-83a2fcdf36bbada7f806703a53df4f1e90e7b304580acfdcc06aa4e650ad5b38	excerpt without a credit, news report
-0e19069069596b7ce5178464c78c1f902e937380218337cedab12caad2541073	excerpt without a credit, forum post
-82e8d2c629e613568f12656eea076077fd67c45352dcfd8448f72d8272370874	excerpt without a credit, on optical modes
-678b9b4f2f96cc7319695f75e36fe2d1d77ad5cb3bb633257795495cb229190c	excerpt without a credit, news report
+sha256	verdict	note
+cacec6e7e1f35eb51a411e21fc4de5db79c7ca8632fde6dffe96a2292070d02c	quotation	excerpt without a credit, comment on the debt crisis
+eea144efcb0647ac4f8a9a05edc4bbe90ccce7886e6c5fbd8e678ee117f3ba29	quotation	excerpt without a credit, news report
+8ef5951c88fad060ee057f77dfae82640f5c48a68594d61b76c238e9237d41dc	quotation	excerpt without a credit, probability theory
+814aa835f3c9670fd793bff252dd4da21a9c284c1e9462135ec38a36a0893b7b	quotation	Bible, after Matthew 7:16
+ec60a45e9d17c806bec16079cfc2c2f47162f50c4a418d1029adbb3534ff04f3	quotation	poem, 19th century
+6c2281f594effc2601438494225b6f220d9976a3593adc5c333cf672eb6bb1f2	quotation	excerpt without a credit, on Ubuntu releases
+52660893704b26fbfab9b6338630d94c86640a66213778287adcd4e6b9285e16	quotation	excerpt without a credit, on carom billiards
+ae1521ee3fa810812bff4ee352aa8e849eb10fa9f09377682fc71b04ac2e334d	quotation	verse without a credit
+c17fed3a900ebdcaa667204be607d3dbcd527d0cbb7ca311766073cb7a96e635	quotation	excerpt without a credit, news report
+83a2fcdf36bbada7f806703a53df4f1e90e7b304580acfdcc06aa4e650ad5b38	quotation	excerpt without a credit, news report
+0e19069069596b7ce5178464c78c1f902e937380218337cedab12caad2541073	quotation	excerpt without a credit, forum post
+82e8d2c629e613568f12656eea076077fd67c45352dcfd8448f72d8272370874	quotation	excerpt without a credit, on optical modes
+678b9b4f2f96cc7319695f75e36fe2d1d77ad5cb3bb633257795495cb229190c	quotation	excerpt without a credit, news report
+b0b16e6224010a4e30628051bd88267ff660a1d831932793c0b03cefd9ee0f00	quotation	children's verse, 19th century (first line; the credit is on the next line in Wiktionary)
+f366fb310d63c3ca553606b4834286e1102fca2776be29cab6a03dedd5742bd8	quotation	first line of a credited dialogue cut by the extract
+4eb427a1091f9dbfd0dcac258c5b9a49905edd8c102acafab60209378144e4e9	quotation	first line of a credited two-line quotation
+1ad6a2af71aa260d92365ffbf793ee22d5181a4f6cb6bb345056377936b109fc	quotation	novella, 19th century
+bc0b5d3d8f4c2b5d9821879601ad53d5e2bb36e8d85cc32a488c79f16b7d31c0	quotation	poem, early 20th century
+88d2a4a8ea309fbc2c35635271a337f91d22d8ecf74b9e8eef33010e412ac60e	quotation	first line of a credited verse quotation
+30f4f4c04c2d54ff183a187bc82cbaa10186d4c8e3d1e762ad7a22c333fbd74d	quotation	book on damage by game
+17f1ebbb7ccf67b2c0807f7d0d70371ecacedd5a0032b48594045b49fde03e19	quotation	first line of a credited four-line quotation
+d74719047db939e54b2259bb118c600a30d5dd486f282fce0c24d7742a753dd9	quotation	first line of a credited four-line quotation
+c5255f9df6d3c2eba8c8457827e6ee3d05414de4cea9da5f7bfad356887aee00	quotation	play, late 19th century
+6cc6ec83250d1f4a9b511e9e2cc5ee75d918cac3537395cd52e87940e8db8ec6	quotation	first line of a credited verse quotation
+0a8efd164d479a3ae317a677d1a6b459d1bff7939268d23901d64c116e9df764	quotation	first line of a credited quotation cut by the extract
+88f62dc10438325435d495df07e8a9d67f893daee65fd6ae4266b16e5698e957	quotation	opening quotation mark never closed: a cut quotation
+bbf4dee2e45f9d438e166c08aff735feaf7ebbbb7386df22e2ec1bf481d14acb	quotation	folk song line, quotation mark never closed
+450e57492d6f137df7247ee23e4d01599dafbad583d726b49ad1311088ccb7f1	quotation	folk song line, quotation mark never closed
+49a06eeb2aae29909bf501afae2f149791b1adcbe5020c684b51947842ccc720	quotation	ballad, 18th century
+49a7ea58eb3e9a89466c3e2d46385dc67a15206f00597da84537a706f588b990	quotation	Bible, Genesis 1:1
+1b20f471b1889e00887b0b4d70cec569e6923a0ef131509ac8e5c10d996468e8	quotation	the Lord's Prayer
+a6806ee75a3f2bed9ffcd91adeb7d515dd3f04572c81b4819a84ddda52151fbf	quotation	children's song, 19th century
+6369fc3cad8e95e71ada3cb71277e1cfc1aab59e70e31caad2e6c714f80db91e	quotation	pop song lyrics, 1995
+71fa2ba4b16a164e931afcdaa460185846713c9f86303aa1477b4c77bc5b68b0	quotation	Bible, John 6:47
+0e55f87fb62b055cf61ebebec72f22dab2e64f6220ddb137f366817c66626adf	quotation	Bible, Revelation 12:4
+3fdbfea5c654ae87faf5580dbf81eb9f3030c1fcda1970e9b7544816938f0e38	quotation	Bible, Wisdom 15:1
+7dab11f4afbf5919281db45afb7256ac1c9d672f5e71fb0e4b041f1e0937086c	ordinary	the credit in the dump belongs to another example
+1a65e715c56be4d215e244835d6cab69b66ecc83d193106ad4d77dce48bec624	ordinary	read 2026-12-26: no sign of a quotation
+866986362a9517bd2cb45d55685c0a29fb982a6e5fb7b55776df2bc3b97bc7f4	ordinary	read 2026-12-26: no sign of a quotation
+3771a96f29a69e92a3234b1709843e85f6c6be119710ffe2cd20c61414154e32	ordinary	read 2026-12-26: no sign of a quotation
+541daa497452949c214a53198136cfabf76c2b97955b72c3ebf6d4f675b5a31f	ordinary	read 2026-12-26: no sign of a quotation
+04777bf546651b290fdeb40ba4251bbeeaad574ae2849334c8fe28f502b6e3c4	ordinary	read 2026-12-26: no sign of a quotation
+0a18ebb0b1cb2f88a724a9f0d00f2e396433208fd45106b1ebf467443488dda6	ordinary	read 2026-12-26: no sign of a quotation
+78938ae5050162be47ef08e7c26723fa89ef1798255fc825b1a574cdfec5f232	ordinary	read 2026-12-26: no sign of a quotation
+3327d5a8a8bed7d27297114d7fc533580124d06258f97e506e83114cc06ee62b	ordinary	read 2026-12-26: no sign of a quotation
+2723ef701505c400688cfa5f7003fd7eb140e974db31d19732983cd9c9f714a6	ordinary	read 2026-12-26: no sign of a quotation
+c8d2d2d46dd05cf3fab5be061735cf942e6d08ed2509b6f74ac53cf750b08c85	ordinary	read 2026-12-26: no sign of a quotation
+20ac9997ac39505b0169e0764efc2f7c472d39068a2b4f5fad595ac3d1e49f89	ordinary	read 2026-12-26: no sign of a quotation
+1a9c320afc1e614de3c48a46cda416d861427b6961ac1d61e5f0f78772326f2b	ordinary	read 2026-12-26: no sign of a quotation
+27cfe5b36c2e21241b82d37d1c4fa93454d4e167ab213aa4c79b39b22fcbddf7	ordinary	read 2026-12-26: no sign of a quotation
+9da464dd6c73db6a9380e1c3bd57c44eb489017a76783a8e7c13e62650302a3f	ordinary	read 2026-12-26: no sign of a quotation
+1c154cd67e0930037d5c261167182d1b6e37bd3ed45432e5d2b3bbe52f95cc46	ordinary	read 2026-12-26: no sign of a quotation
+2f095f47105e7f57a034a48d5534d8bc3d3c12ae0d460a1ac7ed00d5f148516f	ordinary	read 2026-12-26: no sign of a quotation
+482ca3644ca9a33a3b72b18b36ed8653517ec57f678821572a976836de72338d	ordinary	read 2026-12-26: no sign of a quotation
+7b449cd369a3bb6fb306559f3b3c05142b041ec769e3f41f3b89ff357c3e5ef7	ordinary	read 2026-12-26: no sign of a quotation
+ffdbd824d469176320b30dc6b0264cc7b5a90982b807242fc09147f23c552f0d	ordinary	read 2026-12-26: no sign of a quotation
+557c09693b8de178ce8e2aa4a93efa25a628fff4f9592fd86b3e8ac1da24b9fe	ordinary	read 2026-12-26: no sign of a quotation
+821adea6ad3e291f40e72c5112dc8faf9381f713d80748e7f850b0346630670a	ordinary	read 2026-12-26: no sign of a quotation
+cbab7bb5630f69cfecc5de38aa436142ca0cc428fc262e307824aec15a3e7ace	ordinary	read 2026-12-26: no sign of a quotation
+0374e9b4bdddbf83e67bdccb1ac79cd728cfc7ecd0e86f1b8ef3049dae6e2976	ordinary	read 2026-12-26: no sign of a quotation
+777c1a533beabaa6751fb64fc369c3f2f9e09722a52ae15272eea5a1136f97ee	ordinary	read 2026-12-26: no sign of a quotation
+9ce8aea877107a17cb137c857e9e3d8c3affeb25d5a0e2817e5436f4846774e0	ordinary	read 2026-12-26: no sign of a quotation
+aa30f167cfbcc00ce03808b84fdcc7c3a1b7a6298e97295190c74e14092e11c2	ordinary	read 2026-12-26: no sign of a quotation
+1cba0072c0df3554b2b46edb9496a56e63c56574c0939a3760ef8ce9c94f89b5	ordinary	read 2026-12-26: no sign of a quotation
+b1a138145d70412f357ce9e822684ca5959c7408ecd060aef1b734602611744e	ordinary	read 2026-12-26: no sign of a quotation
+8bd5712fe77d21efb7a289a86e7e94fe0e5167c04e07b99ee8773cb94d1354e1	ordinary	read 2026-12-26: no sign of a quotation
+1331c0dd1bcd347ae198cd2773cde61a7911eedb54be06d08df2e3a2ccbf89b5	ordinary	read 2026-12-26: no sign of a quotation
+20349d854cccc3c5b23aa2ec2ce0e6b3759b38de8b00721599be5b499d54dafb	ordinary	read 2026-12-26: no sign of a quotation
+b8d39bf32678c6e1e62fc6f3b5d52bb97f9f167fe4e6fc7bd9b3ec355124a63a	ordinary	read 2026-12-26: no sign of a quotation
+0ba911e0ed86dfd5bb13caba6e76ed39e741dacc3aee9cee9d71beeb0503249b	ordinary	read 2026-12-26: no sign of a quotation
+afa86a1de9a66542a1982c98c6d144bca9a527f863df9a310fc94452f98da70a	ordinary	read 2026-12-26: no sign of a quotation
+fa51b709d4c0d0710a3878a69fdb62c2f6f8d8fe990f97a7d98ffc7168e2167a	ordinary	read 2026-12-26: no sign of a quotation
+22d5046cc4755598e0a8464577e26ee8ec25ce5a0c495a3407b510aa5808a6a7	ordinary	read 2026-12-26: no sign of a quotation
+ac2bbdf6dde481dcdc3eb2f0469b654a953c1a977e5dc012995e7dd2925444ec	ordinary	read 2026-12-26: no sign of a quotation
+65c272de48c79271d4046edd692e802b606ebd07306d4aab4676d0fecae6d073	ordinary	read 2026-12-26: no sign of a quotation
+ac21d39359c0495492a76e1b6770c48ce11e36df5c35999e3e6898b9dea3971a	ordinary	read 2026-12-26: no sign of a quotation
+066d6004fbb734bf77c1c3629041708f3f128cd35484245291ffa4b091e7d0fe	ordinary	read 2026-12-26: no sign of a quotation
+cf48254a1f86532268f940e151e1f44b423de95f62992818c82b26a4c5444988	ordinary	read 2026-12-26: no sign of a quotation
+4b1f844640b88712a22f132c3a8758234b840aa9ab2e397769cd3f58eb01aba2	ordinary	read 2026-12-26: no sign of a quotation
+9a0be9aeaed3276e7c3c630e08310aae9222db134614fb100c58fea867a53520	ordinary	read 2026-12-26: no sign of a quotation
+659df83b5ec44e3888d849aeb77d5f11af2ce8068e1e41a441248dfa7909c6af	ordinary	read 2026-12-26: no sign of a quotation
+b0ac918b42fad8b5c199a2f7bc5771cbfe831192933aa8fe01a2b6ad1986ae12	ordinary	read 2026-12-26: no sign of a quotation
+e4691814d252716976afddb972cd33d48b1f239f02efffe034c16a03cc0fbe99	ordinary	read 2026-12-26: no sign of a quotation
+488d87b18668daa6af563ec950a5fa3a6fd9956f2bbbf186991c92d2059f740e	ordinary	read 2026-12-26: no sign of a quotation
+331fa71cc2fba96454612d5a06600bfd8150a2a3429689bb4e3508d81ca2b91b	ordinary	read 2026-12-26: no sign of a quotation
+9b6f863332cb7d3f6495fc10fd5975ae9f8acdc7dd11bddc4e83d3bc6fdf9085	ordinary	read 2026-12-26: no sign of a quotation
+441c0c3e1df9b44313405694d616c3e0d232bc2ae120f389b2b1633b6558045a	ordinary	read 2026-12-26: no sign of a quotation
+147af60dd18a63d2913fab942aa22943d113c229936cd3f39e3614e64f4169bb	ordinary	read 2026-12-26: no sign of a quotation
+497a10c9175e0dbe9b60a098e0ff2bcc2d1dfcd6eac9ec3232f4e055df10b46a	ordinary	read 2026-12-26: no sign of a quotation
+02ae33e59f33bb0829572a1bd806744692005b2e2499fe9b826144bfafbb4c18	ordinary	read 2026-12-26: no sign of a quotation
+4a99b6d4256802340ed1db6503df6bac1d749844230223fed5b6556baabc5721	ordinary	read 2026-12-26: no sign of a quotation
+9f1f18c1c745f8b6282966b346be63cae58e66250d8bea548611127ab9791d48	ordinary	read 2026-12-26: no sign of a quotation
+f891ef2416ff480276f875f7a9bea55fdf682edf8e8db4c263dcbad2e328f1c8	ordinary	read 2026-12-26: no sign of a quotation
+426b2a395cd160380d41010781c1358cc2cfaa86f7c53597e2edd3ffbd382344	ordinary	read 2026-12-26: no sign of a quotation
+0942e7e2475a876e5d0e1f3009751eca6a308775f71729f8939a33dee1ed8c58	ordinary	read 2026-12-26: no sign of a quotation
+d1bf5bfe2a2d3e40147ac8e7f4bc3627a6a94facfd36994836bede2094104b26	ordinary	read 2026-12-26: no sign of a quotation
+fa64c14e7ca5aa8577874ce7f7f6a55de776937af0fa780f1ff657f372fee0f1	ordinary	read 2026-12-26: no sign of a quotation
+dea8a0bcef984a0e3b074cf9ba607382d0c8d7f5039a0d2805574ccda4fd3603	ordinary	read 2026-12-26: no sign of a quotation
+d3c643c6727d23e2e9012d51b5bba5a4820656999da15d65d591261a83c4abf1	ordinary	read 2026-12-26: no sign of a quotation
+7b415ef43bec1afd6d0fdf8fe5568caf0ad03911ffe4b2defe21092f3154794c	ordinary	read 2026-12-26: no sign of a quotation
+4b37f1281f0e6b50101fb84b7548eee093a89edeb4e0513f31b4d7c809766894	ordinary	read 2026-12-26: no sign of a quotation
+70e41a1a28c9230d8e81923dad4e71acdf4f480761760a8b890a6f480fa6913a	ordinary	read 2026-12-26: no sign of a quotation
+f22705d50e3fadf01e854ad8128aad6b337fe15b885b11d1811f7d42f7cce372	ordinary	read 2026-12-26: no sign of a quotation
+5138299c3d4e8156c4d5aeef68274a49af6b701a329c6493bfd53c64219f56b7	ordinary	read 2026-12-26: no sign of a quotation
+c8b39db6e01eec0e860ebad73940a10918a56cd96129212f76ce68dd27556c67	ordinary	read 2026-12-26: no sign of a quotation
+f801764da7395379372a9e0a6f7306e66c8c054418e072f041eab4dde8563abe	ordinary	read 2026-12-26: no sign of a quotation
+5652875983fd761c2429134a7896617e8867eeeeeec39313482fcb96ff0cc857	ordinary	read 2026-12-26: no sign of a quotation
+687f544684717b00354f396eb5153beb31ecea3bebc551648fc9fb506dd9015d	ordinary	read 2026-12-26: no sign of a quotation
+a93e3b2b341dcff934cd2198ca0f1f9768733a282816ffdc4d67782beec17b43	ordinary	read 2026-12-26: no sign of a quotation
+0fc04576302e2ab131668e3f30d7968a6ac33e67351575e63fcb1bc6cc8e00e4	ordinary	read 2026-12-26: no sign of a quotation
+42a1a1d8b88cc94ff1d6aac456455eb004a9004592d8b9f1fb8f5c04dc261f54	ordinary	read 2026-12-26: no sign of a quotation
+a4fd5adb003ce2d62c62e46b944ecdd9399f6f36a987637c3c05bba8e2171e0f	ordinary	read 2026-12-26: no sign of a quotation
+d0a9ea612c13b0aabf6f5e2681548f41589408dce87532c2ab9669984f88e1af	ordinary	read 2026-12-26: no sign of a quotation
+abc042372124bb2e75268cc49aeb6ee11570c1f3509702d5591b09c54ff5990e	ordinary	read 2026-12-26: no sign of a quotation
+6e1ae0d8cb6e09d3767c82149f261371031a1dbc1cd8bce7463ed90ebd30d7cf	ordinary	read 2026-12-26: no sign of a quotation
+8d8f52b25056745631736e67e4e084d7f1682d579e19c94e935bc52123a3f82c	ordinary	read 2026-12-26: no sign of a quotation
+2a8dbdf6dcb9f197602e106c1b67102462e270908a16eb41a3d84d9e77a34912	ordinary	read 2026-12-26: no sign of a quotation
+c8da05f9fa1a0773d6863aec205dff55174767a5e4ddf9a2a520ee0314c2af16	ordinary	read 2026-12-26: no sign of a quotation
+da3911c6c0cc7d73678517914ac786b8ea5d003ecc73fc6cb45cfcbef6dee087	ordinary	read 2026-12-26: no sign of a quotation
+51407f5abf240825dd436448eddc32c173e044f9a19072ff2a24875451493bc5	ordinary	read 2026-12-26: no sign of a quotation
+0780d7e37f3bb7678abe313b045d49e92351d36a23ef457057625b5db191ba68	ordinary	read 2026-12-26: no sign of a quotation
+6102393487a84aa6e85e8f5f4c423c9f526bdfa4b7b03dc1a93c9e194e245a63	ordinary	read 2026-12-26: no sign of a quotation
+b8216b4ac7e29faa4bb04406be3c64baaa5703f9f83c74695fd33c551f3a59fc	ordinary	read 2026-12-26: no sign of a quotation
+34de1b6c0db361232cdafba094526b3e6cfd8dabc67b841eb8dd99852702079c	ordinary	read 2026-12-26: no sign of a quotation
+773b4efce72f234c584263e8ba9c61886572d2a84875774632225321c71ddcef	ordinary	read 2026-12-26: no sign of a quotation
+10fe0f7dcad46be29dc6233ffccbd535cb48acb972b76fdc8dcd4b1af79fccdd	ordinary	read 2026-12-26: no sign of a quotation
+3e82e72bce5590a716b1f151194ce73f39274cc5f76de3ca87fa9d820b9320c4	ordinary	read 2026-12-26: no sign of a quotation
+3dd13320ff0c974442cbe2793af18738d250780be02a825be69736e5091a6126	ordinary	read 2026-12-26: no sign of a quotation
+6a3f127f067f52c0635645b0c00b9309d089231939f9c28da0ed4b639bc9542c	ordinary	read 2026-12-26: no sign of a quotation
+58b7aeba0f36646fcc6b58be9bf2d394060f561c8baccce60a728a79a525fa4e	ordinary	read 2026-12-26: no sign of a quotation
+828cde7290b5bad7d6bed2c8f7cc3c19ef1463e3f2db9d1f21e4a9a96c89dbd6	ordinary	read 2026-12-26: no sign of a quotation
+2203171eef3a104ea97367fed9f7d4406ba2911cde68122b91cd5db0bb8a5712	ordinary	read 2026-12-26: no sign of a quotation
+258e3ea64116d59fdea914fa39ff774e5e3fc8ddc1faf494e4c6989d2cee4398	ordinary	read 2026-12-26: no sign of a quotation
+40c50e502556f3b0d988be5675912a242166d12bbd76899198fcd3952cb1f244	ordinary	read 2026-12-26: no sign of a quotation
+d0e5dc6ee0ca94ba69a06e909e7d094eb8d0f0fdb0bbaec4f51966a344c327b8	ordinary	read 2026-12-26: no sign of a quotation
+887ccbcb53734b2b97912aba0568492f24d1d6336cd809caa4d723a9412a7372	ordinary	read 2026-12-26: no sign of a quotation
+eebb129b0e207ca3e644fb9ffc90abc640e844c056d93e647d4ac79720e5616f	ordinary	read 2026-12-26: no sign of a quotation
+ea78474c161cf9e7a0e9d791b050f8f50878f1edfcb692610114f3ea7ec6b538	ordinary	read 2026-12-26: no sign of a quotation
+1628d6d82d606568a61295327f8cd8fbb257a347207d6af49539871f6758a893	ordinary	read 2026-12-26: no sign of a quotation
+fb47af223fb19f3eaa0f6038d2ced7788fddaff0a6ebafe8747c632dca6c20e0	ordinary	read 2026-12-26: no sign of a quotation
+1835ea7084ed6a7afd6f831278eddb01192760ad272fa983e28a050e51532674	ordinary	read 2026-12-26: no sign of a quotation
+608266c7589cc02291fb172f99b9b20796d3aff6b991a8de4ef3337a1f5d9143	ordinary	read 2026-12-26: no sign of a quotation
+302b4a706a5ce1ac267a149e001854e2ef53d9c9b402fb9c73b9674f0f03f9a4	ordinary	read 2026-12-26: no sign of a quotation
+f340b29e116d004e714ba772bcb34517cf302f83da241541194beafb095f7293	ordinary	read 2026-12-26: no sign of a quotation
+fb883af22c393480a1b12ce637ef6e0043aa069f89bdcd0d9905efad83df5559	ordinary	read 2026-12-26: no sign of a quotation
+83db8bc61665129178321a458011434e4c26559058beaea995eb3b1222f0e6c3	ordinary	read 2026-12-26: no sign of a quotation
+359fac4bcdc35319c55df3d149c8e272538861fcd37d3cc6356ca65f6f9f9c47	ordinary	read 2026-12-26: no sign of a quotation
+7dbfe661b4470987ccf5ca546a1de63274d59e0cb32cada1657734ae67bcd334	ordinary	read 2026-12-26: no sign of a quotation
+512e0045ab49a877d1d90920362dc6d31eb7aa0f38031c387a829ece430e4e40	ordinary	read 2026-12-26: no sign of a quotation
+4b080fad6e2d03d864f240430db3943f42a5440611962fabcb2cca5246327b28	ordinary	read 2026-12-26: no sign of a quotation
+8506fbde84e21da95149e0849c3630dbf3bf3f80cd3132db65b3bcfc315a9104	ordinary	read 2026-12-26: no sign of a quotation
+f9e054c1874db39cbb2c02153b1035cf47ea424ea971f835bd8a7f464e80d5c9	ordinary	read 2026-12-26: no sign of a quotation
+47d6a0d8ba9cd8c097965eea8c00902564cf2c442dcd4500ac0f3fba715e6e5f	ordinary	read 2026-12-26: no sign of a quotation
+fb478124e0f52343f364d980ad2a38ba472853544c288ea56f48acc64f6fbc51	ordinary	read 2026-12-26: no sign of a quotation
+ddaef7c9463dde0497871004da147aeda5f15584cc5d2d9e2103ac88c7f57191	ordinary	read 2026-12-26: no sign of a quotation
+94c346015925bba9924471f5093a8ca907209e92370d0f60203f5475d361322f	ordinary	read 2026-12-26: no sign of a quotation
+cd76f8ce1734aebc2b04b0eececdff6ad8c72dcaac661d53fee7400e98b9725e	ordinary	read 2026-12-26: no sign of a quotation
+7d14f92a729c918c34c9ac5c7c39713cbc7ef8b00a4eb116c29aa92c4684be6a	ordinary	read 2026-12-26: no sign of a quotation
+15a6cbd46fce2155c4746f483034a1cae91b0db4f93594a3b41dca25790018b5	ordinary	read 2026-12-26: no sign of a quotation
+207650e250757553a667c7444aceedb0ad1f9efbd52bbcb660052a76fc51d505	ordinary	read 2026-12-26: no sign of a quotation
+0ae06d6aeacec4bf97e2c9999c739c54e8d781148623c838a0a58c7f1433baac	ordinary	read 2026-12-26: no sign of a quotation
+8d458482cfd865161ceedf1c8e977e1a99993c94a17d6321c9bf2e6b94dba3e1	ordinary	read 2026-12-26: no sign of a quotation
+f3513560f69929127b46929e240ab40a982de9397c2062c19a00e35a2381d975	ordinary	read 2026-12-26: no sign of a quotation
+9191f6300fb4950890d7f4942b0c5bc26bd037f4ed3363b3256c0e64721c5975	ordinary	read 2026-12-26: no sign of a quotation
+27d5f923aa75149d7a016ce33bb7f1cec395f6ee1a1a92eb804b650e2247e557	ordinary	read 2026-12-26: no sign of a quotation
+b49385cbbf624549309c85d00aaca2f06172ecd6ba5fe7ae42fb90e665b7211a	ordinary	read 2026-12-26: no sign of a quotation
+1778213571ebd556b6f937c19634fa9cb59be905916429b21741c8bab9fb9043	ordinary	read 2026-12-26: no sign of a quotation
+e46adfa95c3025cde53d978c241211c3f0f5a764ca2b000a9862fc9669fa851a	ordinary	read 2026-12-26: no sign of a quotation
+23815896e0659b6b3c2f207a1a83a9fd18d58968c322e5c048b3982ac6436581	ordinary	read 2026-12-26: no sign of a quotation
+e39b9adf3ee93f26faa6ef7c0594a3b2df4fbb1229dc64552614c95f81f9159b	ordinary	read 2026-12-26: no sign of a quotation
+51ee6fbb52bb3fc8de24fcaa171b5d3c77df971179da8cb8216b35fded8b70b9	ordinary	read 2026-12-26: no sign of a quotation
+a9415eca4d62c90d8575117282544083a6806aded583e834b691181e36bc566c	ordinary	read 2026-12-26: no sign of a quotation
+3b225a039a39f2c406ef4101dd5b63d4bc51f28dcc8665faf82ed4f6ca371e05	ordinary	read 2026-12-26: no sign of a quotation
+aae389cb487764e82818dd38ebef928b19476cf897b02c63d0b50d84baaeca10	ordinary	read 2026-12-26: no sign of a quotation
+f1cc0af6dedc4782f6a38c20d0eda54063ff734e2285ead2d6961f8e692568ba	ordinary	read 2026-12-26: no sign of a quotation
+40307bb33e746244e3ec9360c89068760ce01466068b0329ecda8b01935ab555	ordinary	read 2026-12-26: no sign of a quotation
+89e1673ad89a67fb87b2ee6d7344e4fe92692aad6635c824c386dc3c433299de	ordinary	read 2026-12-26: no sign of a quotation
+f262f6a331a618b7ff2e9d69f43f11dd8e4b3c459f3997b7da71997cef742866	ordinary	read 2026-12-26: no sign of a quotation
+7f8ace51c0303b962e15f211b5dcf776a86abdf1120613abca4f0e902e5ef848	ordinary	read 2026-12-26: no sign of a quotation
+0466b899032c6ecfb0ee602dd7360e9f5638848748c5c0ac690ffa4dad550fd9	ordinary	read 2026-12-26: no sign of a quotation
+10b3e8fdeb4c1e6f5d3a5ccb29b76a3616a2b48ed4baad7227614f10cb5b9fb2	ordinary	read 2026-12-26: no sign of a quotation
+c2797af4d8abb25d60636bb509823c6dc1bb05720680deae02eaf4b6b08fc48e	ordinary	read 2026-12-26: no sign of a quotation
+65ed43541b5d7e884389c6df335b2113c84dbac4420e1b3f13a6e31e5f2f5fa0	ordinary	read 2026-12-26: no sign of a quotation
+965525a45b3cb99e3bae826a0449ac79e181ae6bc965798bff40859e52506c40	ordinary	read 2026-12-26: no sign of a quotation
+c1376dde1a9a17f8d786b29544f37ecac06bf2dc500e112a7810a39c5bd2d9cf	ordinary	read 2026-12-26: no sign of a quotation
+dcc9f772127ebc7341558b10b43c1104fc4c9c5171cd4cf402499347a11e79ca	ordinary	read 2026-12-26: no sign of a quotation
+522a37a2c9ef3e575397f304858e6b8c821c99e26bc9be59048089addc07bbd9	ordinary	read 2026-12-26: no sign of a quotation
+3f6db9458ef7490a943c68906e9bb19f4f0a546ee5bd98df769e533c1e69a2c4	ordinary	read 2026-12-26: no sign of a quotation
+32e4338892c0bdcfb64ccb0e04712305ae23d2e833ccee1714a7fdccc12eed2c	ordinary	read 2026-12-26: no sign of a quotation
+91e4642dc9a47b4d0e4df938a781304dc9a3a736d0ac5b4894ef24f2a8c2a93c	ordinary	read 2026-12-26: no sign of a quotation
+98248eaaa55e49d1202c3f0b292457b1a5c052a91ed22bf5e9cf1ad3b57b1ff7	ordinary	read 2026-12-26: no sign of a quotation
+b01ab6fbbc02945b71759373caecf3a77dd40346ffbc0e51bf7753c7e1f2e3cc	ordinary	read 2026-12-26: no sign of a quotation
+49e24c70a6dcd5ae515e9498e94b52a2ec3ac8e7600c4c7366b0ad04737d1f03	ordinary	read 2026-12-26: no sign of a quotation
+a8fe5de4abc01eb6a2bd0473c65279afffe469a1a3f044a437d42548bfd0cc21	ordinary	read 2026-12-26: no sign of a quotation
+284c2a46454aeea76bdcf2fbab425bb7939db2fbc15629298a9fed1c0f3d4821	ordinary	read 2026-12-26: no sign of a quotation
+58165aa9b48e210a33150114ac57369cce9ba0483919bb08eed354e0b5a9bfdc	ordinary	read 2026-12-26: no sign of a quotation
+2acc11c7578d06997c28dca127c13d252c5562481fc3ab63c335f0679d8bc892	ordinary	read 2026-12-26: no sign of a quotation
+dc855349bd7d7357c066ed40d8c27adc173b3689f757b39cdf827e966764b146	ordinary	read 2026-12-26: no sign of a quotation
+8c823ed4c1438926dd83dfa0ce1c41db92d178ca452d43e1902bc882ca07e5e7	ordinary	read 2026-12-26: no sign of a quotation
+c492b4299d982464e7c645b6fe981c495edda759633140f3093a9d110e89eac8	ordinary	read 2026-12-26: no sign of a quotation
+217105806383cc01322975d39e36274a8a9a92ced5c58984d5f2b3cbf6dbda58	ordinary	read 2026-12-26: no sign of a quotation
+899a79d0f12ded0e1f9ac53d57e50eb4c365e9b56758a9af21075e8beb415efc	ordinary	read 2026-12-26: no sign of a quotation
+a41bc2af0b804abac4831019cb3e342a1a106d017fa6d66f4c3bc36f91e16193	ordinary	read 2026-12-26: no sign of a quotation
+8487c99bd24a4a8ad3f64b70ef7f4943c42dbc4da6c6a18d8d7736c86666dfbf	ordinary	read 2026-12-26: no sign of a quotation
+94458deb7d4b0dc3ec3966973f3e577c28bef9347f8ad155dc55aeb19d506789	ordinary	read 2026-12-26: no sign of a quotation
+07568be626d6175354c66316ac603ede01bbd94a1c44eb0e60335dfa01798562	ordinary	read 2026-12-26: no sign of a quotation
+0cb59aa57b716ea219fd799551e43890f244aa473716e536cd47147b35931c50	ordinary	read 2026-12-26: no sign of a quotation
+ead8cd560f4a8e93182c529d1c02a52bbb1c15c12ff6e7bc2fd7edc237e7c174	ordinary	read 2026-12-26: no sign of a quotation
+577373fd10aa5c2b66078793a08147159de699776a17ba4830ed4f573db3cc64	ordinary	read 2026-12-26: no sign of a quotation
+a5767c404a37700cefa028306c64aa23ec5bd731aa44ec1f4cdd44e5c2bceba6	ordinary	read 2026-12-26: no sign of a quotation
+2f59221ac7875217bca314cab41e6b9d3ac1356c14bc21cbadda9cb054502548	ordinary	read 2026-12-26: no sign of a quotation
+06b3432501b62a2cd330a776309cbc1e9682f973cdbdaaeae6ffdf7f53d5288c	ordinary	read 2026-12-26: no sign of a quotation
+cf7614c746fd1dab7c75542aa3a8b79aec080fda862d9038e0f38275d15887b6	ordinary	read 2026-12-26: no sign of a quotation
+d18366584e36d99546aef9bd8cf0867278c838f76ddf07d9e80f7f31a0ff11da	ordinary	read 2026-12-26: no sign of a quotation
+5fd303bd31d948114dcaf4273e4944ba39653075cdaff9410f6ebe9c350905b1	ordinary	read 2026-12-26: no sign of a quotation
+b73e48e5bdb05045e532f929a7ec54d2781fe6cde72412cf85617828563b80dd	ordinary	read 2026-12-26: no sign of a quotation
+52b845a394b41fe117d1864a938291642457f1b5c778e1f97ff69b309cba0f9b	ordinary	read 2026-12-26: no sign of a quotation
+541d82b690034bed614d4e621cc1ca77eb1f766596bde19d9b308136253382d2	ordinary	read 2026-12-26: no sign of a quotation
+ad60d15d5541d4268f1c18be32549f9d2cb5ed12ba1671ade40fad664673b8d3	ordinary	read 2026-12-26: no sign of a quotation
+b7bdc69fcca950c44b7b4df082f7d6d670dc2387afe8583aa8917c669e576c2a	ordinary	read 2026-12-26: no sign of a quotation
+2262978e676e8652fc95e0508166194252ce9516042d3bbb067cd9f885eef9a0	ordinary	read 2026-12-26: no sign of a quotation
+76aef3958338aef032b86090e6b562268447e5eb38ac4445f0fe24a1eff1a8e6	ordinary	read 2026-12-26: no sign of a quotation
+dcec39c1df3b9b529bc5e72fc05f47860e0823787fb9648d9d1ce9642067df46	ordinary	read 2026-12-26: no sign of a quotation
+be93efc4d661063c61618e9315eee2d80fc21b0c74dd42ed432b50539c714ed0	ordinary	read 2026-12-26: no sign of a quotation
+8f351229f5cd178a4053bfbc4bc5a78ef8cd844538c3f6c6b006117fbb042d8a	ordinary	read 2026-12-26: no sign of a quotation
+b294ba3f5cbe9d50898e6029a353ae25ed6a4ee347889bac845624c8ae76cdf9	ordinary	read 2026-12-26: no sign of a quotation
+25901db564a83a48c3bfbb99ae5ddf9b5cca2422ac3a20c836905746a95929f3	ordinary	read 2026-12-26: no sign of a quotation
+dae4057410114461fe4451c26713310e9325f0aae5b55532122654a2a43ac9ad	ordinary	read 2026-12-26: no sign of a quotation
+3db9fbbeae64f56036848972971cb793a248784835de70a399b494994165e393	ordinary	read 2026-12-26: no sign of a quotation
+f402360ec2d90d7f6a6b16e60e45b848d3fe6930b6a242de63b00b2fb61c257f	ordinary	read 2026-12-26: no sign of a quotation
+7013cb7be6e274200524cbea1382ea992934a207796ecc569a05c1d23d8fec13	ordinary	read 2026-12-26: no sign of a quotation
+e98f9dd6195fad21b8a48f7eb8e292aad3ffaebafe4ea9f4f4c94ed6ca01d255	ordinary	read 2026-12-26: no sign of a quotation
+6a1819e49c96ad8d4991474255b7c9e9e55210e26b8f16f0390f9231172e667d	ordinary	read 2026-12-26: no sign of a quotation
+3bdd00baa387454a36db0feb64160ef49f3eabc01bd69370bff289a109d5ecd0	ordinary	read 2026-12-26: no sign of a quotation
+737c64bf3011ea4fc92b2cb4d4c4c30b1cf594bbd93a3ff892c8602455d0d8b2	ordinary	read 2026-12-26: no sign of a quotation
+35174d52caf8504661827c4cbe0607e313523ff6778d076c9b735084d8988d2f	ordinary	read 2026-12-26: no sign of a quotation
+adaf57b64fc9233e2ff20222ca70ca1f7f5fbe9195f66d0ad79d41fdaf45f5a3	ordinary	read 2026-12-26: no sign of a quotation
+f292be59ec66cf700ee1a95b61ef4ecc8fb46cbfda713b74e8bb1693b0cc9516	ordinary	read 2026-12-26: no sign of a quotation
+eead96601d1f72e385e1da6fbdf14331cb6672a6d428bbc8853e42b6868e0cfa	ordinary	read 2026-12-26: no sign of a quotation
+fac51b2d65a24c046ddbaffb1fc7dded314ea8fbf9c1657505e3d45736de8e63	ordinary	read 2026-12-26: no sign of a quotation
+f3395900d9bc65c598175a8ebbd0a2e7977ba4ee9867fc1750c89d088c9c47a4	ordinary	read 2026-12-26: no sign of a quotation
+faceb7ab40e15ccd7aea38b87fe8e928844f30209a21b36c3aa5e19b300f7836	ordinary	read 2026-12-26: no sign of a quotation
+3d710b4ec7686f35d51ade7f032fec84e1ddd3d34b89d856f722cc5c0d4d4860	ordinary	read 2026-12-26: no sign of a quotation
+89d3d55159e14963dd4c4505098991351348bb4f8ca0d4b9d7a49d49f09a69bd	ordinary	read 2026-12-26: no sign of a quotation
+77ae19b31d680780207448c6b62c26ca7d83b1d2e2e85f99282fb134ab17eaf1	ordinary	read 2026-12-26: no sign of a quotation
+e381e5ec62315987b09afa16add4f6d8bdd86a181017a9e4aa3479411291c42d	ordinary	read 2026-12-26: no sign of a quotation
+5fc6749c189efcf7333a31f23916936005fe02eace2100ab7c2dcd4bf31916d3	ordinary	read 2026-12-26: no sign of a quotation
+afd03dd66dc5b089271d61f773cad229e1a9a213d4dd00c8d550c3148b0fc898	ordinary	read 2026-12-26: no sign of a quotation
+f30a628f0e37280c2b894f8101880209df3e68c089af47cec209027238076bcd	ordinary	read 2026-12-26: no sign of a quotation
+6fa4e2dee8af96d19b5036051dceee066eea45fe6a09a62e4d8e5f1316b76340	ordinary	read 2026-12-26: no sign of a quotation
+6ffa5007d10764e002c224ba96948fc9845a597b26a5e07fcefb03c685613726	ordinary	read 2026-12-26: no sign of a quotation
+959e90d562d7ebe741c8569e3d7757743f4944fc93c506e495e80c1adcdeb516	ordinary	read 2026-12-26: no sign of a quotation
+c867952e0f668d28ad23a38dd0d6b7b4dac950092e3ccaa8cecb7ea699ac22fe	ordinary	read 2026-12-26: no sign of a quotation
+e3eb7a86e9a054216d1c10957a549dce7b64bf0d482f6a985697010e3ddb0de1	ordinary	read 2026-12-26: no sign of a quotation
+3f04e911b51524da1ffa85ae2570cfe12054decee69c72a8273c4b05f8a7d2b7	ordinary	read 2026-12-26: no sign of a quotation
+1a05f4cc4d5ae7e05beff476c95a3c9824f13b62ed114f3570ac53f4c04cc0f6	ordinary	read 2026-12-26: no sign of a quotation
+0475ff4221d9ec0af122bc6e38fedcb687e2001f6053edcf93dcd6ddfeb58b27	ordinary	read 2026-12-26: no sign of a quotation
+d986d1502284177c61b3d4bf2476c1bac2ca917edec06c18340a46a8d314bf57	ordinary	read 2026-12-26: no sign of a quotation
+0e755c267ba28ce05a1bd141b250d6e4f9caffa9f31dd39bc5c889124df1d8a7	ordinary	read 2026-12-26: no sign of a quotation
+adbd7e694ec5c5cb57d320269e873585208648c6a3964374475cf3d34dadf387	ordinary	read 2026-12-26: no sign of a quotation
+bbb129e1a84a5aafedd31029c91a16f36fffaf6827d4f08362a451372526730a	ordinary	read 2026-12-26: no sign of a quotation
+3e8b50e04fee37a9fb0620d5498eed273c4dffaa71c458fd15c50ff3e0fc1e38	ordinary	read 2026-12-26: no sign of a quotation
+dd0d4016ee20b68663855b32f4788dc66d7f763aa76770bd4638a5976cf18588	ordinary	read 2026-12-26: no sign of a quotation
+f05d5a4719cba34adeefc3f6fba7ec02b882c33b6b2efe9d7233ddae21f4627d	ordinary	read 2026-12-26: no sign of a quotation
+c7b444c1fff98acf52aefcb66fa23feeb48f1301f1083d0fe8fcd0a03afe8882	ordinary	read 2026-12-26: no sign of a quotation
+430f5047a1f274a8b5dd1de9794f42fafd8b84432edd02a0410154003daf2b87	ordinary	read 2026-12-26: no sign of a quotation
+2730043ef916c9ae35a7c1c38de644dd8fe2b279123e768d36b6d12032044a1b	ordinary	read 2026-12-26: no sign of a quotation
+a9f093248cd043599092ff4feb62fc3c15268c2ddca70c39ab529568b9f59755	ordinary	read 2026-12-26: no sign of a quotation
+36ad4d7185540321f5a038fea95e28956bb81e36c9c428b7c96cb433139fb6bb	ordinary	read 2026-12-26: no sign of a quotation
+c7e47b042ef3cacb9cfcd2fd5d47a285a2ee3dc6a6e3ae039f603b9826ab4e23	ordinary	read 2026-12-26: no sign of a quotation
+27d1e04aa726df63c709b728d51ab6bc46e46b18e961a3ab5557aecaabdbe83b	ordinary	read 2026-12-26: no sign of a quotation
+e174a4b58e60601f578a8f4b161a93a0bdff62b0d996e391eab27e635ca56495	ordinary	read 2026-12-26: no sign of a quotation
+bf92707e16d1622eb83e0f87e94312bbebb00997d441e4699ef8859fa6d50d47	ordinary	read 2026-12-26: no sign of a quotation
+525e9e041e76c1c4129845165b2dd8f2bed315b2493b87b003b70d03ee7a968f	ordinary	read 2026-12-26: no sign of a quotation
+e66a43828357c34a5bc43b5a6f6bfdd79fffd8e0343c99ad28f3d3a59d017257	ordinary	read 2026-12-26: no sign of a quotation
+dd5420ace7c1488c654207e6980da58625ee22e11a272404685c741883bb34e5	ordinary	read 2026-12-26: no sign of a quotation
+61061de683e43d0bd7edf3127680dfcb13e69383bcc28321248651d4cf95463f	ordinary	read 2026-12-26: no sign of a quotation
+3773be5ba12bc5b5163f0e850572bb182cd81b5bfae5aba42a9a4f11201f1693	ordinary	read 2026-12-26: no sign of a quotation
+d4b212879683f7b853c5525efbec7e8597e0f627f75e21c892c0bc9461f4775b	ordinary	read 2026-12-26: no sign of a quotation
+33dbb819a36bdab5a2e5a73711eac007491091accf1facba20767615b4fe06d2	ordinary	read 2026-12-26: no sign of a quotation
+d9f372c9ba64762514387fa70ce9c62efe7f78091ef09d6c7374a80bcb85bc70	ordinary	read 2026-12-26: no sign of a quotation
+40ac9db256aae87672232aa0cab16f524044e386f3a466411013aaf0e17e1acf	ordinary	read 2026-12-26: no sign of a quotation
+812a9836e910d6a7790f205b3048b3584f64eefc54de8a6c698a36bf7c33d7ce	ordinary	read 2026-12-26: no sign of a quotation
+a46761149e051732e29b72a1dd2c84985b24405632e842a36f784de79fac0216	ordinary	read 2026-12-26: no sign of a quotation
+a79387c63e9e8da1eff9bf9d2771e35df5d72d00128cc385216cafc1954c13de	ordinary	read 2026-12-26: no sign of a quotation
+362207dc9a9c11d3509ab00bcd4f8adbd06d82917f009527384eeb283e0117b9	ordinary	read 2026-12-26: no sign of a quotation
+bea0f91635344b5c9eb63f162e0c8bd60452b5933e75ceab40d3c9c127eddb42	ordinary	read 2026-12-26: no sign of a quotation
+0eac881a9c80085733d1a1e1a0df90511136a57decfe57a527bfbd7b1c778865	ordinary	read 2026-12-26: no sign of a quotation
+c3ddbb52d16e286a57c3e02acbf754d5120ef72596b89f313867429a63d4d4f6	ordinary	read 2026-12-26: no sign of a quotation
+4d9a9f83fafe129126f131cca43d0021183879a670c3f39bae6a03337a5f77d7	ordinary	read 2026-12-26: no sign of a quotation
+22b5faf5e008be328cd5b94496832573a2750a012187439ebedd8e92b9177bf9	ordinary	read 2026-12-26: no sign of a quotation
+7b14cca583f4f314ed4f3cbae4ad95a85b4de55448c851ec2c8faf3d1bb9a8e1	ordinary	read 2026-12-26: no sign of a quotation
+90fcd30d11a4d690d2cb2cbaf0b00e996606c47f3628d7c0b2fa013f323f4612	ordinary	read 2026-12-26: no sign of a quotation
+1fbff3499d8aebefc89d304218031170da26b02751cc8597ab07667ff448d891	ordinary	read 2026-12-26: no sign of a quotation
+163d6d140722e87489e9a7f6aedc0be0995e0403834523646c23e9c3ee544e4e	ordinary	read 2026-12-26: no sign of a quotation
+1dad70d2a692c37c35667e657b3e6ff1573bf6a82aca2643c9a30ecf2dde5e00	ordinary	read 2026-12-26: no sign of a quotation
+1309960b640667cae3d85ecb1423f9333516076891aab0d064fc92e68a2dbdf4	ordinary	read 2026-12-26: no sign of a quotation
+25ff4567cb189baef29a6b1d748d138c00f9424202f7553023fa01b7bf131498	ordinary	read 2026-12-26: no sign of a quotation
+0014fb3cb2683a68e4cc7177e7e95c6b2cca673603785acac104710ea860e755	ordinary	read 2026-12-26: no sign of a quotation
+00c4c104310a2d937bafc944986be1aeddda93a78f0da0d5fc4453184236310f	ordinary	read 2026-12-26: no sign of a quotation
+2ecee27b919b5daa6ac88867ecdb34b3dab4a46cc681e306608564a3d98f0795	ordinary	read 2026-12-26: no sign of a quotation
+75efd1c0e614102b052a8e479b50cf6f0376085fcd3520357645cc72f5f06ee7	ordinary	read 2026-12-26: no sign of a quotation
+5dd16ce17798d877154f199fd28a61cd2da080cec6144d89e27a507fafe35e73	ordinary	read 2026-12-26: no sign of a quotation
+65ea4010d90f1e97a74c5930cd1a1af3166ac985b657e9d416581a2f999270f6	ordinary	read 2026-12-26: no sign of a quotation
+104c197efa9615a2dd01466c57096b9cf60b7a4fe8bc8d9f9ed5676d10075ba1	ordinary	read 2026-12-26: no sign of a quotation
+6a7d18524b4360560c0c651cb133c3ebf3203414535a0ab66adcd65cb693abdc	ordinary	read 2026-12-26: no sign of a quotation
+e13b9db0ef29d37949c2903fa7eaa519e1f64cafaabba7a83a021c05ebb9ce41	ordinary	read 2026-12-26: no sign of a quotation
+82f9e8cbf88a8f013dc7d90ca8eb898a30458505c3df690fd42f8df156a102d9	ordinary	read 2026-12-26: no sign of a quotation
+da3270c2876c41ac79963cb7349fc613c783b92c8bb214593da6b43be7f93ae6	ordinary	read 2026-12-26: no sign of a quotation
+a203461065d5399e3dda7b1d0b9e67f03484d86813b93895837c0c94f02d89dd	ordinary	read 2026-12-26: no sign of a quotation
+8cf3b951f94c4e75be34c79ede105de51d2798e21658f1c9d59dac4d063d5701	ordinary	read 2026-12-26: no sign of a quotation
+4c4b81dd03ebb3abac1676df7bec6060a901f07e593e3558ada8e53e77fb7162	ordinary	read 2026-12-26: no sign of a quotation
+f9b54b6eb8b40085d91cad4cbb0ebe7eefda0c46fc7f029802580af5849e33fd	ordinary	read 2026-12-26: no sign of a quotation
+b018793b71503a44e3b07aaf7d5f6a4487ffe316533e596095267ddc7aff82e7	ordinary	read 2026-12-26: no sign of a quotation
+46af56d20203eef5dc4902cb9aac9a357e2e91e46f9013ee04de9d906c225e08	ordinary	read 2026-12-26: no sign of a quotation
+bfad98f0da849fd62129576ba8cc8e2a803a0bc6de383eac3e869f619170189a	ordinary	read 2026-12-26: no sign of a quotation
+bc2b674ed06ce464f1db5703dd454ef70fb212146f2e704f377c835e3c57ea0c	ordinary	read 2026-12-26: no sign of a quotation
+f6b3d96e074a2796ad25c028e799e007b4685e6ff6b0d6a6482362ad05af2357	ordinary	read 2026-12-26: no sign of a quotation
+1980846a8fb518769f52f94f9ebdf6c17af266b4269ae42831260c7e64016623	ordinary	read 2026-12-26: no sign of a quotation
+179f1298a066dd10455eecdb1f0abb9f4739af7a89a4ed35b38ca1d752ff3467	ordinary	read 2026-12-26: no sign of a quotation
+774d4969b505b5351c2d983207fc2d6297753009bbd141b54fe3b19f6344eb5d	ordinary	read 2026-12-26: no sign of a quotation
+652f659b331a5e7005001b0e84c8b8241057423bda156f7002255a001d1b31c8	ordinary	read 2026-12-26: no sign of a quotation
+4d6c96897e2db7928e9e0208acbbe4ee14efb9aa225644587f00f02a06a7727c	ordinary	read 2026-12-26: no sign of a quotation
+42dbf16332ca9db4ce9e4d25fbb3e778e0eade361aedad179bef75b0dc33ba09	ordinary	read 2026-12-26: no sign of a quotation
+7e9e87327811d942337670f00114f1d42f8e7e82b9b83dacea684e990ee4d403	ordinary	read 2026-12-26: no sign of a quotation
+8e8f5f5600dcc0b5cd152d1e871e4f6804e28064454a52595fffc645637dd142	ordinary	read 2026-12-26: no sign of a quotation
+f74ab449ec61811c8768bf04349ca2a0faa85580f81a288a78d7af3c5181c8f1	ordinary	read 2026-12-26: no sign of a quotation
+da65662c893df27fd60f587763cbd6c7b1af32733639cd10f1d4bce4328fea08	ordinary	read 2026-12-26: no sign of a quotation
+6be16ffd61295f20945deea3d1b691c8a5e3bd1e6cc32c729c7de0e7aa2cf74f	ordinary	read 2026-12-26: no sign of a quotation
+8c4e84ed02c4f45bbadf1094efcdac0b8a776fd6c0e86ead69833fbe67738202	ordinary	read 2026-12-26: no sign of a quotation
+9d9384634a9db8674d58a3d8b2f899c1ca253ed557878c65cef4b9930a030a1d	ordinary	read 2026-12-26: no sign of a quotation
+12db40c3c0ed3b8011b21f79d8a598ae9b1bcded6e4192f28d842f4edf7f5a5d	ordinary	read 2026-12-26: no sign of a quotation
+3c27c16055b127e52e0d187ad066accdf743f728d4312e8cf35281e92fbb0546	ordinary	read 2026-12-26: no sign of a quotation
+1daf3801d3933aed43e9f82863753a34ed527593726435a9cacbb776e6fe464c	ordinary	read 2026-12-26: no sign of a quotation
+44e455a3e4ae5860ad3a7dcb81d5cfa0fa581633da7a794ff0414a85332d70a8	ordinary	read 2026-12-26: no sign of a quotation
+bd9d351ac4a71c6e0cce7a74768421f9c235875f60cb86623d867465099664ce	ordinary	read 2026-12-26: no sign of a quotation
+3a3db808de77f577e3f360c1332a63dd665809c38f42396c85f58514c4623202	ordinary	read 2026-12-26: no sign of a quotation
+3461a39f082e9aa3ba20fa5a9a2093e13df367f0321b2561a6089b83ee4e9e19	ordinary	read 2026-12-26: no sign of a quotation
+b80dcc14a34bfb72cff3884541426adff6dde6a497ebfd5041ba39e721759bf5	ordinary	read 2026-12-26: no sign of a quotation
+9598f4be83277afade93c8b18a05ffab41df8e30125982bdf5bca70c12b25d12	ordinary	read 2026-12-26: no sign of a quotation
+1382c65d001f3440a5893024d7e196fc5c66a389f03dc94d395a9eeaf226ae22	ordinary	read 2026-12-26: no sign of a quotation
+b09d0fda110996c9da0443b104d008022c2fcb1a85cd0afef5a11f12c4268eee	ordinary	read 2026-12-26: no sign of a quotation
+4fe450741ac23bc54dbaa31a819bd521c512d1223abde6068b936a163c56978e	ordinary	read 2026-12-26: no sign of a quotation
+f41fb0ed42025d6137aa15167a5264b7c15eb7a68617b3176d41c8401f858df2	ordinary	read 2026-12-26: no sign of a quotation
+7c62b83483b0b8adf4509addd9e0917197670f374175d4a3fd02a83854a4147a	ordinary	read 2026-12-26: no sign of a quotation
+de2c12baad79de6964d6388136627c44f06c95c011c32ba1e8cc97328e3d1e03	ordinary	read 2026-12-26: no sign of a quotation
+5c802466056608c0d917f40cb163a43c11085747042aff1bc1c6ea1cc61a38eb	ordinary	read 2026-12-26: no sign of a quotation
+f4d7a9e3ff5cda81d89a4e20bd4dfd101ea1a6de4d00885d66b2d999ff6f339a	ordinary	read 2026-12-26: no sign of a quotation
+c247e4949766a6ce3dc716b76ca4d36602d10c9b7f940014c156607879212236	ordinary	read 2026-12-26: no sign of a quotation
+be331714a752fdab62cd95d1187bdf4e5c4c132f0fe178190889acb09d1db9a6	ordinary	read 2026-12-26: no sign of a quotation
+ec3e0847a9caef5106c8e6155459d7c8857781aef540efc4014df7d79f472c7b	ordinary	read 2026-12-26: no sign of a quotation
+241e5649e7b776f5b39c8e652a083f8444cad3643c14cdb307edf3da55d8e1ec	ordinary	read 2026-12-26: no sign of a quotation
+4ddb0449bc392b999fcd269d5cac16ea016434c249b3cc086b1d016e8148cf52	ordinary	read 2026-12-26: no sign of a quotation
+af6c9e3e09506cd8cc92863a68cbb9892256dd629ae2d5080e304f61b9bc1a0d	ordinary	read 2026-12-26: no sign of a quotation
+9754b8257d0a628b9a874c4c0d029d4e98911e8702ec4541dfac5d2812375a3f	ordinary	read 2026-12-26: no sign of a quotation
+a2c6bfb990c75a54d1edd7f2ec3241020aabd76a5ba7c4fcfd463455e796f0b5	ordinary	read 2026-12-26: no sign of a quotation
+47de3af95f79f0934d5367eb545aa24821909d4081581365bde930a29c96178a	ordinary	read 2026-12-26: no sign of a quotation
+ed0229671124e66afd1304a317ad4833c8e1febd6884b7c069c8ee54b3ca6983	ordinary	read 2026-12-26: no sign of a quotation
+bc6dba902d0a7b95ee3e52cb4900708bbcdaa48e0967ada2cf4b8b0365ea3e2b	ordinary	read 2026-12-26: no sign of a quotation
+1a83e41391f6ca9e71e38db1e73211903464250f74a396002a9b6e60319d4146	ordinary	read 2026-12-26: no sign of a quotation
+70e8de696d49b1fbc04b62681386a52498791636c8402566fe9c8f09619cec6e	ordinary	read 2026-12-26: no sign of a quotation
+f1d264f90bdf1eecbbee6315197a97f5d63763d66b2bca91d22d94dae3e865d1	ordinary	read 2026-12-26: no sign of a quotation
+156b5b4eb0d6fc268f3bd651e4545e65a5cc29861b86f810ce697003aa30f7c5	ordinary	read 2026-12-26: no sign of a quotation
+521110363e0f7265ed56697389344cfbaec1143814e9de4dfc1ad60e3ddff194	ordinary	read 2026-12-26: no sign of a quotation
+1d6661b15ef79345fb476c817e5f19849ecdc89981b028a73c5ca444c98ceb34	ordinary	read 2026-12-26: no sign of a quotation
+454831bf6cf5d5f5bcbf99a97f65f018eb94eea2f8ec8bd72bf5ccc00f62aa0e	ordinary	read 2026-12-26: no sign of a quotation
+187ccd85c429e2c8a41ddb84a34a40bf6a0051f47b6c7c91ac88c4e531eb1fb2	ordinary	read 2026-12-26: no sign of a quotation
+4fdd62e3ebf4a14f1914953369b0dfa71bfa010f1c8dc1d85a241fc1769b1096	ordinary	read 2026-12-26: no sign of a quotation
+557eb4519076b3f248b15d10df8432be30e5c533973854c853403515bc65a56b	ordinary	read 2026-12-26: no sign of a quotation
+638d9d6f635fb53387061ce9a37e1df1d7059e68984875cb999f673c533254d6	ordinary	read 2026-12-26: no sign of a quotation
+e572b92a4e2a99d2c259cf8aeacb176f4f3b6ac4989f4c4cfd7da539be101c54	ordinary	read 2026-12-26: no sign of a quotation
+26a8db98e69e15e150e1b4d2b731aa31e93e84ad8f9e401eaf5c3fdf1c941700	ordinary	read 2026-12-26: no sign of a quotation
+156ac458acce1631d7eb5755ac643da9d5e0fa2b22098e86e95394d6aa10a576	ordinary	read 2026-12-26: no sign of a quotation
+b8f9c54003bdfdb979d0770e4a754d9dc57406a2633f18d5809873b58f6c68f2	ordinary	read 2026-12-26: no sign of a quotation
+8193d0ab8f66e1ed45f3d52895583dd96d16060546aa7c3fb90f1b83acd87bb2	ordinary	read 2026-12-26: no sign of a quotation
+dd158f93065a0d4725b628fee84c92a98a23e4c6dbf458a2c4fdc0e563558d31	ordinary	read 2026-12-26: no sign of a quotation
+c22576bfb2f29cb36c7fe3d3809e481215de9fa2335d861ce2dfaf2296bd76f1	ordinary	read 2026-12-26: no sign of a quotation
+f54532534706fe6c07f03aa72f7c5a1b25a4757aee9e4965b3ac8a37a3b6a913	ordinary	read 2026-12-26: no sign of a quotation
+4a15182cbbbc04b7a35cdd8f5783682178cf9e60be2aea18fc512245b9ae0ce2	ordinary	read 2026-12-26: no sign of a quotation
+2ebd36183dd6a93c995daa5a5d4f6fa49a631065ed10f19419cce4b966ecfa64	ordinary	read 2026-12-26: no sign of a quotation
+c540f71ae12d36ae6a04adb60e59f2577d5d9af00afbc491b60b58c6704a14e2	ordinary	read 2026-12-26: no sign of a quotation
+f0d53657caae1e44b2346005cc9e0db0214ad4ec6c37b11a94c20cfebde46b3c	ordinary	read 2026-12-26: no sign of a quotation
+5603a2b2b9291a6ebc99cfb449b222cdbd4bde8cc50b30e0ec4a08cf35a8f605	ordinary	read 2026-12-26: no sign of a quotation
+81f0386fe5aa2c9e8f883224e0b43fc6a6dce5319a6ceff07eec28cb9abbbd73	ordinary	read 2026-12-26: no sign of a quotation
+8f8a74b2d1d171a35b8bcc9799dea5a94416bd62cac70d0bf074bdcb1612b828	ordinary	read 2026-12-26: no sign of a quotation
+dcdd1c42f4dd28edf8abe2920cbbe411226e0ca15660242d40781879411a1277	ordinary	read 2026-12-26: no sign of a quotation
+9b1c54f053c14cb4965973cd0ad7eddf3b3be6eb46d8895425cb967c16e74845	ordinary	read 2026-12-26: no sign of a quotation
+d4ab14900098f5eb43c0e5a00fc20de1d7dcd4c0d83bdd4487659b10dc29e614	ordinary	read 2026-12-26: no sign of a quotation
+15a9498a46b67a3bb315d5dea455f416bee04fcb6bb3a062e046948ff6a75ea3	ordinary	read 2026-12-26: no sign of a quotation
+63e0fd6aac65ad5e700a67fc8d5104681c1f17fd5588fd2ef33b9530d4cfe63e	ordinary	read 2026-12-26: no sign of a quotation
+3f4d19524a883586eebc62cd310071a8737593a4e4cc37872302350ed3e85989	ordinary	read 2026-12-26: no sign of a quotation
+75840c97bc1a7af4f2874d3220ea6ad24ef1c09b1b86acba787ba56c2c61a14d	ordinary	read 2026-12-26: no sign of a quotation
+b27d129c8268dba8bd29940fe061f6475efedd56cc4795425b1a54acafdeb386	ordinary	read 2026-12-26: no sign of a quotation
+9a1b6678e9a589998a03bfab8fcdbeb37e99657001bf84b77d53ef0302730852	ordinary	read 2026-12-26: no sign of a quotation
+78ffda321bb0b064b0320f5087b3fdd2256cd5691c7d696fc95b0e7f7863d198	ordinary	read 2026-12-26: no sign of a quotation
+67171c679479d3db1a0b21c05c3933e3a7b982b6a4e77652edf405d0336ccfc2	ordinary	read 2026-12-26: no sign of a quotation
+930283c1e6a6282931e6f717c80d7b6a6f51443f3d3e6ef7f49c88f7bcc05a76	ordinary	read 2026-12-26: no sign of a quotation
+5ec5fc1586580ed6fa13d3cfee51cf18896850d59a4728e4c2e70fe219468347	ordinary	read 2026-12-26: no sign of a quotation
+1012255bd991fb6e1b7c1bb46cbf63f0d6851473216021f3bc34aa29ac87f19e	ordinary	read 2026-12-26: no sign of a quotation
+1c5f5f80cd675b31b728134070c556272f07c9db924e7699ae6dbcf98de1dbfa	ordinary	read 2026-12-26: no sign of a quotation
+c0a7642a34588324f9ddf130dabfa888b9778177d38e6fb5ce9183a0b961b140	ordinary	read 2026-12-26: no sign of a quotation
+b3c49de79dc1f5d0f3e362ca5781a940e40671334a04f980cd0032f5ce4520fd	ordinary	read 2026-12-26: no sign of a quotation
+220ba1224ed6af6d1197a70ad79d84c2c9a3abb0bb8e07694529f27536b20c80	ordinary	read 2026-12-26: no sign of a quotation
+3bf43110ffe30a9534710ca35131cad97e01c3bbba894ad25d31b1fe316ce853	ordinary	read 2026-12-26: no sign of a quotation
+35caab8f3992cc20238f8d3d256f9002b51a307d1a31929e5795414a42440469	ordinary	read 2026-12-26: no sign of a quotation
+55da76f28681846fa2c2ac3e5c025cdc23ed8abd4d298d132face31461d723d7	ordinary	read 2026-12-26: no sign of a quotation
+c0260eff90dd2507ded5cf4c6b0dc35fcb76ec06a72ea103d4aaa31abff131c1	ordinary	read 2026-12-26: no sign of a quotation
+ab11e3135eb3fa3d478323404605ab4e701af978ea19492b8755f87dfbaaa48e	ordinary	read 2026-12-26: no sign of a quotation
+c0cadcd1fdd9530bae669d2483ff35819606e3fa2cd8b7cee9e6b1a3e6cac30a	ordinary	read 2026-12-26: no sign of a quotation
+2047d1e9f9afc033498960e2423ee5a1e8020432426b660e9997106f6ffa0bad	ordinary	read 2026-12-26: no sign of a quotation
+c79b66e7493dfddc6590c26bdbbe3858bef97e3b0204e87860f1f48a86c68f95	ordinary	read 2026-12-26: no sign of a quotation
+271fd629706326407d9605345e9290119dbb3a57a99f02f87bc2f06964d30f6a	ordinary	read 2026-12-26: no sign of a quotation
+59d23566ba6075f3a2098b2fe721d66f753eac5f9cb31ac7a351d81b77422ddf	ordinary	read 2026-12-26: no sign of a quotation
+524d5e96f6fccb92c4ed0a765a207d47c9c485696f9eb85ef07120300a11815a	ordinary	read 2026-12-26: no sign of a quotation
+ceb81b5a2333bf5f34adb7ac945bc0d568afdc9008cff9fd289ec5d20e7b3642	ordinary	read 2026-12-26: no sign of a quotation
+f2f479fd31f5a506edf432871e69bc59c04fb9da689444ae4cff62242c3b8560	ordinary	read 2026-12-26: no sign of a quotation
+7aa7333f0f074b86a7ba59369ea0e306135e892eb6a547afdc12b6048112f0d3	ordinary	read 2026-12-26: no sign of a quotation
+ee6149f8a3d6d4dc55e7fee950ac5a393194049fed39552169ece189472ec53e	ordinary	read 2026-12-26: no sign of a quotation
+3078bed991a930f73bfa06443979cc6d8637ed21d0b6a182101ad059ac86fbea	ordinary	read 2026-12-26: no sign of a quotation
+2b7cdae6400ce433aa0d327193a3f080642923b7dfe7001fdddf7409615666c7	ordinary	read 2026-12-26: no sign of a quotation
+0210bb4ae0050cb9f9a6acc36d61d365878a16fa4b473c4ab004a79f2abcbc58	ordinary	read 2026-12-26: no sign of a quotation
+25be7f1df923882ac5cf469148489986a43450682096a411fadd784b28a50079	ordinary	read 2026-12-26: no sign of a quotation
+e11fb6ece9aacb9f88a5f6635bce401719d6e4a7cc9b6fdbf2faa809159fc473	ordinary	read 2026-12-26: no sign of a quotation
+9e60890a78ac0def3e90c099faefdb69c74d411dbeee7ba8b079a8cb9ff25a12	ordinary	read 2026-12-26: no sign of a quotation
+d35636ac258c70cb5e028747db20e2c9e6c509ff8dea1d69e74a831ffbfd3567	ordinary	read 2026-12-26: no sign of a quotation
+0dd50992ea1003fa72df9bd740ace8186b7e1c5cd84d29586d8010d4c7ac0a3e	ordinary	read 2026-12-26: no sign of a quotation
+aa2023a60b1eeb92b4d2a3c93b874977782f9057ff77630d12da0d5d7571aa0e	ordinary	read 2026-12-26: no sign of a quotation
+9eef2a888b3f4ec32f8807e0b962f02f7ef99a23bff72f242d6dcde48d07736c	ordinary	read 2026-12-26: no sign of a quotation
+b53e8e156fe8cb53c6a409b7479ebd8c3a7bd04d0e4149da7efcf6a66f856b54	ordinary	read 2026-12-26: no sign of a quotation
+85042ddbbe07fa7fa28e14fde68ccb905d5fe5b685ea4c4250566a61c6680a53	ordinary	read 2026-12-26: no sign of a quotation
+2ce2cd8fe30c589bc515937c92cd278bdc13f630dffcd35c6d851a35f746c3f3	ordinary	read 2026-12-26: no sign of a quotation
+4a5fa62bef45a6db0740fe04df7c46f2b1ae1d120f63494c776a4d824b96e123	ordinary	read 2026-12-26: no sign of a quotation
+7c2052ab08c3f7f1830c71a537eb9e91c6ba21a4799cc070357f24b7d0c07d11	ordinary	read 2026-12-26: no sign of a quotation
+3d46af8e8f7f7d151fc2933802b5c7d4abfed5cfa4b49fb9e474a3216a057360	ordinary	read 2026-12-26: no sign of a quotation
+6128b383fe0c27f47feefb64691888d2afd4ef25cd01fa97f3e98948bb957c10	ordinary	read 2026-12-26: no sign of a quotation
+2e420446ddcb548dbfe150ca1c8bbdb383564189ad4c77073fda6c26d7120490	ordinary	read 2026-12-26: no sign of a quotation
+e6b6e1c4ea27ddcf543d4f02c7b6a9d6cd54bc1a58706a9014e1bbd48c483402	ordinary	read 2026-12-26: no sign of a quotation
+1fbcdec17f40b54b09856d7129830f38e9089094a0c651aba2d6412f505fea70	ordinary	read 2026-12-26: no sign of a quotation
+8edf9358b4350c5fa4a62e59955ca8185a9f02d851160d793def6ac7b875bcf4	ordinary	read 2026-12-26: no sign of a quotation
+7c56be46b4ea3a18acfc7a5de422bdb3574cb05012a8416d4cb0383ac8c7b5d9	ordinary	read 2026-12-26: no sign of a quotation
+16650f6e4a2d04452df60210f2c0441cd3d4136a2bf538becebf96a47cf18862	ordinary	read 2026-12-26: no sign of a quotation
+bae7cbc86a18868587f484e96dd77cc564f52aa6945d89bf5240051793c3b935	ordinary	read 2026-12-26: no sign of a quotation
+499bd25cdb1a7df48960459e04ee618780227cdc591437a070d2da2e16e122ab	ordinary	read 2026-12-26: no sign of a quotation
+81f1514aca47a5d9ffe607de5ec229efc631759cfed1e85ce6476e8f151cf8c5	ordinary	read 2026-12-26: no sign of a quotation
+4a17cfc96a740c3823505da73b70cbb2aa2db07836250921fe9a1b9418532cd1	ordinary	read 2026-12-26: no sign of a quotation
+f54555d116147a629d2673ec8059414db959a9e0a7e8e14aeaa666fa42d1dcfa	ordinary	read 2026-12-26: no sign of a quotation
+9fa20bdfb9c78bfbd4584b31aee43ebbb4bb94eb0af091413059991540c546c6	ordinary	read 2026-12-26: no sign of a quotation
+f1c3fbd1d668021d65ae8c195d6eb8d9bcfcde99d3475a3488f5f14918c4754e	ordinary	read 2026-12-26: no sign of a quotation
+80806d9bb67dae0e34019cf0fe1b1339e0f14b0204a0449aab25275e7d90d4ea	ordinary	read 2026-12-26: no sign of a quotation
+ecde8ce17c3a4c3007d89e7664618bb48f75938390bd563d571cdd0edad63b57	ordinary	read 2026-12-26: no sign of a quotation
+7095d25961b5dcb645e692956c3f3a0e6f2bff573c9a29c6d2a3139dca45fccf	ordinary	read 2026-12-26: no sign of a quotation
+0f187dbbdeb03597e92a110899f41bff2819cafa57d776a132ad65cfe62bbd80	ordinary	read 2026-12-26: no sign of a quotation
+0c2f0ccdfa4b80427734001ec5d08d17c1d68f121d37b2472fdb8e35f36e2f95	ordinary	read 2026-12-26: no sign of a quotation
+708668316dc3a008df44bc6323accccf070c6112403a21dff3316df3dba1b098	ordinary	read 2026-12-26: no sign of a quotation
+ff96ccd9e4b67bf7ba12ffc0f67088bff3776ee532b2ac34b406ff3322152060	ordinary	read 2026-12-26: no sign of a quotation
+4324f03c6a3f18e5f8c8ecc3e3e140dbc99965c1987f922a13697ed3345fdf67	ordinary	read 2026-12-26: no sign of a quotation
+a8cc309911fff7f4e39a250f58f54f0b13c49d309da40adb4c4ab02dd0fe086c	ordinary	read 2026-12-26: no sign of a quotation
+8454074a4c4b444a6c2910a85c2f36906f26fb7485f3b7747bb8621167abf823	ordinary	read 2026-12-26: no sign of a quotation
+ce7a4fa6abd1eb80e112c40c839779e9e0681169bf20a69162fce1ef9d278192	ordinary	read 2026-12-26: no sign of a quotation
+da93af184c54eac431f613a98fe6505cf88ef0b972d974784924fe63a1b3cbf8	ordinary	read 2026-12-26: no sign of a quotation
+568e99c8b744604dbb59f2d8cb92cf0d6815b9cefe7560a4035675a7189a91ac	ordinary	read 2026-12-26: no sign of a quotation
+74449b6f29d7bf539e5b1c0b57f1724fa43c9e02b427d5fa10a2af0d173b4f94	ordinary	read 2026-12-26: no sign of a quotation
+afc4becafd5fae8c950a8c2d44f5d4c261654b5d5d5dfcb918c36fbb2ffbfc2b	ordinary	read 2026-12-26: no sign of a quotation
+ab09fc1e80782139644bd1a4942347369eab53e31acc164fc702a46dfa6c9909	ordinary	read 2026-12-26: no sign of a quotation
+7cb1d5f2ff7e1e0b199a96e12211e92d79cd49559fa66e185941539e1f69ac11	ordinary	read 2026-12-26: no sign of a quotation
+02cbc0f739d8444b10f220afb7a1a5bbc5e9d4cfc69e23acc23cc85e41ed2e2a	ordinary	read 2026-12-26: no sign of a quotation
+2404d3139ebbfd960b06c5bb72570a42163b12e3641dde807b703bca281d8ed1	ordinary	read 2026-12-26: no sign of a quotation
+becbc73bed76a9f6a8d2e9870775174b29abc4412c9bb8976668b73e4b679c5a	ordinary	read 2026-12-26: no sign of a quotation
+dbd26f6c730a6654a9ca0e399a9806fae1fea79a1a7c27b427f1d7d86e02cfa9	ordinary	read 2026-12-26: no sign of a quotation
+38e8bf65482f5c2dae81e88871764213ad6c097bccb119c2f18b013dd1e31979	ordinary	read 2026-12-26: no sign of a quotation
+3d25574b4dbd09cc57834a60a6b2ab3373de9a14919bdaa235fc8b19a9658fff	ordinary	read 2026-12-26: no sign of a quotation
+4f17fde85753dd5394c36b2302f6a70893861271d954ec83d35f9386b6201659	ordinary	read 2026-12-26: no sign of a quotation
+ac23740a1ad33ffbca7a2209dce736e168e5e799cc2998db055a8d5b08f6ae7d	ordinary	read 2026-12-26: no sign of a quotation
+9f614199594c967a392873b0fe8e6c8c7dbabadce2bc5488dc7a1d2448259127	ordinary	read 2026-12-26: no sign of a quotation
+aab79822100b6f061d9a68b51b9da9aa12eccb4dc43c0b99efda094d966fba18	ordinary	read 2026-12-26: no sign of a quotation
+c0ef91517d50f2db3290fb0c1823fef61c7b8a60b7700e919afcc5bd00326da1	ordinary	read 2026-12-26: no sign of a quotation
+743dd3bed892096dd6faa7526a4de1226340787a2dd077e38bd77cb7de8e8d21	ordinary	read 2026-12-26: no sign of a quotation
+c03335c1af0a5fde746b95912cc0c605d0fcd33f8b8a3a1a4b1d903c9c13e5ac	ordinary	read 2026-12-26: no sign of a quotation
+f67626ec7653c41e3afa01aef768a040ed9bfa64fe11f53fe26faed60dd32fd0	ordinary	read 2026-12-26: no sign of a quotation
+cc725f0ef9f01e0dac274bd374f239b73a3339cfa548614129fde846865cb751	ordinary	read 2026-12-26: no sign of a quotation
+a90d9f328e138f29708a38ca26d4fe9042d177f722ae9d774f29134ce8f7e3ae	ordinary	read 2026-12-26: no sign of a quotation
+e57cbc93d8a0609a64a2a99fd1f37631602e6acb39e492f266c88ec4f5547a1a	ordinary	read 2026-12-26: no sign of a quotation
+42bc93bc5ab00872844ae0e974f07cdbb9039f1d564ba70748170d213fd6cd78	ordinary	read 2026-12-26: no sign of a quotation
+50da017674dbebcc2c877988b91555264cdd49841ffa574077b60c035eff96e8	ordinary	read 2026-12-26: no sign of a quotation
+242ca5087bbd44133d46d9f12440fd3632dd9936247acf80ca3e509854465f62	ordinary	read 2026-12-26: no sign of a quotation
+0e710978b10256b7a3b98a11b6a726c062d03de6931ddbc7b6fdf0b0424015bf	ordinary	read 2026-12-26: no sign of a quotation
+c5b4f5a3df37efd2620d8d05b4ca29d659ba896a405d8c9717a1771258f8d63c	ordinary	read 2026-12-26: no sign of a quotation
+754b601543bccc05e4f92b9b8984bbdd98a95b7dfffd17afe4c84994e7cc5ce7	ordinary	read 2026-12-26: no sign of a quotation
+fdafc91a5e8e1da9789da58ea7addbcb92264f2de4b4b8b0b3627c8ea1a599cc	ordinary	read 2026-12-26: no sign of a quotation
+ba23705a5f2a5fc47db6a8575263b5820e01cd583ee26d67bffa04b1124c08ad	ordinary	read 2026-12-26: no sign of a quotation
+d216b98eff6b7056059108ad867f474a5dfb1d15231f3a8468d920819e8ebb21	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+165d977a5a42c6ea6d2bfb62be90676d5989832b7d3890f75d21ff46dd8d2e90	ordinary	read 2026-12-26: no sign of a quotation
+b12d134dc3a0122df23397952de92ca94e76bac15395db73d5042262f5d5b264	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+82f34dfe1325fe0a5d32550f8fcf6805ec8e3d4afdab7b23e5f2274624014938	ordinary	read 2026-12-26: no sign of a quotation
+56022409595fc6cdf1972c67e6992077b06014814211da77b2846c5de51b6358	quotation	song lyrics; the second line follows in Wiktionary
+d9c669fe5568e1a40e9182c7bb7c04fa6d6656c9613a0206dc563e3602f81d5e	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+96fe0859645ea4c6d520b367b2048842b095ba19d2836428698df9d5110f98a0	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+f10a0ee8fd6e792e69a7a2bd038534fe8770212d4ebdd20a1a786be668921de6	ordinary	read 2026-12-26: no sign of a quotation
+9c9549d67f3e6cfff6aac58a974b314cdc1cecadf635f72eb1672a5de7de1c94	ordinary	read 2026-12-26: no sign of a quotation
+aae957749a8d4d80fb2e400977f1dbc4b32f21755c5aa1d30a9ae62b5e97187d	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+0ee28b5eef55d1d3d8f0ef56d99f724f930c1bbf794c900cfc0123be3ba6f19e	ordinary	read 2026-12-26: no sign of a quotation
+e66db8119539b1cf7b311fa3e10b7f42dc2e418b71c8d55bb04ffe7bcad21eb2	quotation	verse, 19th century; the second line follows in Wiktionary
+144bd76e904853c2904d59f46cb2cf31b0b02efebc5d72fe628297a23e2577c8	ordinary	read 2026-12-26: no sign of a quotation
+ff1ac2e593829d5f014d999963ec526ec965e1a9602bf564bf7cf36a7c8df235	quotation	Bible, Exodus 20:16
+b6aa5f6ff53aba7a1d24f800b120b1404a51c2faa1f403f1d1766f7fb6fa9207	ordinary	read 2026-12-26: no sign of a quotation
+d4bb0dffc3168effffc13b73ce1b907572b9b2c3cb917e200268b06eb32243ef	ordinary	read 2026-12-26: no sign of a quotation
+a7f857eb91b4022af7f608a0f74fccabac63e9eef6a43853aaeea45f2daba0e3	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+31ef9592057ff03a1b547f0f6a619c3027f52595dbdb0ad0c05a0dc0817e34b5	ordinary	read 2026-12-26: no sign of a quotation
+646fa2218bd397edbe2d1836391e244abc9bd370d23b6f7a7fffaee06513faeb	ordinary	read 2026-12-26: no sign of a quotation
+e98287c876a8c616af9b0d64f4e7911ce1c8572db3dec7d9801ebe578da89131	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+4513762e641514e58f8f8aa93d233076782bb820925283dbb010d6fad0bc1eee	quotation	TV catchphrase, quoted in a credited article
+66b1a0124c84035a97e1447267c348f451f407bf3af784688a92c3aa0f210c69	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+702629efcf58b3db7cfe85bc2e2660cbd0b2d8674e4f55cdae050b706c51f8ce	ordinary	read 2026-12-26: no sign of a quotation
+a73c56203f47045e7b98354bf1520c8199fd36fdcaf9e33c7eb72facc2ddb974	ordinary	read 2026-12-26: no sign of a quotation
+702bc208a8896f92f8f4f247f5403ce14d000aa290ca5e6be3a86f2b8a96ac8f	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+6dfcce614a605723c145d621c4f5801bdbc2859c02d24c000a23b4ec7c990ce6	ordinary	read 2026-12-26: no sign of a quotation
+77cf099a97b3f28bd89186b03f47bef1a091722deffe2574b55487350ab6f0b9	ordinary	read 2026-12-26: no sign of a quotation
+2f2d7020fe1b907d8004e04490cad9cc1650c4c36da0343ddcde565bb81b6e4b	ordinary	read 2026-12-26: no sign of a quotation
+55125097bc44076dec5e964b8c4286d57cc4d4a18cf598085f60475e71c2f2aa	ordinary	read 2026-12-26: no sign of a quotation
+82fc0ea2cb1b42d929d1d1f89f72c8c7115c355c369952d240a9b982046bea7d	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+cc83bf540f271a2e585cee7e5a350578e9b54b278fbb79e20aa549c781d1dbb9	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+76e47cc921c6a9a58331e515c945e496279c14f919d858b6bd8cc63fb008c938	ordinary	read 2026-12-26: no sign of a quotation
+42ab8fcc576a47bda9bd72aa1c571a9addabb381e0e6fb02c1fd6880dc9f3fa1	ordinary	read 2026-12-26: no sign of a quotation
+0e4bbff5a5d503e509b805642a5390d90bf9c9050faa6f7a5d6027a90fcb62f0	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+049dcff4b1a6578db62be2d059f058878ce8679a35b024c0500ede28554deb59	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+9bda06cbc48aa1eeb187a215f9db87ee13011c13d9b5e74c1e25dab2c4c6a21c	ordinary	read 2026-12-26: no sign of a quotation
+bd0109a17a63bafae08ae97be92ec9dacde16490d350977b6e8be10ebb0d9a2d	ordinary	read 2026-12-26: no sign of a quotation
+a23a692c6a23fdb5b0ad8fc2226db5696ac49a167d7cf15029dd7f85f5029dc9	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+35e691800bf5b431ac295f1ea64f1b7c2b38d7896b6976d76b34c54e37493100	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+fb5687a9d85a45ae2904a07de182cb5000e1ff226da81941d7c5b83d61fd62bf	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+0334876db4de04d2f1f2b933e6bcc56019aed3b12c8d4ac95a62f041964e508a	ordinary	read 2026-12-26: no sign of a quotation
+473c04c167f5c1573eaa10ae91da369c3c1e3f008f3005fd91a78ed534a2df6e	ordinary	read 2026-12-26: no sign of a quotation
+863c3fe80888761743766a5734ddd21c9f5e59feec3a619ca64576989aed7f9d	ordinary	read 2026-12-26: no sign of a quotation
+347ab7db58f490a519bba19c8aefe1d27c4d5c6858ecb860da471f6020de1412	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+75f6462fb788b5110ce5ae0470129c9cafc0f5c45bc21087da113a4690c32085	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+6adcae9c847eeba183b3d180efb59d7eae36d929a0f1124658ad9a10b0352f28	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+c19bfdf3e3a9617ee25c0efd0e8629a767be2526a14769068fa455699f78ff4d	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation
+32de53452a0ffba2914d00147b1deec93682c3c0e1b315695995fb637a2f1841	ordinary	read 2026-12-26: no sign of a quotation
+a05857917d238be581960b6e568c1df5756bf20d365579241808f2c6c25310f3	ordinary	read 2026-12-26: no sign of a quotation
+566a2ab561b1d3dbc81fc76da78086c9b4c15ec00ba5ae6a412a12bc16613ca6	ordinary	read 2026-12-26: no sign of a quotation
+f763e2fab3906ae4064c20beac78a5e77d3d42500ce093a383ab35d7b23311cd	ordinary	read 2026-12-26: an everyday phrase inside a longer quotation

@@ -11,6 +11,7 @@ Standard library only.  Everything under raw/ is read strictly as data (JSON lin
 """
 import argparse
 import collections
+from contextlib import closing
 import datetime
 import gzip
 import json
@@ -30,9 +31,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out', 'dict.sqlite')
 SOURCE_DIR = os.path.join(HERE, 'out', 'sources')
 sys.path.insert(0, HERE)  # trusted sibling modules under python -I
-from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, check_sources, file_sha256, government_query,
-                           json_bytes, opening, quote_path, read_removed, readonly, release_name, sentence_end,
-                           sentence_hash, write_member)
+from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, check_removal_tails, check_sources, file_sha256,
+                           government_query, json_bytes, opening, quote_path, read_removed, readonly, release_name,
+                           sentence_end, sentence_hash, write_member)
 
 SOURCES = [
     {'key': 'dewikt', 'name': 'German Wiktionary (de.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
@@ -1966,7 +1967,9 @@ def source_record(e, db, gov_sql, lookup, stats):
             stats[counter + '_with_ref'] += 1
         elif sentence_end(text):
             # The end of the sentence, which the opening cuts off and which often names its author or work.
-            item['end'] = sentence_end(text)
+            item['end'], joined = sentence_end(text)
+            if joined:
+                item['ej'] = 1
             stats[counter + '_with_end'] += 1
         return item
 
@@ -2070,7 +2073,7 @@ def inventory(release):
     root = Path(HERE)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=HERE, text=True).strip()
     dumps = {s['path']: {'sha256': file_sha256(s['abs']), 'size': os.path.getsize(s['abs'])} for s in SOURCES}
-    files = [root / 'homonym-order.tsv', root / 'removed.tsv']
+    files = [root / 'homonym-order.tsv', root / 'removed.tsv', root / 'quotations.tsv', root / 'releases.tsv']
     files.extend(p for p in (root / 'ai').rglob('*') if p.is_file() and '__pycache__' not in p.parts)
     for name in ('examples-quotes.tsv', 'government-quotes.tsv'):
         path = quote_path(name)
@@ -2251,6 +2254,9 @@ def build_database(out_dir, release):
         subprocess.run([sys.executable, '-I', step, output], check=bool(release))
     # The model adds government rows after the Wiktionary rows are final.
     log('writing sources ...')
+    with closing(readonly(out_dir / 'dict.sqlite')) as db:
+        check_removal_tails((t for (t,) in db.execute('SELECT de FROM example UNION ALL SELECT example_de FROM '
+                                                      'government WHERE example_de IS NOT NULL')), read_removed())
     write_sources(entries, lookup, out_dir)
     if release:
         if inventory(release) != inputs:

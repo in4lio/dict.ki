@@ -30,17 +30,32 @@ pass `--release 2026-12-11` and the pinned shipped database. This is the only su
 without `meta.release`. Record both printed SHA-256 values.
 
 Each sentence in the index keeps its first six words, the Wiktionary pages it came from, its gloss and
-Wiktionary's reference (`r`). Where Wiktionary has no reference, the index keeps the end of the sentence as it
-stands (`end`): a bracket, the words after a quotation, or a name after a dash, as in "„…“ (Goethe)". The opening
-would cut it off, and it often names the author or the work. The page shows it as the end of the example, never
-as a source: German capitalises every noun, and "(Nürnberg)" reads like "(Goethe)".
-`sources_index.sentence_end` decides this.
+Wiktionary's reference (`r`). Where Wiktionary has no reference, the index keeps the end of the sentence, a piece
+of it exactly as written (`end`): a bracket, the words after a quotation, a name after a dash, a place and year, or
+a Bible verse in a reference line, as in "„…“ (Goethe)". The opening would cut it off, and it often names the
+author or the work. `ej` marks an end that follows the opening with nothing left out; it then holds only what the
+opening does not show, and the page shows the sentence whole. Otherwise the page shows the end of the example,
+never as a source: German capitalises every noun, and "(Nürnberg)" reads like "(Goethe)". An end of more than ten
+words is kept only when it reads as a bibliographic description. `sources_index.sentence_end` decides this.
+
+`sources_index.read_chunk` is what the page needs of a chunk, without the database; the deploy and the smoke test
+of the website check every chunk they see with it. A published release is in `releases.tsv` with the SHA-256 of
+its database and of the manifest of its sources index. The deploy and the smoke test require that manifest, or a
+redaction of it, and the App Store archive requires both.
 
 The models' translations of quotations stay out of this repository, in `private/dict-build/ai/*-quotes.tsv`.
 `ai/assemble.py` sends a row there when Wiktionary marks the sentence as a quotation, when
-`sources_index.names_a_source` sees a credit, a Bible reference or the mark of an excerpt, or when the sentence
-is in `quotations.tsv`: the full SHA-256 of each quotation found by reading that no rule recognises, with a note.
-Before a release, read the public rows that show any sign of a citation and add what you find there.
+`sources_index.names_a_source` sees a credit, a Bible reference or the mark of an excerpt, or when
+`quotations.tsv` calls it a quotation. That list holds the full SHA-256 of each public row a person has read, the
+verdict (`quotation` or `ordinary`) and a note. Before a release, list the rows nobody has decided yet that show a
+sign of a citation, read each, and add it to the list:
+
+```sh
+/usr/bin/python3 -I dict-build/ai/quotation_review.py
+```
+
+It marks a citation's words, an end as above, a quotation mark never closed, a sentence that the German Wiktionary
+continues on a second line (Wiktextract keeps only the first) and a sentence inside a longer credited quotation.
 
 ## Takedown
 
@@ -55,7 +70,10 @@ Before a release, read the public rows that show any sign of a citation and add 
    result to match the new archive byte for byte.
 
    `--db` takes the database of that release, so that each full hash in the list is checked against a
-   sentence it holds: the index keeps 16 digits only, and a mistyped tail would pass there.
+   sentence it holds: the index keeps 16 digits only, and a mistyped tail would pass there. The deploy redoes the
+   redaction without the database, so it relies on that check. The build checks the list too: a sentence whose
+   hash starts as a removal's and ends otherwise stops it. A removal that matches no sentence of the release is
+   reported and left out; a cumulative list holds such rows, and a typo in the first 16 digits looks the same.
 
    ```sh
    /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \
