@@ -9,6 +9,7 @@ import HuggingFace
 //        dicteval --check-download
 //        dicteval --check-fetch <model>
 //        dicteval --check-trainer <file or folder of sets>...
+//        dicteval --check-sources [<dict-sources.sqlite> <dict.sqlite>]
 //        dicteval --model-status
 let args = Array(CommandLine.arguments.dropFirst())
 
@@ -423,6 +424,22 @@ if args.first == "--check-trainer", args.count >= 2 {
     for result in results { print(result.ok ? "ok  " : "FAIL", result.what) }
     let failures = results.filter { !$0.ok }.count
     print(failures == 0 ? "trainer check: all passed" : "trainer check: \(failures) FAILED")
+    exit(failures == 0 ? 0 : 1)
+}
+
+// Self-check of the reader of the sources the screen "Sources" shows: what a record must look like, on samples, and,
+// given the files, the whole of them: the sources file is the one of this dictionary, every entry has its record, and
+// the rows of a record are the dictionary's rows. The App Store archive runs it on the files it ships.
+// Usage: dicteval --check-sources [<dict-sources.sqlite> <dict.sqlite>]
+if args.first == "--check-sources", args.count == 1 || args.count == 3 {
+    var failures = 0
+    func expect(_ ok: Bool, _ what: String) {
+        print(ok ? "ok  " : "FAIL", what)
+        if !ok { failures += 1 }
+    }
+    SourcesCheck.samples(expect: expect)
+    if args.count == 3 { SourcesCheck.files(sources: args[1], dictionary: args[2], expect: expect) }
+    print(failures == 0 ? "sources check: all passed" : "sources check: \(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
 }
 
