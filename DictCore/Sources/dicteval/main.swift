@@ -427,9 +427,11 @@ if args.first == "--check-trainer", args.count >= 2 {
     exit(failures == 0 ? 0 : 1)
 }
 
-// Self-check of the reader of the sources the screen "Sources" shows: what a record must look like, on samples, and,
-// given the files, the whole of them: the sources file is the one of this dictionary, every entry has its record, and
-// the rows of a record are the dictionary's rows. The App Store archive runs it on the files it ships.
+// Self-check of the reader of the sources the screen "Sources" shows: what a record must look like, on samples; the
+// reader and this check on small files written for it, a right one and that one damaged in each way a file must be
+// refused for; and, given the files, the whole of them: the sources file is the one of this dictionary, every entry
+// has its record, and the rows of a record are the dictionary's rows. scripts/check-app-resources.sh runs it on the
+// files that ship.
 // Usage: dicteval --check-sources [<dict-sources.sqlite> <dict.sqlite>]
 if args.first == "--check-sources", args.count == 1 || args.count == 3 {
     var failures = 0
@@ -438,7 +440,9 @@ if args.first == "--check-sources", args.count == 1 || args.count == 3 {
         if !ok { failures += 1 }
     }
     SourcesCheck.samples(expect: expect)
+    SourcesCheck.fixtures(expect: expect)
     if args.count == 3 { SourcesCheck.files(sources: args[1], dictionary: args[2], expect: expect) }
+    print("not checked here:", SourcesCheck.leftToPython)
     print(failures == 0 ? "sources check: all passed" : "sources check: \(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
 }

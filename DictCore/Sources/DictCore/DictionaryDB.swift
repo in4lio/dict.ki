@@ -292,7 +292,7 @@ public final class DictionaryDB: @unchecked Sendable {
 
     /// The release of the dictionary, as the GitHub release `dictionary-<release>` and its sources index are named:
     /// "2026-12-11", or "2026-12-11.2" for a second release that day. Every build for a release writes it into `meta`;
-    /// only the first release, published before the key existed, lacks it, and `scripts/archive-for-app-store.sh` lets
+    /// only the first release, published before the key existed, lacks it, and `scripts/check-app-resources.sh` lets
     /// that database ship only as the very file it published. A development build writes an empty value: it belongs
     /// to no release, and nil keeps the app from showing the sources of one.
     public var release: String? {

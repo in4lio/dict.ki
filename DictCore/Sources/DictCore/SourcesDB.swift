@@ -65,7 +65,8 @@ public struct SourceRecord: Sendable, Hashable {
         public var separateEnd: String? { endJoined ? nil : end }
     }
 
-    /// An expression of the entry whose translation comes from another entry of the same words: its sources are there.
+    /// An expression of the entry that has a dictionary entry of its own, of the same words: that entry's sources say
+    /// where it comes from.
     public struct Expression: Sendable, Hashable {
         public let text: String
         public let entryID: Int64
@@ -119,10 +120,20 @@ public enum SourcesError: Error, CustomStringConvertible {
 /// Read-only access to `dict-sources.sqlite`, the sources index of the dictionary's release as the app carries it:
 /// each chunk of the published archive, its JSON bytes compressed with zlib, one row a chunk
 /// (`dict-build/sources_sidecar.py`). An entry is read from the chunk `(id - 1) % chunk count`. All calls are serialised.
+///
+/// The file is read as one that may be damaged or not ours: sizes are checked before a value is taken, every chunk is
+/// held to the SHA-256 the manifest names for it, and a record is shown only for the entry it names (`record(of:)`).
 public final class SourcesDB: @unchecked Sendable {
     public static let format = 1
-    /// No chunk of a release comes near it; a size beyond it is a damaged row, not memory to ask for.
-    private static let largestChunk = 64 << 20
+    /// What the app reads and no more; the builder refuses a file beyond these (`dict-build/sources_sidecar.py` has
+    /// the same numbers). A chunk of release 2026-12-11 is at most 0.44 MB of JSON and 0.15 MB packed, its manifest
+    /// 18 kB. A size beyond them is a damaged file, not memory to ask for.
+    public static let largestChunk = 4 << 20
+    public static let largestPacked = 2 << 20
+    public static let largestMeta = 1 << 20
+    public static let chunkCounts = 1...9999
+    /// The values the file says of itself, by their keys in `meta`.
+    private static let metaKeys = 9
 
     public struct Info: Sendable {
         public let release: String
@@ -152,6 +163,9 @@ public final class SourcesDB: @unchecked Sendable {
             sqlite3_close(db)
             throw SourcesError.cannotOpen(message)
         }
+        // No value longer than a chunk is ever loaded, whatever the file holds; nothing in its schema is trusted.
+        sqlite3_limit(db, SQLITE_LIMIT_LENGTH, Int32(Self.largestChunk))
+        sqlite3_exec(db, "PRAGMA trusted_schema = OFF; PRAGMA cell_size_check = ON; PRAGMA mmap_size = 0", nil, nil, nil)
         do { info = try Self.readInfo(db) } catch { sqlite3_close(db); throw error }
     }
 
@@ -175,23 +189,44 @@ public final class SourcesDB: @unchecked Sendable {
 
     deinit { sqlite3_close(db) }
 
-    private static func readInfo(_ db: OpaquePointer?) throws -> Info {
-        var meta: [String: Data] = [:]
-        var rows: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT key, value FROM meta", -1, &rows, nil) == SQLITE_OK else {
-            throw SourcesError.cannotOpen(String(cString: sqlite3_errmsg(db)))
+    /// Runs a query to its end and gives each row to `row`. A query that does not compile, or that stops for another
+    /// reason than the end of its rows, is an error: a damaged page must not read as "no more rows".
+    private static func each(_ db: OpaquePointer?, _ sql: String, bind: Int64? = nil,
+                             _ row: (OpaquePointer) throws -> Void) throws {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
+            throw SourcesError.damaged(String(cString: sqlite3_errmsg(db)))
         }
-        while sqlite3_step(rows) == SQLITE_ROW {
-            guard let key = sqlite3_column_text(rows, 0) else { continue }
-            let bytes = sqlite3_column_blob(rows, 1).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(rows, 1))) }
+        defer { sqlite3_finalize(stmt) }
+        if let bind { sqlite3_bind_int64(stmt, 1, bind) }
+        var status = sqlite3_step(stmt)
+        while status == SQLITE_ROW {
+            try row(stmt)
+            status = sqlite3_step(stmt)
+        }
+        guard status == SQLITE_DONE else { throw SourcesError.damaged(String(cString: sqlite3_errmsg(db))) }
+    }
+
+    private static func readInfo(_ db: OpaquePointer?) throws -> Info {
+        // How much `meta` holds, before any of it is taken.
+        var sizes: [Int64] = []
+        try each(db, "SELECT count(*), ifnull(max(length(CAST(key AS BLOB)) + length(CAST(value AS BLOB))), 0) FROM meta") {
+            sizes = [sqlite3_column_int64($0, 0), sqlite3_column_int64($0, 1)]
+        }
+        guard sizes.count == 2, sizes[0] <= Int64(metaKeys), sizes[1] <= Int64(largestMeta) else {
+            throw SourcesError.damaged("the file's own description is larger than one is")
+        }
+        var meta: [String: Data] = [:]
+        try each(db, "SELECT key, value FROM meta") { row in
+            guard let key = sqlite3_column_text(row, 0) else { return }
+            let bytes = sqlite3_column_blob(row, 1).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(row, 1))) }
             meta[String(cString: key)] = bytes ?? Data()
         }
-        sqlite3_finalize(rows)
         func text(_ key: String) -> String { meta[key].flatMap { String(data: $0, encoding: .utf8) } ?? "" }
         guard text("format_version") == String(format), text("compression_format") == "zlib" else {
             throw SourcesError.format("format \(text("format_version")), compression \(text("compression_format"))")
         }
-        guard let chunkCount = Int(text("chunk_count")), (1...9999).contains(chunkCount),
+        guard let chunkCount = Int(text("chunk_count")), chunkCounts.contains(chunkCount),
               let bytes = Int64(text("dictionary_bytes")), bytes > 0, !text("dictionary_release").isEmpty,
               Shape.isHex(text("dictionary_sha256"), digits: 64), let manifest = meta["source_manifest"],
               SHA256.hash(data: manifest).map({ String(format: "%02x", $0) }).joined() == text("source_manifest_sha256") else {
@@ -203,17 +238,15 @@ public final class SourcesDB: @unchecked Sendable {
               object["db_sha256"] as? String == text("dictionary_sha256"),
               Shape.int(object["chunks"]) == Int64(chunkCount),
               let files = object["files"] as? [String: String], let counts = object["counts"] as? [String: Any],
+              (0..<chunkCount).allSatisfy({ Shape.isHex(files[name(ofChunk: $0)] ?? "", digits: 64) }),
               let entries = Shape.int(counts["entries"]), let examples = Shape.int(counts["examples"]),
               let government = Shape.int(counts["government"]) else {
             throw SourcesError.damaged("the manifest is not that of the file")
         }
         var bounds: [Int64] = []
-        var chunks: OpaquePointer?
-        if sqlite3_prepare_v2(db, "SELECT count(*), min(id), max(id) FROM chunk", -1, &chunks, nil) == SQLITE_OK,
-           sqlite3_step(chunks) == SQLITE_ROW {
-            bounds = (0..<3).map { sqlite3_column_int64(chunks, $0) }
+        try each(db, "SELECT count(*), min(id), max(id) FROM chunk") { row in
+            bounds = (0..<3).map { sqlite3_column_int64(row, $0) }
         }
-        sqlite3_finalize(chunks)
         guard bounds == [Int64(chunkCount), 0, Int64(chunkCount) - 1] else {
             throw SourcesError.damaged("not the \(chunkCount) chunks the file names")
         }
@@ -223,35 +256,66 @@ public final class SourcesDB: @unchecked Sendable {
                     government: Int(government))
     }
 
-    /// The JSON of one chunk, exactly as the archive has it. zlib checks its own sum, so a damaged row does not pass.
+    /// The name a chunk has in the archive and in the manifest.
+    static func name(ofChunk index: Int) -> String { String(format: "%03d.json", index) }
+
+    /// The JSON of one chunk, exactly as the archive has it: its SHA-256 is the one the manifest names. The sizes are
+    /// read first, so a row that is not a chunk's is refused before it is loaded or unpacked.
     public func chunk(_ index: Int) throws -> Data {
         lock.lock(); defer { lock.unlock() }
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT uncompressed_size, compressed_data FROM chunk WHERE id = ?", -1, &stmt, nil) == SQLITE_OK,
-              let stmt else { throw SourcesError.damaged(String(cString: sqlite3_errmsg(db))) }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_int64(stmt, 1, Int64(index))
-        guard sqlite3_step(stmt) == SQLITE_ROW, let packed = sqlite3_column_blob(stmt, 1) else {
-            throw SourcesError.damaged("chunk \(index) is missing")
+        guard (0..<info.chunkCount).contains(index), let expected = info.files[Self.name(ofChunk: index)] else {
+            throw SourcesError.damaged("no chunk \(index)")
         }
-        let size = Int(sqlite3_column_int64(stmt, 0))
-        guard size > 0, size <= Self.largestChunk else { throw SourcesError.damaged("chunk \(index) names a size of \(size)") }
+        var sizes: [Int64]?
+        try Self.each(db, "SELECT uncompressed_size, length(compressed_data), typeof(uncompressed_size) = 'integer' "
+                      + "AND typeof(compressed_data) = 'blob' FROM chunk WHERE id = ?", bind: Int64(index)) { row in
+            sizes = (0..<3).map { sqlite3_column_int64(row, $0) }
+        }
+        guard let sizes else { throw SourcesError.damaged("chunk \(index) is missing") }
+        guard sizes[2] == 1, sizes[0] > 0, sizes[0] <= Int64(Self.largestChunk), sizes[1] > 0,
+              sizes[1] <= Int64(Self.largestPacked) else {
+            throw SourcesError.damaged("chunk \(index) names \(sizes[0]) bytes, packed into \(sizes[1]): not a chunk's sizes")
+        }
+        let size = Int(sizes[0])
         var raw = Data(count: size)
-        var written = uLongf(size)
-        let status = raw.withUnsafeMutableBytes { out in
-            uncompress(out.bindMemory(to: Bytef.self).baseAddress, &written, packed.assumingMemoryBound(to: Bytef.self),
-                       uLong(sqlite3_column_bytes(stmt, 1)))
+        var unpacked = false
+        try Self.each(db, "SELECT compressed_data FROM chunk WHERE id = ?", bind: Int64(index)) { row in
+            guard let packed = sqlite3_column_blob(row, 0) else { return }
+            var written = uLongf(size)
+            var read = uLong(sqlite3_column_bytes(row, 0))
+            let all = read
+            // It stops at `size` bytes, and must use the whole of the packed bytes for exactly that many.
+            let status = raw.withUnsafeMutableBytes { out in
+                uncompress2(out.bindMemory(to: Bytef.self).baseAddress, &written, packed.assumingMemoryBound(to: Bytef.self), &read)
+            }
+            unpacked = status == Z_OK && Int(written) == size && read == all
         }
-        guard status == Z_OK, Int(written) == size else { throw SourcesError.damaged("chunk \(index) does not unpack") }
+        guard unpacked else { throw SourcesError.damaged("chunk \(index) does not unpack to the size it names") }
+        guard SHA256.hash(data: raw).map({ String(format: "%02x", $0) }).joined() == expected else {
+            throw SourcesError.damaged("chunk \(index) is not the one the manifest names")
+        }
         return raw
     }
 
-    /// The record of one entry, or nil when the release has none for this number.
+    /// The record of one entry, or nil when the release has none for this number. It is the record the index keeps
+    /// under that number: `record(of:)` is the one to show an entry's sources with.
     public func record(entryID: Int64) throws -> SourceRecord? {
         guard entryID > 0 else { return nil }
         let index = Int((entryID - 1) % Int64(info.chunkCount))
         guard let raw = try Shape.entries(try chunk(index), index: index)[String(entryID)] else { return nil }
         return try Shape.record(raw, where: "entry \(entryID)")
+    }
+
+    /// The record of an entry of the loaded dictionary, or nil when the release has none for it. The file is known
+    /// to be this dictionary's by its release, size and build time alone, so the record is held to the entry too: it
+    /// must name the entry's word and part of speech. One that names another is an error and is never shown.
+    public func record(of entry: Entry) throws -> SourceRecord? {
+        guard let record = try record(entryID: entry.id) else { return nil }
+        guard record.word == entry.lemma, record.pos == entry.pos else {
+            throw SourcesError.otherDictionary("entry \(entry.id) is \(entry.lemma) (\(entry.pos)), its record is of "
+                                               + "\(record.word) (\(record.pos))")
+        }
+        return record
     }
 
     /// Every record of a chunk, each held to the format and to its place: an entry belongs to the chunk its number gives.
@@ -261,6 +325,9 @@ public final class SourcesDB: @unchecked Sendable {
 
     /// The same for the bytes of a chunk from anywhere; `dicteval --check-sources` holds samples to the rules with it.
     public static func records(in data: Data, index: Int, chunkCount: Int) throws -> [Int64: SourceRecord] {
+        guard chunkCounts.contains(chunkCount), (0..<chunkCount).contains(index), data.count <= largestChunk else {
+            throw SourcesError.damaged("chunk \(index) of \(chunkCount), \(data.count) bytes: not a chunk of a release")
+        }
         var found: [Int64: SourceRecord] = [:]
         for (key, raw) in try Shape.entries(data, index: index) {
             // As the published page read a number: up to eight digits, no leading zero.
