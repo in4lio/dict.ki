@@ -65,14 +65,21 @@ _END_DASH = re.compile(r'[.!?…“”"»«)]\s*\s[–—-]\s+([A-ZÄÖÜ][^–�
 _CLOSING = {'„': '“”', '»': '«', '«': '»', '"': '"'}
 _CREDIT_WORDS = ('zugeschrieben', 'in', 'aus', 'nach', 'von', 'zitiert', 'laut', 'frei')   # "„…“ zugeschrieben: Luther"
 _BIBLE_ANY = re.compile(
-    r'\b(?:[1-5]\.?\s?)?(?:Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|Samuel|Kings|Chronicles|'
-    r'Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|'
-    r'Amos|Jonah|Micah|Matthew|Mark|Luke|John|Acts|Romans|Corinthians|Galatians|Ephesians|Philippians|Colossians|'
-    r'Thessalonians|Timothy|Hebrews|James|Peter|Revelation|Mose|Matthäus|Markus|Lukas|Johannes|Römer|Korinther|'
-    r'Jesaja|Jeremia|Sprüche|Prediger|Hiob|Offenbarung)\s\d+\s?[,.:]\s?\d+')
+    r'\b(?:[1-5]\.?\s?)?(?:Genesis|Exodus|Leviticus|Numbers?|Deuteronomy|Joshua|Judges|Ruth|Samuel|Kings|Chronicles|'
+    r'Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of (?:Solomon|Songs)|Isaiah|Jeremiah|Lamentations|'
+    r'Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Tobit|'
+    r'Judith|Wisdom(?: of Solomon)?|Sirach|Ecclesiasticus|Baruch|Maccabees|Matthew|Mark|Luke|John|Acts|Romans|'
+    r'Corinthians|Galatians|Ephesians|Philippians|Colossians|Thessalonians|Timothy|Titus|Philemon|Hebrews|James|'
+    r'Peter|Jude|Revelation|Mose|Matthäus|Markus|Lukas|Johannes|Römer|Korinther|Jesaja|Jeremia|Sprüche|Prediger|'
+    r'Hiob|Offenbarung)\s\d+\s?[,.:]\s?\d+')
+# A line that is a reference alone, the quotation itself lost by the extract: "1932, Erich Mühsam, Die Befreiung der
+# Gesellschaft vom Staat, in: …, page 255", "… (Hrsg.): Die Sendung des Ingenieurs im neuen Staat. Berlin 1934".
+# It quotes nothing, so the page shows it whole.
+_REFERENCE_LINE = re.compile(r'^\d{3,4}(?: CE)?, |\(Hrsg\.\)')
+_ENDS_WITH_LOCATOR = re.compile(r'(?:\b1[4-9]\d\d|\b20[0-2]\d|\bp(?:age|p)?\.?\s?\d+|\bS\.\s?\d+|\bSeite\s\d+)\)?\.?$')
 END_WORDS = 10        # an end of more words is shown only when it reads as a bibliographic description
 BIBLIO_WORDS = 25
-_BIBLIO = re.compile(r'\b1[4-9]\d\d\b|\b20[0-2]\d\b|Quelle|Hrsg|Seite|S\.\s?\d|Verlag|Ausgabe|ISBN|\d+\s?[,.:]\s?\d+')
+_BIBLIO = re.compile(r'\b1[4-9]\d\d\b|\b20[0-2]\d\b|Quelle|Hrsg|Seite|S\.\s?\d|Verlag|Ausgabe|ISBN')
 DASH_WORDS = 5        # after a dash, a name ("… – Udo Lindenberg"), never a headline's second half
 
 
@@ -158,17 +165,26 @@ def sentence_end(text):
     cut = opening_length(text)
     if cut >= len(text):
         return None
-    start = _end_start(text.rstrip())
-    bible = _BIBLE_ANY.search(text, cut)
+    t = text.rstrip()
+    if (_REFERENCE_LINE.search(t) and _ENDS_WITH_LOCATOR.search(t) and not re.search('[„“”»«"]', t)
+            and len(t.split()) <= BIBLIO_WORDS + 6):
+        return t[cut:].strip(), True
+    start = _end_start(t)
+    # A verse that falls between the opening and a short end such as "(with KJV …)", or that the opening begins.
+    bible = next((m for m in _BIBLE_ANY.finditer(t) if m.end() > cut), None)
     if bible and (start is None or bible.start() < start):
-        start = bible.start()   # the verse falls between the opening and a short end such as "(with KJV …)"
+        start = bible.start()
     if start is None:
         return None
-    joined = not text[cut:start].strip()
-    end = text[max(start, cut):].strip() if joined else text[start:].strip()
+    joined = not t[cut:start].strip()
+    end = t[max(start, cut):].strip() if joined else t[start:].strip()
     n = len(end.split())
     if (not end or len(re.findall(r'\w', end)) < 4
             or n > BIBLIO_WORDS or (n > END_WORDS and not _BIBLIO.search(end))):
+        return None
+    # Shown apart, an end must not close a quotation it does not open, unless the sentence opens it at its start:
+    # "„»„Wenn …“« (Lilian Röck, Erzieherin)“", never "… „Menge von (Laub)“."
+    if not joined and not _balanced(end) and not (t[:1] in '„»' and _balanced(t[:1] + end)):
         return None
     return end, joined
 
@@ -202,25 +218,33 @@ def names_a_source(text):
     return bool(inner[:1].isupper() or re.fullmatch(r'\d{3,4}', inner) or _SOURCE_WORDS.search(inner))
 
 
-def read_quotations(path=None, everything=False):
-    """The reviewed list, dict-build/quotations.tsv: the full SHA-256 of the exact German text of each example read by
-    a person, `quotation` or `ordinary`, and a short note. Returns the quotations, or with everything=True every row
-    decided (dict-build/ai/quotation_review.py lists only the rest)."""
+VERDICTS = ('quotation', 'ordinary')
+
+
+def read_verdicts(path=None):
+    """The reviewed list, dict-build/quotations.tsv: the full SHA-256 of the exact German text of each public row a
+    person has read, `quotation` or `ordinary`, the signs it showed then (ai/quotation_review.py, comma-separated, or
+    `-`) and a short note. Returns {sha256: (verdict, signs)}."""
     path = Path(path or HERE / 'quotations.tsv')
-    found = set()
+    found = {}
     with open(path, encoding='utf-8', newline='') as f:
-        if f.readline().rstrip('\n').split('\t') != ['sha256', 'verdict', 'note']:
-            raise ValueError('%s: expected sha256, verdict and note columns' % path)
+        if f.readline().rstrip('\n').split('\t') != ['sha256', 'verdict', 'signs', 'note']:
+            raise ValueError('%s: expected sha256, verdict, signs and note columns' % path)
         for n, line in enumerate(f, 2):
             cols = line.rstrip('\n').split('\t')
-            if (len(cols) != 3 or not re.fullmatch('[0-9a-f]{64}', cols[0])
-                    or cols[1] not in ('quotation', 'ordinary') or not cols[2].strip()):
-                raise ValueError('%s:%d: expected a full SHA-256, quotation or ordinary, and a note' % (path, n))
+            if (len(cols) != 4 or not re.fullmatch('[0-9a-f]{64}', cols[0]) or cols[1] not in VERDICTS
+                    or not re.fullmatch(r'-|[a-z]+(?:,[a-z]+)*', cols[2]) or not cols[3].strip()):
+                raise ValueError('%s:%d: expected a full SHA-256, quotation or ordinary, the signs, and a note'
+                                 % (path, n))
             if cols[0] in found:
                 raise ValueError('%s:%d: the same sentence twice' % (path, n))
-            if everything or cols[1] == 'quotation':
-                found.add(cols[0])
+            found[cols[0]] = (cols[1], set() if cols[2] == '-' else set(cols[2].split(',')))
     return found
+
+
+def read_quotations(path=None):
+    """The rows the reviewed list calls quotations: ai/assemble.py keeps their translations private."""
+    return {h for h, (verdict, _) in read_verdicts(path).items() if verdict == 'quotation'}
 
 
 def quote_path(name):
@@ -329,7 +353,7 @@ def check_record_shape(record, where):
             or not isinstance(pages, dict) or not pages or set(pages) - set(LANGS)
             or not all(isinstance(v, list) and v and all(is_text(t) for t in v) for v in pages.values())
             or not all(isinstance(record.get(k, []), list) for k in ('x', 'gv', 'xp'))
-            or not all(isinstance(t, str) for t in record.get('xp', []))):
+            or not all(is_text(t) for t in record.get('xp', []))):   # each becomes a link on the page
         raise ValueError('%s: malformed record' % where)
     for n, item in enumerate(record.get('x', [])):
         check_item_shape(item, '%s example %d' % (where, n + 1), pages)
@@ -363,7 +387,7 @@ def read_chunk(raw, part, parts=SOURCE_PARTS):
         raise ValueError('%s: not a chunk of version 1' % name)
     examples = government = 0
     for key, record in data['e'].items():
-        if not re.fullmatch('[1-9][0-9]*', key) or (int(key) - 1) % parts != part:
+        if not re.fullmatch('[1-9][0-9]{0,7}', key) or (int(key) - 1) % parts != part:   # the page reads 8 digits
             raise ValueError('%s: an entry that is not its own: %r' % (name, key))
         x, g = check_record_shape(record, 'entry %s' % key)
         examples += x
@@ -371,17 +395,41 @@ def read_chunk(raw, part, parts=SOURCE_PARTS):
     return data['e'], (len(data['e']), examples, government)
 
 
+def _rows(path, header):
+    with open(path, encoding='utf-8') as f:
+        if f.readline().rstrip('\n').split('\t') != header:
+            raise ValueError('%s: expected the columns %s' % (path, ', '.join(header)))
+        return [line.rstrip('\n').split('\t') for line in f]
+
+
 def registered(release, path=HERE / 'releases.tsv'):
     """The database and manifest SHA-256 of a published release (dict-build/releases.tsv), or None."""
-    with open(path, encoding='utf-8') as f:
-        if f.readline().rstrip('\n').split('\t') != ['release', 'db_sha256', 'manifest_sha256']:
-            raise ValueError('%s: expected release, db_sha256 and manifest_sha256 columns' % path)
-        rows = [line.rstrip('\n').split('\t') for line in f]
+    rows = _rows(path, ['release', 'db_sha256', 'manifest_sha256'])
     found = [r for r in rows if r[:1] == [release]]
     if len(found) > 1 or not all(len(r) == 3 and re.fullmatch('[0-9a-f]{64}', r[1]) and re.fullmatch('[0-9a-f]{64}', r[2])
                                  for r in rows):
         raise ValueError('%s: malformed, or %s twice' % (path, release))
     return tuple(found[0][1:]) if found else None
+
+
+def published(release, releases=HERE / 'releases.tsv', redactions=HERE / 'redactions.tsv'):
+    """What a published release must serve: {'db': its database's SHA-256, 'now': the SHA-256 of the manifest approved
+    now, 'all': of every manifest ever approved}, or None. The manifest approved now is the one published
+    (releases.tsv), or the latest redaction approved after a check against the database (redactions.tsv, in order,
+    written from what sources_release.py --redact --db prints)."""
+    pinned = registered(release, releases)
+    rows = _rows(redactions, ['release', 'manifest_sha256', 'date'])
+    for n, r in enumerate(rows, 2):
+        if len(r) != 3 or not re.fullmatch('[0-9a-f]{64}', r[1]) or not registered(r[0], releases):
+            raise ValueError('%s:%d: expected a published release, a manifest SHA-256 and a date' % (redactions, n))
+        datetime.date.fromisoformat(r[2])
+    if not pinned:
+        return None
+    later = [r[1] for r in rows if r[0] == release]
+    approved = [pinned[1]] + later
+    if len(set(approved)) != len(approved):
+        raise ValueError('%s: a manifest of %s approved twice' % (redactions, release))
+    return {'db': pinned[0], 'now': approved[-1], 'all': set(approved)}
 
 
 def check_removal_tails(texts, removed):

@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Package a checked sources index, or redact a copy of a published sources archive."""
 import argparse
+import datetime
 from contextlib import closing
 import hashlib
 import json
@@ -137,13 +138,13 @@ def redact(archive, old_path, removed, db_path=None):
             write_member(archive, prefix + name, raw)
         if previous != seen:
             raise ValueError('previous redactions missing from archive')
-        if not matched:
-            raise ValueError('nothing new to redact')
         unmatched = sorted(requested[k] for k in set(requested) - {h[:16] for h in matched})
         if unmatched:
             # A cumulative list holds removals of other releases. A typo in the first 16 digits looks the same.
             print('sources_release: %d removal(s) of the list match no sentence of this release: %s'
                   % (len(unmatched), ', '.join(h[:16] + '…' for h in unmatched)), file=sys.stderr)
+        if not matched:
+            raise ValueError('nothing new to redact')
         if db_path:
             check_full_hashes(db_path, matched, manifest['db_sha256'])
         manifest['redactions'] = sorted(prior | matched)
@@ -186,6 +187,10 @@ def main():
             tmp.replace(args.out)
         print('Archive SHA-256:', file_sha256(args.out))
         print('Manifest SHA-256:', sha256(data))
+        if args.redact and args.db:
+            # Checked against the database: the deploy and the smoke test take it once it is in the register.
+            print('Approve it with this row in dict-build/redactions.tsv:\n%s\t%s\t%s'
+                  % (manifest['release'], sha256(data), datetime.date.today().isoformat()))
     except (OSError, sqlite3.Error, zipfile.BadZipFile, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, 'sources_release: %s\n' % exc)
 

@@ -2073,9 +2073,10 @@ def inventory(release):
     root = Path(HERE)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=HERE, text=True).strip()
     dumps = {s['path']: {'sha256': file_sha256(s['abs']), 'size': os.path.getsize(s['abs'])} for s in SOURCES}
-    files = [root / 'homonym-order.tsv', root / 'removed.tsv', root / 'quotations.tsv', root / 'releases.tsv']
+    files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'quotations.tsv', 'releases.tsv',
+                                      'redactions.tsv')]
     files.extend(p for p in (root / 'ai').rglob('*') if p.is_file() and '__pycache__' not in p.parts)
-    for name in ('examples-quotes.tsv', 'government-quotes.tsv'):
+    for name in ('examples-quotes.tsv', 'government-quotes.tsv', 'expressions-quotes.tsv'):
         path = quote_path(name)
         if path.is_file() and path.parent != root / 'ai':
             files.append(path)

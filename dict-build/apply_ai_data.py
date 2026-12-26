@@ -23,7 +23,7 @@ csv.field_size_limit(10 ** 7)
 
 def rows(name):
     paths = [os.path.join(AI, name)]
-    if name in ('examples.tsv', 'government.tsv'):
+    if name in ('examples.tsv', 'government.tsv', 'expressions.tsv'):
         quotes = name.replace('.tsv', '-quotes.tsv')
         paths.append(quote_path(quotes))
     for path in paths:

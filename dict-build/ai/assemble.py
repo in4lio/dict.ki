@@ -104,7 +104,7 @@ def write_tsv(name, header, rows):
 
 def write_sentences(name, header, rows):
     keys = quotation_keys()
-    column = header.index('de' if name == 'examples' else 'example_de')
+    column = header.index('example_de' if name == 'government' else 'de')
     public, quotes = [], []
     for row in rows:
         target = quotes if is_quotation(row[column], keys) else public
@@ -124,10 +124,8 @@ def main(work, status):
         todo_all[task] = todo
         if not status and good:
             rows = [[keys[i], *good[i]] for i in sorted(good, key=lambda x: int(x[1:]))]
-            if task == 'ex':
-                write_sentences('examples', ['de', 'ru', 'en'], rows)
-            else:
-                write_tsv('expressions.tsv', ['de', 'ru', 'en'], rows)
+            # An expression can be a quotation too: "Sein oder Nichtsein, das ist hier die Frage".
+            write_sentences('examples' if task == 'ex' else 'expressions', ['de', 'ru', 'en'], rows)
     # glosses: keyed by the fields that identify an entry
     keys, good, todo = translations(work, 'gloss', status)
     todo_all['gloss'] = todo
