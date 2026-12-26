@@ -60,6 +60,9 @@ struct Theme {
     var surface: Color { isMunich ? Color(light: 0xFFFFFF, dark: 0x172530) : Color(light: 0xEAF2FA, dark: 0x1D2A3A) }
     /// A quiet fill: a cell with a word form inside a block, a secondary button, the learner's own question.
     var well: Color { isMunich ? Color(light: 0xEAF4FB, dark: 0x0C1820) : Color(light: 0xD6E4F2, dark: 0x2D3F56) }
+    /// Under the row the sheet "Sources" was opened at: the well. Sapporo's dark one is a step darker there, because
+    /// the tappable colour stood on the well at 4.46:1 and stands on this at 4.6:1 (design review of 26 December 2026).
+    var markedFill: Color { isMunich ? well : Color(light: 0xD6E4F2, dark: 0x2B3D53) }
     /// A quiet shape standing on the ground itself: the learner's own question, a notice. Munich's well has the
     /// colour of its ground, so there the shape is white.
     var bubble: Color { isMunich ? surface : well }

@@ -99,7 +99,7 @@ struct LookupScreen: View {
             .sheet(isPresented: $showSettings, onDismiss: { catalog.cancelDownloads(arrivalsUpTo: settingsClosedAt) }) {
                 SettingsScreen().environment(\.theme, theme).tint(theme.controlTint)
             }
-            // "Sources" of a card, or of a row after a long press on it. What was opened meanwhile is taken once the
+            // "Sources" of a card, or of a row from its selection menu. What was opened meanwhile is taken once the
             // sheet has gone: a link that waited, and the alert about a file (below).
             .sheet(item: $model.sourcesShown, onDismiss: { sourcesUp = false; takeWaiting() }) { target in
                 SourcesScreen(target: target).environment(\.theme, theme).tint(theme.controlTint)

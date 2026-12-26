@@ -29,6 +29,8 @@ struct DictRow: Identifiable, Hashable {
     var translation: String?
     /// The translation (or the whole row) was prepared by a large language model when the dictionary was built.
     var ai = false
+    /// The German of the row was written by that model too, not only its translation.
+    var written = false
     /// The value is German text, and the row gets a speaker button that reads it aloud.
     var speak = false
     /// The model on the phone is writing the translation right now.
@@ -1368,7 +1370,7 @@ final class AppModel {
         db.government(entryID: entry.id).enumerated().map { ordinal, row in
             let sentence = row.exampleDe ?? ""
             return DictRow(label: row.pattern, value: sentence, translation: lang == .ru ? row.exampleRu : row.exampleEn, ai: row.ai != 0,
-                           speak: !sentence.isEmpty,
+                           written: row.ai == 1, speak: !sentence.isEmpty,
                            source: sentence.isEmpty ? nil : SourceRow(entryID: entry.id, section: .government, ordinal: ordinal))
         }
     }

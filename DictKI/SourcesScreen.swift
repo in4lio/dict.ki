@@ -1,19 +1,11 @@
 import DictCore
 import SwiftUI
 
-/// What the sheet "Sources" opens with: an entry of the dictionary and, after a long press on a row, that row.
+/// What the sheet "Sources" opens with: an entry of the dictionary and, when it is opened from a row, that row.
 struct SourcesTarget: Identifiable, Hashable {
     let entryID: Int64
     var row: SourceRow?
     var id: Self { self }
-}
-
-/// How the examples are laid out on the sheet. `-autosourceslayout b` shows the second one, to compare the two.
-enum SourcesLayout {
-    /// One block a section: numbered rows of running text, the labels written into the lines.
-    case list
-    /// A card a row, its fields under one another with the labels in a column.
-    case cards
 }
 
 /// The sheet "Sources": where an entry of the dictionary comes from. It shows what the page of our website showed and
@@ -46,15 +38,19 @@ private struct SourcesPage: View {
     /// A sheet that comes up takes VoiceOver to its first element by itself, which may happen after the row was laid
     /// out and VoiceOver sent to it. So while the sheet settles, VoiceOver landing elsewhere is sent to the row again.
     @State private var settling: (row: SourceRow, until: Date)?
-    private let layout: SourcesLayout = Automation.value("-autosourceslayout") == "b" ? .cards : .list
     /// The name a section is found by when the page is brought to it.
     private static func block(_ section: SourceRow.Section) -> String { "sources." + section.rawValue }
 
     enum Loaded: Sendable {
         case loading
-        /// `links` gives, for each linked expression, its place among the entry's expressions in the dictionary.
-        case record(SourceRecord, links: [Int])
+        /// With every expression of the entry, in the card's order.
+        case record(SourceRecord, expressions: [ShownExpression])
         case missing, failed
+    }
+
+    /// The word the page is about, for the navigation bar: opened at a row, the page's own heading is out of sight.
+    private var word: String {
+        if case .record(let record, _) = content { record.word } else { "" }
     }
 
     var body: some View {
@@ -64,13 +60,14 @@ private struct SourcesPage: View {
                     switch content {
                     case .loading:
                         Color.clear.frame(height: 1)
-                    case .record(let record, let links):
-                        sections(record, links: links, proxy: proxy)
+                    case .record(let record, let expressions):
+                        sections(record, expressions: expressions, proxy: proxy)
                     case .missing:
-                        NoticeView(text: model.t("В этом выпуске словаря нет статьи с таким номером.",
-                                                 "This release of the dictionary has no entry with this number."))
+                        NoticeView(text: model.t("В этом выпуске словаря такой статьи нет.",
+                                                 "This release of the dictionary has no such entry."))
                     case .failed:
-                        NoticeView(text: model.t("Источники этой статьи не читаются.", "The sources of this entry cannot be read."))
+                        NoticeView(text: model.t("Не удалось прочитать источники этой статьи. Обычно помогает обновить или переустановить приложение.",
+                                                 "Couldn't read the sources of this entry. Updating or reinstalling the app usually restores them."))
                     }
                 }
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
@@ -86,6 +83,7 @@ private struct SourcesPage: View {
         }
         .themedGround(theme)
         .navigationTitle(model.t("Источники", "Sources"))
+        .navigationSubtitle(word)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(model.t("Готово", "Done"), action: close) } }
     }
@@ -95,12 +93,13 @@ private struct SourcesPage: View {
         guard case .loading = content else { return }
         guard let sources = model.sources, let db = model.engine?.db else { content = .failed; return }
         let id = target.entryID
+        let lang = model.lang
         let loaded = await Task.detached(priority: .userInitiated) { () -> Loaded in
             do {
                 // The record is shown only as the record of the entry on screen: `record(of:)` refuses another's.
                 guard let entry = db.entry(id: id) else { return .missing }
                 guard let record = try sources.record(of: entry) else { return .missing }
-                return .record(record, links: record.expressionOrdinals(among: db.expressions(entryID: id).map(\.de)))
+                return .record(record, expressions: record.shown(db.expressions(entryID: id), lang))
             } catch {
                 ModelLog.note("sources of entry \(id): \(error)")
                 return .failed
@@ -113,30 +112,23 @@ private struct SourcesPage: View {
 
     // MARK: The row the sheet was opened at
 
-    /// The row to mark: the one the sheet was opened at, when the sources list it.
-    private func marked(_ record: SourceRecord, links: [Int]) -> SourceRow? {
+    /// The row to mark: the one the sheet was opened at, when the page lists it.
+    private func marked(_ record: SourceRecord, expressions: [ShownExpression]) -> SourceRow? {
         guard let row = target.row, row.entryID == target.entryID else { return nil }
         switch row.section {
         case .example: return record.examples.indices.contains(row.ordinal) ? row : nil
         case .government: return record.government.indices.contains(row.ordinal) && record.government[row.ordinal].isListed ? row : nil
-        case .expression: return links.contains(row.ordinal) ? row : nil
+        case .expression: return expressions.indices.contains(row.ordinal) ? row : nil
         }
-    }
-
-    /// What to bring into view. An expression without a link has no row of its own, and its section stands for it.
-    private func anchor(_ record: SourceRecord, links: [Int]) -> AnyHashable? {
-        if let row = marked(record, links: links) { return row }
-        guard target.row?.section == .expression, !record.expressions.isEmpty else { return nil }
-        return Self.block(.expression)
     }
 
     /// Where the page goes when it opens: to the row the sheet was opened at, in the middle of the screen, or to the
     /// section `-autosourcesscroll <x | gv | xp>` names, at the top, to see it on a screenshot.
-    private func goal(_ record: SourceRecord, links: [Int]) -> (id: AnyHashable, anchor: UnitPoint)? {
+    private func goal(_ marked: SourceRow?) -> (id: AnyHashable, anchor: UnitPoint)? {
         if let section = Automation.value("-autosourcesscroll").flatMap(SourceRow.Section.init(rawValue:)) {
             return (Self.block(section), .top)
         }
-        return anchor(record, links: links).map { ($0, .center) }
+        return marked.map { ($0, .center) }
     }
 
     /// Every row and section says here that it is laid out. For the one the page goes to, this is the moment: it
@@ -153,9 +145,9 @@ private struct SourcesPage: View {
 
     // MARK: Sections
 
-    @ViewBuilder private func sections(_ record: SourceRecord, links: [Int], proxy: ScrollViewProxy) -> some View {
-        let marked = marked(record, links: links)
-        let goal = goal(record, links: links)
+    @ViewBuilder private func sections(_ record: SourceRecord, expressions: [ShownExpression], proxy: ScrollViewProxy) -> some View {
+        let marked = marked(record, expressions: expressions)
+        let goal = goal(marked)
         VStack(alignment: .leading, spacing: 2) {
             Text(record.word).font(.title2.weight(.bold)).textSelection(.enabled)
             Text(PartOfSpeech.name(record.pos, model.lang) + " · " + model.t("выпуск словаря", "dictionary release") + " "
@@ -167,9 +159,10 @@ private struct SourcesPage: View {
         .accessibilityAddTraits(.isHeader)
 
         SourcesSection(title: model.t("Страницы Викисловаря", "Wiktionary pages")) {
+            note(model.t("Ссылки открывают Викисловарь в браузере.", "Links open Wiktionary in the browser."))
             ForEach(Array(record.pages.enumerated()), id: \.offset) { n, page in
                 if n > 0 { Divider() }
-                PageRow(page: page)
+                PageRow(page: page, headword: record.word)
             }
         }
 
@@ -179,17 +172,16 @@ private struct SourcesPage: View {
         items(model.t("Предлоги и падежи", "Prepositions and cases"), record.government.enumerated().filter(\.element.isListed),
               of: .government, marked: marked, landed: landed)
 
-        if !record.expressions.isEmpty {
+        if !expressions.isEmpty {
             SourcesSection(title: model.t("Выражения", "Expressions")) {
-                // Only what holds for every one of them: the translation on the card may be a model's.
-                Text(model.t("У этих выражений есть свои статьи в словаре. Откройте любое, чтобы увидеть источники его статьи.",
-                             "These expressions have dictionary entries of their own. Open one to see the sources of its entry."))
-                    .font(.footnote).foregroundStyle(theme.secondaryInk)
+                if expressions.contains(where: { $0.entryID != nil }) {
+                    note(model.t("Откройте выражение, чтобы посмотреть его источники.", "Open an expression to see its sources."))
+                }
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(record.expressions.enumerated()), id: \.offset) { n, expression in
-                        let row = links.indices.contains(n) ? SourceRow(entryID: target.entryID, section: .expression, ordinal: links[n]) : nil
+                    ForEach(Array(expressions.enumerated()), id: \.offset) { n, expression in
+                        let row = SourceRow(entryID: target.entryID, section: .expression, ordinal: n)
                         if n > 0 { Divider() }
-                        ExpressionRow(expression: expression, marked: row != nil && row == marked)
+                        ExpressionLine(expression: expression, marked: row == marked)
                             .modifier(Landing(row: row, spoken: $spoken, landed: landed))
                     }
                 }
@@ -198,69 +190,73 @@ private struct SourcesPage: View {
             .onAppear { landed(Self.block(.expression)) }
         }
 
-        Text(model.t("Страницы Викисловаря пишут его участники, и распространяются они по лицензии CC BY-SA 4.0. Авторы страницы перечислены в её истории правок. Статьи отобраны и объединены для dict.ki, а часть переводов и пояснений подготовили языковые модели. Права на цитаты остаются у их авторов. Ссылки открывают Викисловарь в браузере, всё остальное на этом экране хранится в приложении.",
-                     "Wiktionary's pages are written by its contributors and shared under CC BY-SA 4.0. The history of a page lists its authors. dict.ki selected and combined the entries, and language models prepared some translations and notes. The rights to quotations stay with their authors. The links open Wiktionary in the browser, and everything else on this screen is stored in the app."))
-            .font(.footnote).foregroundStyle(theme.secondaryInk)
-            .padding(.horizontal, 12).padding(.top, 4)
+        VStack(alignment: .leading, spacing: 8) {
+            note(model.t("Для dict.ki отобраны и объединены статьи участников Викисловаря. Словарь распространяется по лицензии CC BY-SA 4.0.",
+                         "This dictionary selects and combines entries written by Wiktionary contributors. It is licensed under CC BY-SA 4.0."))
+            note(model.t("Часть примеров, переводов и пояснений подготовили языковые модели. Права на цитируемые произведения остаются у правообладателей.",
+                         "Language models wrote some examples, translations and notes. Rights to quoted works remain with their holders."))
+        }
+        .padding(.horizontal, 12).padding(.top, 4)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(theme.secondaryInk)
     }
 
     @ViewBuilder
     private func items(_ title: String, _ rows: [(offset: Int, element: SourceRecord.Item)], of section: SourceRow.Section,
                        marked: SourceRow?, landed: @escaping (AnyHashable?) -> Void) -> some View {
         if !rows.isEmpty {
-            switch layout {
-            case .list:
-                SourcesSection(title: title) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(rows, id: \.offset) { n, item in
-                            let row = SourceRow(entryID: target.entryID, section: section, ordinal: n)
-                            if n != rows.first?.offset { Divider() }
-                            SourceItemView(number: n + 1, item: item, section: section, layout: layout, marked: row == marked)
-                                .modifier(Landing(row: row, spoken: $spoken, landed: landed))
-                        }
-                    }
-                }
-                .id(Self.block(section))
-                .onAppear { landed(Self.block(section)) }
-            case .cards:
-                SourcesSection(title: title, framed: false) {
+            SourcesSection(title: title) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(rows, id: \.offset) { n, item in
                         let row = SourceRow(entryID: target.entryID, section: section, ordinal: n)
-                        SourceItemView(number: n + 1, item: item, section: section, layout: layout, marked: row == marked)
+                        if n != rows.first?.offset { Divider() }
+                        SourceItemView(number: n + 1, item: item, section: section, marked: row == marked)
                             .modifier(Landing(row: row, spoken: $spoken, landed: landed))
                     }
                 }
-                .id(Self.block(section))
-                .onAppear { landed(Self.block(section)) }
             }
+            .id(Self.block(section))
+            .onAppear { landed(Self.block(section)) }
         }
     }
 }
 
 /// A row the page can be brought to and VoiceOver sent to: it has the row's name, and says when it is laid out.
 private struct Landing: ViewModifier {
-    let row: SourceRow?
+    let row: SourceRow
     let spoken: AccessibilityFocusState<SourceRow?>.Binding
     let landed: (AnyHashable?) -> Void
 
     func body(content: Content) -> some View {
-        if let row {
-            content.id(row).accessibilityFocused(spoken, equals: row).onAppear { landed(row) }
-        } else {
-            content
-        }
+        content.id(row).accessibilityFocused(spoken, equals: row).onAppear { landed(row) }
     }
 }
 
+/// An expression of the entry as the page lists it.
+struct ShownExpression: Sendable, Hashable {
+    let text: String
+    /// The entry of the same words, whose sources are this expression's own. nil when the dictionary has none.
+    let entryID: Int64?
+    /// The translation the card shows was prepared by a language model when the dictionary was built.
+    let modelTranslation: Bool
+}
+
 private extension SourceRecord {
-    /// For each linked expression, its place among the entry's expressions in the dictionary. The index lists the
-    /// linked ones alone, in the dictionary's order. Empty when the two do not go together.
-    func expressionOrdinals(among texts: [String]) -> [Int] {
-        var found: [Int] = []
-        for (ordinal, text) in texts.enumerated() where found.count < expressions.count && expressions[found.count].text == text {
-            found.append(ordinal)
+    /// Every expression of the entry, in the dictionary's order. The index lists the linked ones alone, in that
+    /// order; when the two do not go together, no expression is shown as linked.
+    func shown(_ rows: [ExpressionRow], _ lang: ExplainLang) -> [ShownExpression] {
+        var linked: [Int: Int64] = [:]
+        var next = 0
+        for (ordinal, row) in rows.enumerated() where next < expressions.count && expressions[next].text == row.de {
+            linked[ordinal] = expressions[next].entryID
+            next += 1
         }
-        return found.count == expressions.count ? found : []
+        if next != expressions.count { linked = [:] }
+        return rows.enumerated().map { ordinal, row in
+            ShownExpression(text: row.de, entryID: linked[ordinal], modelTranslation: row.translation(lang)?.ai ?? false)
+        }
     }
 }
 
@@ -269,54 +265,64 @@ private extension SourceRecord.Item {
     var isListed: Bool { opening != nil || removed }
 }
 
-/// A section of the sheet under the dictionary's mark, as a block of the feed has it. With `framed` off the rows
-/// stand on the ground themselves, each a block of its own.
+/// A section of the sheet under the dictionary's mark, as a block of the feed has it.
 private struct SourcesSection<Content: View>: View {
     @Environment(\.theme) private var theme
     let title: String
-    var framed = true
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SourceHeader(style: .dictionary, title: title)
-                .padding(.horizontal, framed ? 0 : 12)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(.isHeader)
             content
         }
-        .padding(framed ? 12 : 0)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(framed ? theme.surface : .clear, in: RoundedRectangle(cornerRadius: theme.radius))
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius))
     }
 }
 
-/// One Wiktionary page of the entry: a link to the page and a link to its history, where its authors are listed.
+/// One Wiktionary page of the entry on one line: the Wiktionary's name opens the page, and "Page authors" its
+/// history, where they are listed. The headword is not repeated: a title is shown only when it is another word.
 private struct PageRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let page: SourceRecord.Page
+    let headword: String
 
     var body: some View {
-        let site = Wiktionary.name(page.site, model.lang)
-        VStack(alignment: .leading, spacing: 4) {
-            Text(site).font(.footnote).foregroundStyle(theme.secondaryInk).accessibilityHidden(true)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    link(page.title, to: page.url, label: page.title + ", " + site)
-                    Spacer(minLength: 0)
-                    link(model.t("авторы", "authors"), to: page.historyURL,
-                         label: model.t("Авторы страницы \(page.title), \(site)", "Authors of the page \(page.title), \(site)"))
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    link(page.title, to: page.url, label: page.title + ", " + site)
-                    link(model.t("авторы", "authors"), to: page.historyURL,
-                         label: model.t("Авторы страницы \(page.title), \(site)", "Authors of the page \(page.title), \(site)"))
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                pageLink
+                Spacer(minLength: 0)
+                authorsLink
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                pageLink
+                authorsLink
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private var site: String { Wiktionary.name(page.site, model.lang) }
+
+    /// The page's title is shown only when it says more than the headword above. A few titles of the Russian
+    /// Wiktionary differ from it by soft hyphens alone, which nobody sees.
+    private var ownTitle: Bool { page.title.replacingOccurrences(of: "\u{00AD}", with: "") != headword }
+
+    private var pageLink: some View {
+        link(ownTitle ? site + " · " + page.title : site, to: page.url,
+             label: model.t("\(site), страница \(page.title)", "\(site), the page \(page.title)"))
+    }
+
+    /// "Page authors", not "authors" alone: beside a list of quotations that reads as the authors of the quotations.
+    private var authorsLink: some View {
+        link(model.t("Авторы статьи", "Page authors"), to: page.historyURL,
+             label: model.t("Авторы страницы \(page.title), \(site)", "Authors of the page \(page.title), \(site)"))
     }
 
     /// The arrow says that the link leaves the app for the browser.
@@ -348,45 +354,63 @@ enum Wiktionary {
         default: return site + ".wiktionary.org"
         }
     }
-
-    /// The language alone, for a line that has named Wiktionary already.
-    static func language(_ site: String, _ lang: ExplainLang) -> String {
-        switch (site, lang) {
-        case ("de", .ru): return "немецкий"
-        case ("en", .ru): return "английский"
-        case ("ru", .ru): return "русский"
-        case ("de", _): return "German"
-        case ("en", _): return "English"
-        case ("ru", _): return "Russian"
-        default: return site
-        }
-    }
 }
 
-/// An expression that has an entry of its own in the dictionary: a tap shows the sources of that entry.
-private struct ExpressionRow: View {
+/// An expression of the entry. One that has an entry of its own in the dictionary opens the sources of that entry.
+/// Another is a plain row that says the little that is known of it, and promises no way further.
+private struct ExpressionLine: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    let expression: SourceRecord.Expression
+    let expression: ShownExpression
     let marked: Bool
 
     var body: some View {
-        NavigationLink(value: SourcesTarget(entryID: expression.entryID)) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(expression.text).multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.footnote).accessibilityHidden(true)
+        if let entryID = expression.entryID {
+            NavigationLink(value: SourcesTarget(entryID: entryID)) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(expression.text).multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.footnote).accessibilityHidden(true)
+                }
+                .padding(.vertical, 11)
+                .contentShape(Rectangle())
+            }
+            .tint(theme.tint)
+            .modifier(MarkedRow(marked: marked))
+            .accessibilityHint(model.t("Показывает источники этой статьи", "Shows the sources of that entry"))
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(expression.text).textSelection(.enabled)
+                // Every expression is taken from a page of the entry: the build has no other place to find one.
+                Text(model.t("Со страниц Викисловаря этой статьи", "From this entry's Wiktionary pages"))
+                    .font(.footnote).foregroundStyle(theme.secondaryInk)
+                if expression.modelTranslation {
+                    ModelLine(text: model.t("Перевод подготовлен языковой моделью", "Translation prepared by a language model"))
+                }
             }
             .padding(.vertical, 11)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(MarkedRow(marked: marked))
+            .accessibilityElement(children: .combine)
         }
-        .tint(theme.tint)
-        .modifier(MarkedRow(marked: marked))
-        .accessibilityHint(model.t("Показывает источники этой статьи", "Shows the sources of that entry"))
     }
 }
 
-/// The row the sheet was opened at stands on the quiet fill, with a bar of the dictionary's colour before it.
+/// What a language model wrote or prepared: the sparkles of the model, as on a row of the feed, and the same in words.
+private struct ModelLine: View {
+    @Environment(\.theme) private var theme
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: SourceStyle.model.icon).font(.caption2).accessibilityHidden(true)
+            Text(text).font(.footnote)
+        }
+        .foregroundStyle(theme.model)
+    }
+}
+
+/// The row the sheet was opened at stands on a quiet fill, with a bar of the dictionary's colour before it.
 private struct MarkedRow: ViewModifier {
     @Environment(\.theme) private var theme
     let marked: Bool
@@ -396,7 +420,7 @@ private struct MarkedRow: ViewModifier {
             .padding(.horizontal, 8)
             .background {
                 if marked {
-                    RoundedRectangle(cornerRadius: 8).fill(theme.well)
+                    RoundedRectangle(cornerRadius: 8).fill(theme.markedFill)
                         .overlay(alignment: .leading) { theme.dictionary.frame(width: 3) }
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
@@ -406,89 +430,56 @@ private struct MarkedRow: ViewModifier {
     }
 }
 
-/// One example, or one row of prepositions and cases, with what the sources say of it.
+/// One example, or one row of prepositions and cases: the sentence, under it where it is from, and last, quietly,
+/// which Wiktionary and which meaning it stands under there. The reference is what the page is opened for, so
+/// nothing stands between the sentence and it (the two design reviews of 26 December 2026).
 private struct SourceItemView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Environment(\.dynamicTypeSize) private var typeSize
     let number: Int
     let item: SourceRecord.Item
     let section: SourceRow.Section
-    let layout: SourcesLayout
     let marked: Bool
     @ScaledMetric(relativeTo: .body) private var gutter: CGFloat = 18
-    @ScaledMetric(relativeTo: .footnote) private var labels: CGFloat = 96
 
     var body: some View {
-        Group {
-            switch layout {
-            case .list:
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(String(number)).monospacedDigit().foregroundStyle(theme.secondaryInk)
-                        .frame(minWidth: gutter, alignment: .leading)
-                        .accessibilityLabel(spokenNumber)
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let pattern = item.pattern { Text(pattern).font(.subheadline.weight(.semibold)) }
-                        sentence
-                        lines
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.vertical, 10)
-                .modifier(MarkedRow(marked: marked))
-            case .cards:
-                VStack(alignment: .leading, spacing: 8) {
-                    Text([model.t(section == .example ? "Пример \(number)" : String(number), section == .example ? "Example \(number)" : String(number)),
-                          item.pattern].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption.weight(.semibold)).foregroundStyle(theme.secondaryInk)
-                        .accessibilityLabel([spokenNumber, item.pattern].compactMap { $0 }.joined(separator: ", "))
-                    sentence
-                    fields
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.radius))
-                .overlay { if marked { RoundedRectangle(cornerRadius: theme.radius).strokeBorder(theme.dictionary, lineWidth: 2) } }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(String(number)).monospacedDigit().foregroundStyle(theme.secondaryInk)
+                .frame(minWidth: gutter, alignment: .leading)
+                .accessibilityLabel(section == .example ? model.t("Пример \(number)", "Example \(number)") : model.t("Строка \(number)", "Row \(number)"))
+            VStack(alignment: .leading, spacing: 4) {
+                if let pattern = item.pattern { Text(pattern).font(.subheadline.weight(.semibold)) }
+                if let sentence = item.sentence { Text(Quotation.marked(sentence)).textSelection(.enabled) }
+                lines
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.vertical, 10)
+        .modifier(MarkedRow(marked: marked))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(marked ? .isSelected : [])
     }
-
-    private var spokenNumber: String {
-        section == .example ? model.t("Пример \(number)", "Example \(number)") : model.t("Строка \(number)", "Row \(number)")
-    }
-
-    /// The opening of the sentence as a quotation, or the whole sentence where its end completes it. A word joiner
-    /// holds the closing mark to the last word: the system breaks a line before "“" as before an opening mark, and the
-    /// mark then stood alone on a line of its own.
-    @ViewBuilder private var sentence: some View {
-        if let text = item.sentence {
-            Text(text.first.map { "„“\"»«‚'".contains($0) } == true ? text : "„" + text + "\u{2060}“").textSelection(.enabled)
-        }
-    }
-
-    private var from: [String] { item.sites.map { Wiktionary.name($0, model.lang) } }
-    private var noReference: String {
-        model.t("В данных Викисловаря отдельный источник не указан", "No separate reference in the Wiktionary data")
-    }
-
-    // MARK: The list: running lines
 
     @ViewBuilder private var lines: some View {
         if item.removed {
             note(model.t("Удалено по просьбе правообладателя", "Removed at the request of the rights holder"))
         } else if item.model {
-            modelMark
+            ModelLine(text: model.t("Написано языковой моделью", "Written by a language model"))
         } else {
-            note((from + [item.sense.map { model.t("Значение", "Sense") + ": " + $0 }].compactMap { $0 }).joined(separator: " · "))
+            // One place and one label for the source, also where there is none: a reader running down the list sees
+            // at once which examples are quotations.
+            let source = model.t("Источник", "Source")
             if let reference = item.reference {
-                line(model.t("Источник", "Source"), reference)
+                line(source, reference)
             } else if let end = item.separateEnd {
-                line(model.t("Пример заканчивается так", "The example ends with"), "… " + end)
+                // The end of the sentence often names an author, but nobody has decided that it does: not "Source".
+                line(model.t("Конец примера", "Ends with"), "… " + end)
             } else {
-                note(noReference)
+                line(source, model.t("не указан в данных Викисловаря", "not given in the Wiktionary data"), quiet: true)
             }
+            let from = item.sites.map { Wiktionary.name($0, model.lang) }
+                + [item.sense.map { model.t("Значение", "Meaning") + ": " + Meaning.short($0) }].compactMap { $0 }
+            if !from.isEmpty { note(from.joined(separator: " · ")) }
         }
     }
 
@@ -496,97 +487,64 @@ private struct SourceItemView: View {
         Text(text).font(.footnote).foregroundStyle(theme.secondaryInk)
     }
 
-    private func line(_ label: String, _ value: String) -> some View {
-        Text("\(Text(label + ": ").foregroundStyle(theme.secondaryInk))\(value)").font(.subheadline).textSelection(.enabled)
-    }
-
-    /// The sparkles of the model, as on a row of the feed, and the same in words.
-    private var modelMark: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: SourceStyle.model.icon).font(.caption2).accessibilityHidden(true)
-            Text(model.t("Написан языковой моделью для dict.ki", "Written by a language model for dict.ki")).font(.footnote)
-        }
-        .foregroundStyle(theme.model)
-    }
-
-    // MARK: The cards: fields with their labels in a column
-
-    @ViewBuilder private var fields: some View {
-        if item.removed {
-            note(model.t("Удалено по просьбе правообладателя", "Removed at the request of the rights holder"))
-        } else if item.model {
-            modelMark
-        } else {
-            let from = item.sites.map { Wiktionary.language($0, model.lang) }.joined(separator: ", ")
-            let rows: [(label: String, value: String, quiet: Bool)] = [
-                (model.t("Викисловарь", "Wiktionary"), from, false),
-                item.sense.map { (model.t("Значение", "Sense"), $0, false) },
-                item.reference.map { (model.t("Источник", "Source"), $0, false) }
-                    ?? item.separateEnd.map { (model.t("Окончание", "Ends with"), "… " + $0, false) }
-                    ?? (model.t("Источник", "Source"), noReference, true),
-            ].compactMap { $0 }
-            Divider()
-            if typeSize.isAccessibilitySize {
-                // At the largest sizes a column of labels leaves the values a few letters a line.
-                ForEach(rows, id: \.label) { row in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.label).font(.footnote).foregroundStyle(theme.secondaryInk)
-                        value(row)
-                    }
-                }
-            } else {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
-                    ForEach(rows, id: \.label) { row in
-                        GridRow {
-                            Text(row.label).font(.footnote).foregroundStyle(theme.secondaryInk).frame(minWidth: labels, alignment: .leading)
-                            value(row)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func value(_ row: (label: String, value: String, quiet: Bool)) -> some View {
-        Text(row.value).font(.subheadline).foregroundStyle(row.quiet ? AnyShapeStyle(theme.secondaryInk) : AnyShapeStyle(.primary))
-            .textSelection(.enabled)
+    private func line(_ label: String, _ value: String, quiet: Bool = false) -> some View {
+        let ink = quiet ? AnyShapeStyle(theme.secondaryInk) : AnyShapeStyle(.primary)
+        return Text("\(Text(label + ": ").foregroundStyle(theme.secondaryInk))\(Text(value).foregroundStyle(ink))")
+            .font(.subheadline).textSelection(.enabled)
     }
 }
 
-/// On a row of the feed that the dictionary's sources know, a long press offers "Sources", which opens the sheet at
-/// that row: no new control on the row (the owner, 26 December 2026). The menu takes the place of the system's own
-/// "Copy" there, so it offers that too. Other rows keep the system's text selection.
-struct SourcesRowMenu: ViewModifier {
+/// A sentence of the sheet as a quotation.
+enum Quotation {
+    /// The mark that closes what each mark opens.
+    private static let closing: [Character: Character] = ["„": "“", "‚": "‘", "»": "«", "«": "»", "“": "”", "\"": "\"", "'": "'"]
+
+    /// A sentence without marks of its own is put in German ones. One that begins with a mark is shown as it is; when
+    /// it was cut before its closing mark, that mark follows the "…": a mark left open on a page about quotations
+    /// looks like a fault. A word joiner holds the added mark to the last word: the system breaks a line before "“"
+    /// as before an opening mark, and the mark then stood alone on a line of its own.
+    static func marked(_ text: String) -> String {
+        guard let first = text.first, let close = closing[first] else { return "„" + text + "\u{2060}“" }
+        guard text.hasSuffix("…") else { return text }
+        let rest = text.dropFirst()
+        let open = close == first ? rest.filter { $0 == close }.count % 2 == 0 : !rest.contains(close)
+        return open ? text + "\u{2060}" + String(close) : text
+    }
+}
+
+/// The meaning an example stands under, as the sheet shows it: short. The whole definition is a tap away, on the
+/// page linked at the top, and four grey lines of it stood between a sentence and its neighbours.
+enum Meaning {
+    /// With "German Wiktionary · Meaning: " before it, about two lines of the footnote.
+    static let longest = 60
+
+    /// The text whole when it is short. A longer one ends after its last whole word within the limit, or after its
+    /// last whole definition there when that keeps at least half.
+    static func short(_ meaning: String, longest: Int = longest) -> String {
+        let text = meaning.trimmingCharacters(in: .whitespaces)
+        guard text.count > longest else { return text }
+        // One character more: a word that ends exactly at the limit is whole.
+        var kept = text.prefix(longest + 1)
+        kept = kept.lastIndex(of: " ").map { kept[..<$0] } ?? kept.prefix(longest)
+        if let stop = kept.lastIndex(of: ";"), kept[..<stop].count >= longest / 2 { kept = kept[..<stop] }
+        while let last = kept.last, " ,;:–—-([/…".contains(last) { kept = kept.dropLast() }
+        return kept + "…"
+    }
+}
+
+/// A row of the feed that the dictionary's sources know offers "Sources" to VoiceOver as an action of its own. For
+/// the eye the way is the selection menu of the row's German text (`MenuText`).
+struct SourcesRowAction: ViewModifier {
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
     let row: DictRow
 
     func body(content: Content) -> some View {
         if let source = row.source, model.sources != nil {
             content
-                // The row lifted over the dimmed screen needs a ground of its own: the block's, which it stands on
-                // anyway. Without it the text hung in the air with a shadow.
-                .padding(8)
-                .background(theme.surface, in: RoundedRectangle(cornerRadius: 8))
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 8))
-                .contextMenu {
-                    Button { model.showSources(of: source.entryID, at: source) } label: {
-                        Label(model.t("Источники", "Sources"), systemImage: "text.book.closed")
-                    }
-                    Button { UIPasteboard.general.string = row.value } label: {
-                        Label(model.t("Скопировать", "Copy"), systemImage: "doc.on.doc")
-                    }
-                    if let translation = row.translation {
-                        Button { UIPasteboard.general.string = translation } label: {
-                            Label(model.t("Скопировать перевод", "Copy translation"), systemImage: "doc.on.doc")
-                        }
-                    }
-                }
-                .padding(-8)
                 .accessibilityElement(children: .contain)
                 .accessibilityAction(named: model.t("Источники", "Sources")) { model.showSources(of: source.entryID, at: source) }
         } else {
-            content.textSelection(.enabled)
+            content
         }
     }
 }

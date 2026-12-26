@@ -107,8 +107,15 @@ to their histories, where the authors are listed, open the browser.
   installed keeps the sentence until it updates: an offline dictionary cannot be reached, and we keep it offline.
 - A file that is missing or of another dictionary shows no "Sources" at all: never the credits of another release.
   A part of the file that does not read gives one line that says so.
-- A long press on an example opens the screen at that example. It is no new control on the row, and it takes the
-  place of the system's text selection there, so the menu offers "Copy" too.
+- The way from an example to its source is the system's own selection menu. A long press selects a word, as on any
+  text, and the menu that comes up has "Sources" after Copy, Look Up and Translate: the screen opens at that
+  example. No control is added to the row, and the long press keeps its meaning. A menu of our own in its place was
+  tried and dropped: it took the selection of a word away (the owner, 26 December 2026).
+- SwiftUI's `Text` gives no way into that menu, and a text view does. So the words of such a row stay drawn by a
+  `Text`, and a text view with the same words in no colour lies over them and does the selecting (`MenuText`). It
+  is made when a finger first lands on the text: a text view made with every row cost four times a row's time and
+  would be felt in a long feed. The two break their lines alike, which was checked on a few thousand example
+  sentences at several widths and text sizes.
 - A quotation removed at its rights holder's request reaches the app as a new release of the dictionary.
 
 ## 4. Which word with the same spelling opens first

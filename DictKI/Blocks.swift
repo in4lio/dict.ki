@@ -370,30 +370,42 @@ struct RowsView: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(rows) { row in
                 VStack(alignment: .leading, spacing: 2) {
-                    if let label = row.label, !label.isEmpty {
-                        if row.value.isEmpty {
-                            Text(label).font(.body.weight(.medium))
-                        } else {
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text(label).font(.footnote).foregroundStyle(theme.secondaryInk).frame(minWidth: 96, alignment: .leading)
-                                Text(row.value).font(.body)
-                                if row.speak {
+                    Group {
+                        if let label = row.label, !label.isEmpty {
+                            if row.value.isEmpty {
+                                Text(label).font(.body.weight(.medium))
+                            } else {
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                        Text(label).font(.footnote).foregroundStyle(theme.secondaryInk)
+                                        // The model wrote this row's German too, not only its translation, and the
+                                        // mark says so where the row begins. The translation keeps its own mark.
+                                        if row.written { PreparedMark() }
+                                    }
+                                    .frame(minWidth: 96, alignment: .leading)
+                                    sentence(row)
+                                    if row.speak {
+                                        Spacer(minLength: 0)
+                                        SpeakButton(text: row.value)
+                                    }
+                                }
+                            }
+                        } else if !row.value.isEmpty {
+                            if row.speak {
+                                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                    sentence(row)
                                     Spacer(minLength: 0)
                                     SpeakButton(text: row.value)
                                 }
+                            } else {
+                                sentence(row)
                             }
-                        }
-                    } else if !row.value.isEmpty {
-                        if row.speak {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                Text(row.value).font(.body)
-                                Spacer(minLength: 0)
-                                SpeakButton(text: row.value)
-                            }
-                        } else {
-                            Text(row.value).font(.body)
                         }
                     }
+                    // In front of the translation under it. The system's selection of that translation reaches a
+                    // little over its own frame, and from the front it would take the long presses on the last
+                    // line of the German above.
+                    .zIndex(1)
                     // A translation the model on the phone writes stands in the same place as one from the
                     // dictionary, under its own sentence, with the model's mark.
                     if let tr = row.translation {
@@ -408,8 +420,23 @@ struct RowsView: View {
                         }
                     }
                 }
-                .modifier(SourcesRowMenu(row: row))
+                .textSelection(.enabled)
+                .modifier(SourcesRowAction(row: row))
             }
+        }
+    }
+
+    /// The German of a row. Where the dictionary's sources know the row, a long press on a word selects it as
+    /// anywhere, and the menu that comes up offers "Sources" after the system's own items: the sheet opens at this
+    /// row. No control is added to the row for it (the owner, 26 December 2026).
+    @ViewBuilder private func sentence(_ row: DictRow) -> some View {
+        if let source = row.source, model.sources != nil {
+            MenuText(text: row.value, tint: theme.tint,
+                     item: .init(title: model.t("Источники", "Sources"), symbol: "text.book.closed") {
+                         model.showSources(of: source.entryID, at: source)
+                     })
+        } else {
+            Text(row.value).font(.body)
         }
     }
 }

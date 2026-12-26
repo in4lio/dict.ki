@@ -124,12 +124,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   -autoafterclear <a,b> after -autocleartap: look these up one after another, to see the feed work again
 ///   -autosources <word>   look the word up, as -autoinput does, and open its sheet "Sources"; with -autoinput and no
 ///                         word of its own it opens the sheet of the word found there
-///   -autosourcesrow <row> with -autosources: open the sheet at a row, as a long press on that row of the feed does:
+///   -autosourcesrow <row> with -autosources: open the sheet at a row, as "Sources" in the selection menu of that
+///                         row of the feed does:
 ///                         "x:2" the second example, "gv:1" the first row of prepositions and cases, "xp:3" the third
 ///                         expression, each counted in the dictionary's order
 ///   -autosourcesscroll <section> with -autosources: bring a section of the sheet to the top: x the examples, gv the
 ///                         prepositions and cases, xp the expressions
-///   -autosourceslayout b  draw the examples of the sheet as cards, the second of two layouts to compare
 ///   -autonosources        leave the file of sources closed, to see the app without it: no "Sources" anywhere
 ///   -autolate             with -autosources: the file of -autoimport and the links of -autolink come a second after
 ///                         the sheet is up, as when they are opened from another app meanwhile
