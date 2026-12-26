@@ -12,6 +12,9 @@ struct LicensesScreen: View {
 
     /// The release of the public repository that holds the dictionary database under CC BY-SA 4.0, with its sources
     /// index beside it: the release of the database the app has.
+    /// The release of the public repository that holds the built-in A1 sets, as the app ships them.
+    static let setsRelease = "https://github.com/in4lio/dict.ki/releases/tag/word-sets-a1-2026-12-26"
+
     private var databaseRelease: String {
         "https://github.com/in4lio/dict.ki/releases/tag/dictionary-" + (model.engine?.db.release ?? DictionaryDB.firstRelease)
     }
@@ -35,6 +38,7 @@ struct LicensesScreen: View {
             Section(model.t("Наборы слов", "Word sets")) {
                 Text(model.t("Во встроенных наборах A1 слова подобраны, предложения и переводы написаны для dict.ki с помощью языковых моделей, а формы слов, варианты написания и неверные ответы взяты из словаря, то есть из Викисловаря и FrequencyWords. Наборы распространяются под лицензией CC BY-SA 4.0, тоже без ограничений сверх неё. Наборы из файла, из каталога и по ссылке — на условиях тех, кто их составил.",
                              "In the built-in A1 sets the words were chosen and the sentences and translations written for dict.ki with the help of language models, while word forms, spellings and wrong answers come from the dictionary, that is from Wiktionary and FrequencyWords. The sets are licensed under CC BY-SA 4.0, with no further restrictions either. Sets from a file, the catalog or a link come under the terms of those who made them."))
+                link(model.t("Скачать наборы A1", "Download the A1 sets"), Self.setsRelease)
             }
             .listRowBackground(theme.surface)
 

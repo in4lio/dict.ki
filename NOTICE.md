@@ -59,7 +59,8 @@ The word sets the app ships with, five A1 sets, are not part of this repository 
 chosen and the sentences and translations written for dict.ki with the help of language models, without textbooks or
 published word lists. Some fields, such as word forms, spelling variants and wrong answers, are taken from the
 dictionary above, that is from Wiktionary and FrequencyWords. The sets are licensed under CC BY-SA 4.0, and each file
-says so.
+says so. The files, as the app ships them, are published as the release
+[word-sets-a1-2026-12-26](https://github.com/in4lio/dict.ki/releases/tag/word-sets-a1-2026-12-26).
 
 ## Language models
 
