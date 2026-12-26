@@ -37,7 +37,9 @@ without `meta.release`. Record both printed SHA-256 values.
 2. For every affected published release, start from its **latest** sources ZIP and publish the
    redacted copy under the same release name. The tool matches the 16 hex digits in each item's
    `h`, preserves positions and previous removals, and records the full matched hashes in the manifest.
-   It refuses to write a copy when no new item matches.
+   It refuses to write a copy when no new item matches. The deploy to the website takes the redacted archive with
+   the archive it replaces, checks that the server holds the latter, redoes the redaction from it and requires the
+   result to match the new archive byte for byte.
 
    ```sh
    /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \
