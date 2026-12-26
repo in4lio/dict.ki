@@ -54,13 +54,21 @@ SOURCES = [
      'licence': 'CC BY-SA 4.0 (content, per repository README); MIT (code)'},
 ]
 
+# Read by whoever takes the database alone (CC BY-SA 4.0 §3(a)): the sources, the licence with its address, what was
+# changed, the warranty, and where the authors of each entry are named. The second review (26 December 2026) found the
+# first text short of these; it reaches the next release, as the database of 2026-12-11 stays as it was published.
 ATTRIBUTION = (
-    'Dictionary data is derived from Wiktionary (de.wiktionary.org, en.wiktionary.org, ru.wiktionary.org), '
-    'extracted with Wiktextract and published at kaikki.org. Wiktionary text is available under the '
-    'Creative Commons Attribution-ShareAlike 4.0 licence (CC BY-SA 4.0) and the GNU Free Documentation License. '
+    'Dictionary data is derived from Wiktionary (de.wiktionary.org, en.wiktionary.org, ru.wiktionary.org), written by '
+    'its contributors, extracted with Wiktextract and published at kaikki.org, and used under the Creative Commons '
+    'Attribution-ShareAlike 4.0 licence (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/). '
     'Word frequencies come from FrequencyWords by Hermit Dave (github.com/hermitdave/FrequencyWords), '
-    'built from OpenSubtitles 2018 (opus.nlpl.eu), CC BY-SA 4.0. '
-    'This database is an adaptation of those works and is shared under CC BY-SA 4.0.'
+    'built from OpenSubtitles 2018 of the OPUS corpus (opus.nlpl.eu), CC BY-SA 4.0. '
+    'dict.ki selected and combined the entries, ranked them by frequency, and had language models write some glosses, '
+    'translations, prepositions and cases and the order of homonyms. Quotations among the examples remain subject to '
+    'the rights of their authors. The Wiktionary pages of each entry and the reference of each quotation are listed '
+    'in the sources index of this release (meta.sources_url). This database is an adaptation of those works and is '
+    'shared under CC BY-SA 4.0, as is and without warranty. Wiktionary is a trademark of the Wikimedia Foundation; '
+    'dict.ki is not affiliated with it.'
 )
 
 SCHEMA = """

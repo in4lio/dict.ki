@@ -34,7 +34,7 @@ Many examples are quotations from books, newspapers and other works that Wiktion
 source. The quotations remain subject to the rights of their authors. Each card in the app has a link "Sources" to a
 page of our website that names the Wiktionary pages the entry is made of and, for every example, where it comes from:
 the Wiktionary, the sense it illustrates and the full reference of a quotation. The same index is published with the
-database (`dict-sources-<release>.zip`, built by `dict-build/build_dict.py`).
+database (`dict-sources-<release>.zip`, built by `dict-build/build_dict.py` and `dict-build/sources_release.py`).
 
 Wiktionary is a trademark of the Wikimedia Foundation. dict.ki is not affiliated with or endorsed by the Wikimedia
 Foundation.
