@@ -76,7 +76,17 @@ the middle one.
 
 Nobody has reviewed this content line by line. The model marked 690 expressions and 89 meanings as unsure (779
 lines, marked `(?)`), and 186 of the 562 groups as disputed. In the app everything prepared this way carries a
-sparkle mark inside the dictionary block.
+sparkle mark inside the dictionary block, and the answers of the model on the phone stand under the word "Model".
+
+**Sources, decided on 26 December.** Most examples are quotations that Wiktionary cites with a reference, and
+CC BY-SA asks to credit the pages used. The card carries one link, "Sources", and no list: the web cites by links, and
+the card stays readable (the owner). The link opens `mobiusprompt.com/dict.ki/sources/#<release>/<entry id>`. The build
+writes, beside the database, an index of where every entry comes from: its Wiktionary pages and, for every example and
+government example, the Wiktionary, the sense and the full reference. Entry ids change with every release, so each
+release of the dictionary (`meta.release`, the GitHub release `dictionary-<release>`) has its own folder of the index
+on the website, kept for good and changed only to redact a quotation at its rights holder's request. A manifest names
+the database it belongs to and the hash of every file; the archive for the App Store refuses a database whose index
+is not up. The part after "#" stays in the browser: the server sees only which of 226 files is loaded.
 
 ## 4. Which word with the same spelling opens first
 
