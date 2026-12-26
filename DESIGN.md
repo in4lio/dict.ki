@@ -160,7 +160,7 @@ Munich's der, die and das fields have the same value in both appearances, and th
 
 ### System colours in use
 
-The verdict of an exercise and the right and wrong states of an option use the system green and red. The government line of a trainer word (preposition and case) and its highlight in a sentence use the system orange. Errors in the trainer's list use the system red, and so does the caption of a word set in trouble and the line of a model row that says why its download or deletion failed. That line goes when Settings is closed. The unselected radio circle in the model list uses the system secondary colour, and the chevron of a choice row the tertiary one.
+The verdict of an exercise and the right and wrong states of an option use the system green and red. The government line of a trainer word (preposition and case) and its highlight in a sentence use the system orange. Errors in the trainer's list use the system red, and so does the caption of a word set in trouble and the line of a model row that says why its download or deletion failed. That line goes when Settings is closed. A download that has no network says "waiting for the network" in place of "downloading", and its bar turns the grey of a download that stopped: the system holds it and goes on by itself. The unselected radio circle in the model list uses the system secondary colour, and the chevron of a choice row the tertiary one.
 
 ### Named Rules
 

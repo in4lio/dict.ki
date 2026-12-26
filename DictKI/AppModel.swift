@@ -220,6 +220,8 @@ final class AppModel {
     /// it is read: it said "no internet connection" long after the internet was back (the owner, 26 December 2026).
     private(set) var modelNotes: [ModelChoice: String] = [:]
     func forgetModelNotes() { modelNotes.removeAll() }
+    /// Whether the phone has a network: a download that waits for one says so (`NetworkWatch`).
+    let network = NetworkWatch()
     /// The open models whose last download failed, until the model is downloaded again or deleted. The row of such a
     /// model offers to delete what is left of it, however little (`ModelProvider.offersToDeleteLeftovers`): the files
     /// may be why it fails. Kept apart from `modelNotes`, the line that says why, which goes when Settings is closed:

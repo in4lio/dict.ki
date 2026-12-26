@@ -244,7 +244,8 @@ struct ModelRow: View {
                 // of the model's description under it (the owner, 26 December 2026).
                 if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(Color.red) }
                 if let note = choice.note { Text(model.lang == .ru ? note.ru : note.en).font(.caption).foregroundStyle(theme.secondaryInk) }
-                if case .downloading(let f)? = status { ProgressView(value: f) }
+                // Grey while it waits for a network, as the bar of a download that stopped: it does not run.
+                if case .downloading(let f)? = status { ProgressView(value: f).tint(model.network.online ? nil : theme.secondaryInk) }
             }
             Spacer(minLength: 8)
             switch status {
@@ -316,6 +317,9 @@ struct ModelRow: View {
         case .ready?: return size ?? ""
         case .notNeeded?: return model.t("только поиск по словарям", "dictionary search only")
         case .needsDownload?: return size ?? ""
+        // Without a network the system holds the download and goes on by itself when the network is back.
+        case .downloading(let f)? where !model.network.online:
+            return model.t("ждёт сети: \(Int(f * 100))%", "waiting for the network: \(Int(f * 100))%")
         case .downloading(let f)?: return model.t("скачивается: \(Int(f * 100))%", "downloading: \(Int(f * 100))%")
         case .unavailable(let why)?: return ModelReason.text(why, model.lang)
         case nil: return "…"
