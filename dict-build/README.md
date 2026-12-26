@@ -30,34 +30,63 @@ pass `--release 2026-12-11` and the pinned shipped database. This is the only su
 without `meta.release`. Record both printed SHA-256 values.
 
 Each sentence in the index keeps its first six words, the Wiktionary pages it came from, its gloss and Wiktionary's
-reference (`r`). Where Wiktionary has no reference, the index keeps the end of the sentence, a piece of it exactly
-as written (`end`): a bracket, the words after a quotation, a name after a dash, a place and year, or a Bible verse
-in a reference line, as in "„…“ (Goethe)". A line that is a reference alone, its quotation lost by the extract
-("1932, Anna Beispiel, …, page 255"), is shown whole: it quotes nothing. The opening would cut the end off, and it
-often names the author or the work. `ej` marks an end that follows the opening with nothing left out; it then holds
-only what the opening does not show, and the page shows the sentence whole. Otherwise the page shows the end of the
-example, never as a source: German capitalises every noun, and "(Nürnberg)" reads like "(Goethe)". An end of more
-than ten words is kept only when it reads as a bibliographic description. `sources_index.sentence_end` decides this.
+reference (`r`). The gloss (`g`) is the sense the example illustrates, in Wiktionary's words. Up to 120 characters it
+is whole. A longer one ends before its first semicolon that leaves at least 40 characters, or else after the last
+whole word that fits, and "…" follows: never inside a word (`sources_index.short_sense`). A label and its gloss are
+joined with one colon, "As a copulative verb: to be", whatever mark ends the label (`joined_sense`). The reference is
+never shortened. Where Wiktionary has no reference, the index keeps the end of the sentence, a piece of it exactly as
+written (`end`): a bracket, the words after a quotation, a name after a dash, a place and year, or a Bible verse in a
+reference line, as in "„…“ (Goethe)". A line that is a reference alone, its quotation lost by the extract ("1932, Anna
+Beispiel, …, page 255"), is shown whole: it quotes nothing. Where the rule does not see such a line, a title in
+quotation marks or a file number at its end, a person reads it and lists its SHA-256 in `reference-lines.tsv`. The
+opening would cut the end off, and it often names the author or the work. `ej` marks an end that follows the opening
+with nothing left out; it then holds only what the opening does not show, and the page shows the sentence whole.
+Otherwise the page shows the end of the example, never as a source: German capitalises every noun, and "(Nürnberg)"
+reads like "(Goethe)". An end of more than ten words is kept only when it reads as a bibliographic description.
+`sources_index.sentence_end` decides this.
 
-A reference is Wiktionary's, cleaned by `sources_index.clean_reference`: a template the extract could not fill leaves
-"Fehlender Parameter (Hilfe)" before what it did fill. The error goes, and a reference that is then an access date
-alone counts as none, so that the end of the sentence can show a credit. Two reviewed lists complete it, kept in
-`private/dict-build/` because they name authors and journalists; a build without them gives the references as
-Wiktionary has them. `recovered-references.tsv` gives a reference, by the full SHA-256 of the sentence, where
-Wiktionary cites the same sentence in another place, or keeps the credit after the second line of a quotation, in the
-extract's translation field; each row says where. `reference-fixes.tsv` corrects, by the SHA-256 of the cleaned
-reference, a reference that quotes an article's opening lines or a full passage: the prose goes, the author, title,
-publication, date and locators stay. A title stays even when it is a sentence of the dictionary too, as in "Anna
+A reference is Wiktionary's, cleaned by `sources_index.clean_reference`. Editors' prompts and the errors of templates
+go. A search the editor ran goes, and an address keeps only what finds the page: the book and the page of a Google
+Books link without the words searched for, no tracking parameter, no session (a forum's `sid`, `PHPSESSID`, a
+`jsessionid` in the path). A reference that is then an access date alone counts as none, so that the end of the
+sentence can show a credit. A template the extract could not fill leaves "Fehlender Parameter (Hilfe)" and what stood
+beside the title: an author, a page, an access date. Such a piece is never shown (`is_damaged`): it reads as the whole
+reference and is not. The whole one comes from another Wiktionary, from the recovered list or from the wikitext of the
+page (below).
+
+Two reviewed lists complete the references, kept in `private/dict-build/` because they name authors and journalists; a
+build without them gives the references as Wiktionary has them. `recovered-references.tsv` gives a reference, by the
+full SHA-256 of the sentence, where Wiktionary cites the same sentence in another place, or keeps the credit after the
+second line of a quotation, in the extract's translation field; each row says where. `reference-fixes.tsv` corrects,
+by the SHA-256 of the cleaned reference, a reference that quotes an article's opening lines or a full passage: the
+prose goes, the author, title, publication, date and locators stay. After a headline, what a newspaper prints under it
+goes when it is a sentence, a question or several sentences; a short subtitle without a verb stays, and so does a note
+of the editor about the quotation. A title stays even when it is a sentence of the dictionary too, as in "Anna
 Beispiel: Wir warten am Bahnhof. Roman.". The build stops on a row of either list that matches nothing.
 
-The extract also loses references it cannot expand: for `{{Internetquelle}}` it keeps only the access date, and some
-it drops. The pages still have them. `wikitext_references.py` reads the pages-articles dump of the German Wiktionary,
-finds the example lines of German sections whose sentence has no reference left, and writes the reference from the
-template's parameters the way the page shows it: author, title, work, publisher, date, address, access date. It
-knows the templates these lines use most (`Internetquelle`, `Literatur`, `Per-*`, `Ref-*`, `Lit-*`, `GBS`,
-`Wikipedia`, Projekt Gutenberg) and leaves the rest out, counted. Its list is a release input like the dumps: the
-build takes a reference from there only where Wiktionary's own and the recovered list give none, and the corrections
-apply to it as well. Take the dump of the month of the extract and check its SHA-1 against the one published with it.
+The extract also loses references: one whose template it cannot expand, one that repeats an earlier reference by its
+name, one written over several lines. The pages still have them. `wikitext_references.py` reads the pages-articles
+dump of the German Wiktionary, finds the example lines of German sections whose sentence has no whole reference in the
+extract, and writes each reference as the page shows it. It expands the page's own templates, read from the same dump
+(`wikitext_templates.py`: MediaWiki's template language as far as these templates use it). So a field is shown when
+the template shows it, under the name the template gives it, in its case: the first value of `Ref-*` chooses a part of
+the work and is no title, `Literatur` shows its editor and translator, `Per-*` its issue and pages. After the text
+come the addresses of its links, which a page shows only as links. A character reference counts with its semicolon
+only, as in MediaWiki, so "&param=" of an address stays. A line with several references after the sentence gives all
+of them. A quotation of several lines, verse or a dialogue, has its reference after its last line, and the extract
+keeps the first line as the sentence: that line takes the reference of the lines that continue it, up to the next line
+with the number of a sense. A line is a sentence of the extract when both have the same words; a sentence that differs
+a little, as "H₂O" from "H2O", takes the line that is like it when no second line comes close.
+
+Its list, `raw/dewiktionary-dump/references.tsv`, has the SHA-256 of the sentence as the extract gives it, the page
+and the reference. The reference is `-` where the page cites a source that the reader does not write: a Lua module
+or a template it does not know, or a template that the page itself shows with an error. It writes every source of a
+line or none, since a part would read as the whole, and prints how many rows it left out and why. The list is a
+release input like the dumps. The build takes a reference from it only where the extracts and the recovered list give
+none, and only for a sentence of that very page, by the words the page writes: the same words on another page may be
+another book's. The corrections apply to it as well. Every row, `-` too, says that Wiktionary gives the sentence a
+source, so the sentence is a quotation for `ai/assemble.py` and `ai/quotation_review.py`. Take the dump of the month
+of the extract and check its SHA-1 against the one published with it.
 
 ```sh
 curl -fL -o dict-build/raw/dewiktionary-dump/dewiktionary-20261201-pages-articles.xml.bz2 \
@@ -76,9 +105,10 @@ in `redactions.tsv`, in order. The deploy and the smoke test require the manifes
 redaction, or else the one published. The App Store archive requires the database and the published manifest.
 
 The models' translations of quotations stay out of this repository, in `private/dict-build/ai/*-quotes.tsv`, for
-examples, prepositions and cases, and expressions alike. `ai/assemble.py` sends a row there when Wiktionary marks
-the sentence as a quotation, when `sources_index.names_a_source` sees a credit, a Bible reference or the mark of an
-excerpt, or when `quotations.tsv` calls it a quotation. That list holds the full SHA-256 of each public row a person
+examples, prepositions and cases, and expressions alike. `ai/assemble.py` sends a row there when Wiktionary gives
+the sentence a reference or marks it as a quotation, in an extract or in the list read from the wikitext, when
+`sources_index.names_a_source` sees a credit, a Bible reference or the mark of an excerpt, or when `quotations.tsv`
+calls it a quotation. That list holds the full SHA-256 of each public row a person
 has read, the verdict (`quotation` or `ordinary`), the signs it showed then and a note. Before a release, list the
 rows nobody has decided yet that show a sign of a citation, read each, and add it to the list:
 
@@ -145,12 +175,30 @@ another dictionary, the app shows no "Sources".
    sentence of the release is reported and left out; a cumulative list holds such rows, and a typo in the first 16
    digits looks the same.
    With `--db` the packer starts only from the archive approved now, checks every removal of the manifest against
-   the database, and prints a row for `redactions.tsv`: add it and commit it with the removal. It also reports each
-   reference that still holds a removed sentence and stops: a quotation there goes into
-   `private/dict-build/reference-fixes.tsv` for the next release; where it is the title of the work cited, run it
-   again with `--titles-checked`. The check finds a sentence of four words or more, case and punctuation aside,
-   also without an editor's label such as "[Schlagzeile:]" before it. It does not find the passage in translation,
-   in another spelling or inside an encoded address: read the references of a takedown.
+   the database, and prints a row for `redactions.tsv`: add it and commit it with the removal.
+
+   It also reports each reference that still holds a removed sentence and stops. The check finds a sentence of four
+   words or more, case and punctuation aside, also without an editor's label such as "[Schlagzeile:]" before it. It
+   does not find the passage in translation, in another spelling or inside an encoded address: read the references
+   of a takedown. A correction in `private/dict-build/reference-fixes.tsv` changes the next release, not an archive
+   already published as a release asset on GitHub. For that archive, by what the reference holds:
+
+   - It quotes the removed sentence, and the example can go: remove the example that cites it as well. Add its hash
+     to `removed.tsv` and redact both in one run.
+   - It quotes the removed sentence, and the example should stay: publish a corrected archive. Correct the reference
+     in `reference-fixes.tsv`. Build the sources of that release again, with `removed.tsv` as it was then, because
+     the packer compares them with the release's database, which still has the sentence. Pack them against that
+     database and have the changed references reviewed. Put the new manifest SHA-256 in `releases.tsv` and take the
+     rows of that release out of `redactions.tsv`: they belong to the archive replaced. Then redact the corrected
+     archive with the whole list and replace the asset.
+   - The sentence is the title of the work cited: run again with `--titles-checked`. Only then. The flag says that
+     a person read every reference reported and found a title in each.
+
+   With `--db` the packer also names each entry of the database that still shows a removed sentence whole, as an
+   expression or as its headword, word by word. It changes nothing there. A redaction takes examples out of the
+   index; the index has an expression only as a link to an entry (`xp`) and a headword as `w`, without a hash, and
+   the database of a published release stays as it is. The next build drops an expression with the very text of a
+   removed sentence. A headword is an entry of its own: decide on it by hand.
 
    ```sh
    /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \

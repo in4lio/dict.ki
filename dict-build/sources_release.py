@@ -122,6 +122,20 @@ def still_quoted(references, texts):
     return [(where, ref) for where, ref in references if finder.spans(ref)]
 
 
+def still_shown(db_path, texts):
+    """Where the dictionary still shows a removed sentence whole, as an expression of an entry or as a headword:
+    [(where, text)], word by word, case and punctuation aside. A redaction takes a sentence out of the examples of
+    the index. The same words as a saying or a headword are other rows of the database, which stays as it is in this
+    release; the index names them without a hash (`xp`, `w`) and has no way to take them out."""
+    def words(text):
+        return tuple(re.findall(r'\w+', text.lower()))
+    removed = {words(t) for t in texts}
+    with closing(readonly(db_path)) as db:
+        rows = db.execute("SELECT 'entry ' || id || ', its headword', lemma FROM entry UNION ALL "
+                          "SELECT 'entry ' || entry_id || ', an expression', de FROM expression")
+        return sorted({(where, text) for where, text in rows if words(text) in removed})
+
+
 def redact(archive, old_path, removed, db_path=None, titles_checked=False):
     """removed: the full hashes, read once by the caller. db_path: the release's database, to check the full hash of
     every removal; None only to replay a redaction already checked so (the deploy script). titles_checked: the
@@ -169,14 +183,22 @@ def redact(archive, old_path, removed, db_path=None, titles_checked=False):
             raise ValueError('nothing new to redact')
         if db_path:
             texts = check_full_hashes(db_path, prior | matched, manifest['db_sha256'])
+            # Not an error: the next build takes an expression out with its sentence (removed.tsv), a headword is
+            # an entry of its own for a person to decide on.
+            for where, text in still_shown(db_path, [texts[h] for h in matched]):
+                print('sources_release: the dictionary still shows a removed sentence: %s: %s' % (where, text),
+                      file=sys.stderr)
             quoted = still_quoted(references, [texts[h] for h in matched])
             for where, ref in quoted:
                 print('sources_release: %s keeps a removed sentence in its reference: %s' % (where, ref),
                       file=sys.stderr)
             if quoted and not titles_checked:
-                raise ValueError('%d reference(s) still hold a removed sentence. Correct a quotation in '
-                                 'private/dict-build/reference-fixes.tsv for the next release; where it is the '
-                                 'title of the work cited, run again with --titles-checked' % len(quoted))
+                raise ValueError('%d reference(s) still hold a removed sentence. Where it is a quotation, this '
+                                 'archive cannot stay as it is: remove the example that cites it as well, or '
+                                 'publish a corrected archive (dict-build/README.md, Takedown), and correct the '
+                                 'reference in private/dict-build/reference-fixes.tsv for the next release. Only '
+                                 'where it is the title of the work cited, run again with --titles-checked'
+                                 % len(quoted))
         manifest['redactions'] = sorted(prior | matched)
         return manifest
 

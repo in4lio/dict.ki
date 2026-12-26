@@ -43,7 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))  # trusted sibling modules under python -I
 sys.path.insert(0, HERE)
 from build_dict import SOURCES, clean, norm_de, read_jsonl_gz  # noqa: E402
-from sources_index import _end, quote_path, read_verdicts  # noqa: E402
+from sources_index import _end, quote_path, read_verdicts, read_wikitext_citations, sentence_hash  # noqa: E402
 import difflib  # noqa: E402
 import assemble  # noqa: E402
 
@@ -149,7 +149,7 @@ def collect():
         if len(ws) >= GRAM and (kind == 'example' or len(ws) >= 6):
             gram_rows[h] = (' '.join(ws), grams(ws), grams(ws, SHARED))
     wanted = set().union(*(g for _, g, _ in gram_rows.values())) if gram_rows else set()
-    hits, keys = {}, set()
+    hits, keys, cited = {}, set(), read_wikitext_citations()
     for source in SOURCES:
         if not source['key'].endswith('wikt'):
             continue
@@ -158,13 +158,14 @@ def collect():
                 examples = sense.get('examples') or ()
                 tags = set(sense.get('tags') or ()) | set(sense.get('raw_tags') or ())
                 topics = set(sense.get('topics') or ())
-                referenced = any(clean(ex.get('ref')) for ex in examples)
+                referenced = any(clean(ex.get('ref')) or sentence_hash(clean(ex.get('text'))) in cited
+                                 for ex in examples)
                 for ex in examples:
                     raw = ex.get('text') or ''
                     text = clean(raw)
                     if not text:
                         continue
-                    credited = clean(ex.get('ref')) or ex.get('type') == 'quotation'
+                    credited = assemble.credited(ex, cited)
                     if credited:
                         keys.add(norm_de(text))   # what assemble.quotation_keys() collects
                         ws = words(text)

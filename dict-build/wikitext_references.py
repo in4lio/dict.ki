@@ -2,20 +2,28 @@
 """References the German extract lost, read from the wikitext of the German Wiktionary.
 
 The extract renders the reference of an example with Wiktextract, which cannot expand some templates: for
-{{Internetquelle}} it keeps only "Fehlender Parameter (Hilfe) Abgerufen am …", and some references it drops. The
-page itself still names the author, the title, the work and the address. This script reads the pages-articles dump
-of the German Wiktionary, finds each example line of a German section whose reference the extract lost, and writes
-the reference as text, built from the template's parameters the way the page shows it:
+{{Internetquelle}} it keeps "Fehlender Parameter (Hilfe)" and what it could fill, an access date or an author. Other
+references it drops: one that repeats an earlier one by its name, one written over several lines, one that follows
+the last line of a verse. The page itself still names the author, the title, the work and the address. This script
+reads the pages-articles dump of the German Wiktionary, finds each example line of a German section whose reference
+the extract lost or damaged, and writes the reference as text, the way the page shows it:
 
     /usr/bin/python3 -I dict-build/wikitext_references.py
 
+The templates are the page's own, read from the same dump and expanded as MediaWiki does (wikitext_templates.py): a
+field is shown when the template shows it, under the name the template gives it. After the text come the addresses
+its links lead to, which a page shows only as links.
+
 It writes dict-build/raw/dewiktionary-dump/references.tsv: the SHA-256 of the sentence as the extract gives it, the
-page, and the reference. The build takes a reference from there only for a sentence that has none, after the
-reviewed lists (sources_index.index_reference). A template it does not know is left out and counted.
+page, and the reference. The reference is "-" where the page cites a source that this reading does not write: a
+template it does not know, or one the page itself shows with an error, where a piece would read as the whole. Such a
+sentence is a quotation all the same (ai/assemble.py). The build takes a reference from there only for a sentence
+of that page, after the reviewed lists (sources_index.index_reference).
 """
 import bz2
 import csv
 import collections
+import difflib
 import gzip
 import hashlib
 import html
@@ -27,248 +35,302 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from build_dict import SOURCES, clean          # noqa: E402
-from sources_index import clean_reference      # noqa: E402
+from build_dict import SOURCES, clean                      # noqa: E402
+from sources_index import clean_reference, is_damaged      # noqa: E402
+from wikitext_templates import Expander, Unknown           # noqa: E402
 
 DUMP = HERE / 'raw/dewiktionary-dump/dewiktionary-20261201-pages-articles.xml.bz2'
 OUT = HERE / 'raw/dewiktionary-dump/references.tsv'
-MONTHS = ('Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober',
-          'November', 'Dezember')
-REF = re.compile(r'<ref(?:\s+name\s*=\s*"?([^">/]+?)"?)?\s*>(.*?)</ref>|<ref\s+name\s*=\s*"?([^">/]+?)"?\s*/>', re.S)
+# <ref>…</ref>, also over several lines, never across the start of another one; and <ref name="…" />.
+REF = re.compile(r'<ref(\s[^>]*?)?\s*(?:/>|>((?:(?!<ref[\s>]).)*?)</ref\s*>)', re.S | re.I)
+# The name as far as its quotation mark, or the end of the tag where the mark is missing: name="Bericht 2020>.
+_REF_NAME = re.compile(r'''\bname\s*=\s*["']?([^"'>/]+)''', re.I)
+# A heading inside an entry: "{{Beispiele}}", "==== {{Übersetzungen}} ====".
+_HEADING = re.compile(r'\s*(?:\{\{[^{}|]+\}\}|=+.*=+)\s*')
+# After the last source of a line only marks may follow, no more words of the sentence.
+_ONLY_MARKS = re.compile(r'''[\s.,;:!?…"'“”„«»‘’)\]–—-]*''')
+_DEPTH = re.compile(r':*')               # how deep a line of a list stands
+_NUMBERED = re.compile(r':+\s*\[[^\]]*\]')   # a line that begins an example: ":[1] …"
+_HIDDEN = re.compile(r'<span[^>]*display:\s*none[^>]*>.*?</span>', re.S)
+# What a page prints in red where a template or a calculation fails, with its link to the help page.
+_ERROR = re.compile(r'<(span|strong) class="error">.*?</\1>(?:(?:\s|&#32;|&nbsp;)*\(\[\[Vorlage:[^\]|]*\|Hilfe\]\]\))?',
+                    re.S)
+# Marks for editors and for the eye: a red star where an address has moved, the arrow to Wikipedia after a name.
+_MARKER = re.compile(r'<span style="color:red">\*</span>|(?:&nbsp;|\s)*\[\[[^\]|]*\|<sup>[^<]*</sup>\]\]')
+_SUPERSCRIPT = str.maketrans('0123456789', '⁰¹²³⁴⁵⁶⁷⁸⁹')
+_NO_PAGE = re.compile(r'\[\[\s*(?:Kategorie|Category|Datei|File|Bild|Image)\s*:[^\]]*\]\]', re.I)
+_LINK = re.compile(r'\[\[([^\[\]|]*)(?:\|((?:[^\]]|\](?!\]))*))?\]\]')   # a label may hold "F[ranz]"
+_EXTERNAL = re.compile(r'\[((?:https?:|ftp:)?//[^\s\]]+)(?:\s+([^\]]*))?\]')
+# A link to one version of a page of a sister project: "w:Spezial:Permanenter Link/123", "w:en:Special:Permalink/123".
+_PERMALINK = re.compile(r':?(w|s|b|q|n|v):(?:([a-z-]{2,12}):)?((?:Spezial:Permanenter Link|Special:Permalink)/\d+)')
+_PROJECTS = {'w': 'wikipedia', 's': 'wikisource', 'b': 'wikibooks', 'q': 'wikiquote', 'n': 'wikinews',
+             'v': 'wikiversity'}
+_ENTITY = re.compile(r'&(?:#\d+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);')
+# A catalogue looked up by a number the text shows already ("ISSN 0044-2070"): its address adds nothing.
+_CATALOGUES = re.compile(r'(?:https?:)?//(?:zdb-katalog\.de|d-nb\.info|portal\.dnb\.de|(?:dx\.)?doi\.org)/')
+
+
+# How alike the words of a sentence and of a line are for the line to be that sentence, and how unlike the next
+# line has to be: 1 is the same words in the same order.
+LIKE, UNLIKE = 0.85, 0.7
 
 
 def words(text):
     return tuple(re.findall(r'\w+', text.lower()))
 
 
-def split_params(body):
-    """{name: value} and the positional values of a template's body, nested templates and links kept whole."""
-    parts, depth, cur = [], 0, ''
-    i = 0
-    while i < len(body):
-        two = body[i:i + 2]
-        if two in ('{{', '[['):
-            depth += 1
-            cur += two
-            i += 2
-            continue
-        if two in ('}}', ']]') and depth:
-            depth -= 1
-            cur += two
-            i += 2
-            continue
-        if body[i] == '|' and not depth:
-            parts.append(cur)
-            cur = ''
-        else:
-            cur += body[i]
-        i += 1
-    parts.append(cur)
-    named, positional = {}, []
-    for p in parts:
-        m = re.match(r'\s*([\w -]+?)\s*=(.*)', p, re.S)
-        if m:
-            named[m.group(1).strip().lower()] = m.group(2).strip()
-        else:
-            positional.append(p.strip())
-    return named, positional
+def ref_name(m):
+    """The name of a reference a REF match found, or ''."""
+    name = _REF_NAME.search(m.group(1) or '')
+    return ' '.join(name.group(1).split()) if name else ''
+
+
+def decoded(text):
+    """Character references as MediaWiki reads them: only one that ends with its semicolon. A browser's lenient
+    reading would turn "&param=", "&region=", "&section=" of an address into "¶m=", "®ion=", "§ion="."""
+    return _ENTITY.sub(lambda m: html.unescape(m.group()), text)
 
 
 def plain(text):
     """Wikitext as the page reads: links as their text, no markup, entities decoded."""
-    t = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+    return page_text(text)[0]
+
+
+def unmarked(line):
+    """A line without the apostrophes that mark italic and bold, as MediaWiki reads them (Parser::doQuotes). Of four
+    the first is text. Where one bold mark and one italic mark are left without a partner, a bold mark is an
+    apostrophe beside an italic one: a title in italics that begins or ends with an apostrophe, as "'s Lied" does,
+    keeps it."""
+    pieces = re.split(r"(''+)", line)
+    bold = italic = 0
+    for i in range(1, len(pieces), 2):
+        n = len(pieces[i])
+        if n == 4 or n > 5:
+            pieces[i - 1] += "'" * (1 if n == 4 else n - 5)
+            n = 3 if n == 4 else 5
+            pieces[i] = "'" * n
+        italic += n in (2, 5)
+        bold += n in (3, 5)
+    if bold % 2 and italic % 2:
+        # The one after a word of one letter, else after a longer word, else after a space: MediaWiki's order.
+        single = multi = space = None
+        for i in range(1, len(pieces), 2):
+            if len(pieces[i]) == 3:
+                before = pieces[i - 1]
+                if before[-1:] == ' ':
+                    space = space or i
+                elif before[-2:-1] == ' ':
+                    single = i
+                    break
+                else:
+                    multi = multi or i
+        pieces[(single or multi or space) - 1] += "'"
+    return ''.join(pieces[::2])
+
+
+def page_text(wikitext):
+    """Expanded wikitext as the page reads, and the addresses its links lead to: (text, [address]). A link shows its
+    text; one written "URL" stands for its address, so the address is written there; a bare link is its address."""
+    addresses = []
+
+    def internal(m):
+        target, label = m.group(1).strip(), m.group(2)
+        version = _PERMALINK.fullmatch(target)
+        if version:
+            project, language, title = version.groups()
+            addresses.append('https://%s.%s.org/wiki/%s' % (language or 'de', _PROJECTS[project],
+                                                             title.replace(' ', '_')))
+        return label if label is not None else target.lstrip(':')
+
+    def external(m):
+        address, label = m.group(1), (m.group(2) or '').strip()
+        if address.startswith('//'):
+            address = 'https:' + address
+        if not label or label == 'URL':
+            return address   # its entities are read with those of the text, once
+        address = decoded(address)
+        if not _CATALOGUES.match(address):
+            addresses.append(address)
+        return label
+
+    t = re.sub(r'<!--.*?(?:-->|\Z)', '', wikitext, flags=re.S)
+    t = _MARKER.sub('', _ERROR.sub(' ', _HIDDEN.sub('', t)))
     t = re.sub(r'<br\s*/?>', ' ', t)
-    t = re.sub(r'<[^>]+>', '', t)
-    t = re.sub(r'\[\[(?:[^|\]]*\|)?([^\]]*)\]\]', r'\1', t)
-    t = re.sub(r'\[(https?://\S+)\s+([^\]]+)\]', r'\2', t)
-    t = re.sub(r'\[(https?://[^\s\]]+)\]', r'\1', t)
-    t = t.replace("'''", '').replace("''", '')
-    return re.sub(r'\s+', ' ', html.unescape(t)).strip()
+    t = re.sub(r'<sup>(\d+)</sup>', lambda m: m.group(1).translate(_SUPERSCRIPT), t)   # the edition: "²1960"
+    t = re.sub(r'</?[A-Za-z][^<>]*>', '', t)   # tags; ">Wort<" is the page's own way to quote
+    t = _LINK.sub(internal, _NO_PAGE.sub('', t))
+    t = _EXTERNAL.sub(external, t)
+    t = '\n'.join(unmarked(line) for line in t.split('\n'))
+    return ' '.join(decoded(t).split()), addresses
 
 
-def date(value):
-    """"2013-12-27" as the page shows it, "27. Dezember 2013"; anything else as written."""
-    m = re.fullmatch(r'(\d{4})-(\d{1,2})(?:-(\d{1,2}))?', value.strip())
-    if not m or not 1 <= int(m.group(2)) <= 12:
-        return value.strip()
-    month = MONTHS[int(m.group(2)) - 1]
-    return ('%d. %s %s' % (int(m.group(3)), month, m.group(1))) if m.group(3) else '%s %s' % (month, m.group(1))
-
-
-def sentence(text):
-    """A piece that ends as a sentence: a full stop added unless it ends with one already."""
-    text = text.strip()
-    return text if not text or text[-1] in '.!?…' else text + '.'
-
-
-def day_month_year(p):
-    day, month, year = p.get('tag', '').rstrip('.'), p.get('monat', ''), p.get('jahr', '')
-    if month.isdigit() and 1 <= int(month) <= 12:
-        month = MONTHS[int(month) - 1]
-    return ' '.join(x for x in ((day + '.') if day else '', month, year) if x)
-
-
-def first(p, *names):
-    return next((plain(p[n]) for n in names if p.get(n)), '')
-
-
-def render(name, body):
-    """The reference a template gives, or None for a template this script does not know."""
-    p, pos = split_params(body)
-    name = name.strip()
-    author = first(p, 'autor', 'auor', 'aautor', 'author')
-    title = first(p, 'titel', 'title')
-    url = first(p, 'url', 'online')
-    accessed = date(first(p, 'zugriff', 'abruf'))
-    if name == 'Internetquelle':
-        head = sentence('%s: %s' % (author, title) if author else title)
-        if p.get('titelerg'):
-            head += ' ' + sentence(plain(p['titelerg']))
-        out = [head]
-        if p.get('werk'):
-            out.append(sentence('In: ' + plain(p['werk'])))
-        tail = ', '.join(x for x in (first(p, 'hrsg'), date(first(p, 'datum')),
-                                     ('Seite ' + first(p, 'seiten')) if p.get('seiten') else '') if x)
-        if tail:
-            out.append(sentence(tail))
-        if url:
-            out.append(url + (', abgerufen am ' + accessed + '.' if accessed else ''))
-        elif accessed:
-            out.append('Abgerufen am %s.' % accessed)
-        return ' '.join(x for x in out if x) if title or url else None
-    if name == 'Literatur':
-        out = [sentence('%s: %s' % (author, title) if author else title)]
-        if p.get('titelerg'):
-            out.append(sentence(plain(p['titelerg'])))
-        if p.get('sammelwerk'):
-            editors = first(p, 'hrsg')
-            out.append(sentence('In: ' + ('%s (Hrsg.): ' % editors if editors else '') + plain(p['sammelwerk'])))
-        for key, label in (('band', 'Band '), ('auflage', '')):
-            if p.get(key):
-                value = plain(p[key])
-                out.append(sentence(label + value if label and value.isdigit() else value))
-        place = ' '.join(x for x in (first(p, 'ort'), first(p, 'jahr')) if x)
-        tail = ', '.join(x for x in (first(p, 'verlag'), place,
-                                     ('ISBN ' + first(p, 'isbn')) if p.get('isbn') else '',
-                                     ('Seite ' + first(p, 'seiten')) if p.get('seiten') else '') if x)
-        if tail:
-            out.append(sentence(tail))
-        if url.startswith('http'):
-            out.append(url)
-        return ' '.join(x for x in out if x) if title else None
-    if name == 'Wikipedia':
-        article = plain(pos[0]) if pos and pos[0] else ''
-        return 'Wikipedia-Artikel „%s“' % article if article else None
-    if name.startswith('Per-'):
-        head = sentence('%s: %s' % (author, title) if author else title)
-        out = [head, sentence('In: ' + name[4:].strip())]
-        when = day_month_year(p) or date(first(p, 'datum'))
-        if when:
-            out.append(sentence(when))
-        if url.startswith('http'):
-            out.append(url + (', abgerufen am ' + accessed + '.' if accessed else ''))
-        return ' '.join(x for x in out if x) if title else None
-    if name.startswith('Ref-'):
-        topic = title or (plain(pos[0]) if pos and pos[0] else '')
-        return '%s: „%s“' % (name[4:].strip(), topic) if topic else None
-    if name == 'GBS':   # a Google Books link: the book and the page, never a search the editor ran
-        book = pos[0] if pos and re.fullmatch(r'[\w-]+', pos[0]) else ''
-        page = pos[1] if len(pos) > 1 and re.fullmatch(r'P[AT]\d+|\d+', pos[1]) else ''
-        if page.isdigit():
-            page = 'PA' + page
-        return ('https://books.google.de/books?id=%s' % book + ('&pg=%s' % page if page else '')) if book else None
-    if name == 'DiB-Projekt Gutenberg-DE':
-        out = [sentence('%s: %s' % (author, title) if author else title)]
-        for key in ('band', 'kapitel'):
-            if p.get(key):
-                out.append(sentence(plain(p[key])))
-        out.append('Projekt Gutenberg-DE' + (' ' + url if url.startswith('http') else '') + '.')
-        return ' '.join(out) if title else None
-    if name.startswith('Lit-'):   # a work cited often, named by the template; its page or column if given
-        where = first(p, 'seite', 'seiten', 'spalte') or (plain(pos[0]) if pos and pos[0] else '')
-        return sentence(name[4:].strip() + (', Seite ' + where if where and where[:1].isdigit() else ''))
-    return None
-
-
-def reference(wikitext, unknown):
-    """A reference's wikitext as text: its templates rendered, the words around them kept."""
-    failed = False
-
-    def one(m):
-        nonlocal failed
-        name, _, body = m.group(1).partition('|')
-        text = render(name, body)
-        if text is None:
-            unknown[name.strip()] += 1
-            failed = True
-            return ''
-        return text
-
-    t = re.sub(r'<!--.*?(?:-->|$)', '', wikitext, flags=re.S)   # a comment, also one the reference leaves open
-    for _ in range(3):   # innermost first: a template inside a parameter
-        t = re.sub(r'\{\{([^{}]*)\}\}', one, t)
-    if '{{' in t or '}}' in t:   # a template this reading cannot take apart, such as one with braces in a value
-        unknown['(not parsed)'] += 1
+def reference(wikitext, page, expander, unknown):
+    """A reference's wikitext as the text of a reference, or None: its templates expanded, the words around them
+    kept, the addresses of its links after it."""
+    try:
+        expanded = expander.expand(wikitext, page)
+        if _ERROR.search(expanded):
+            # The page prints an error there: what the template still shows is a piece of a reference.
+            unknown['(an error on the page)'] += 1
+            return None
+        text, addresses = page_text(expanded)
+    except Unknown as exc:
+        unknown[str(exc)] += 1
         return None
-    t = plain(t)
-    t = re.sub(r'(?<!\.)\.\.(?!\.)', '.', t)    # "Seite 658." and the stop after the template
-    t = re.sub(r'\s*<\s*$', '', t)                 # the start of a tag the line breaks off
-    return None if failed or not t else clean_reference(t)
+    except RecursionError:
+        unknown['(too deep)'] += 1
+        return None
+    text = re.sub(r'(?<!\.)\.\.(?!\.)', '.', text)    # "Seite 658." and the stop after the template
+    text = re.sub(r'([?!])\.(?=\s|$)', r'\1', text)      # a title's own mark and the stop the template adds
+    text = re.sub(r'\s+([.,;])(?=\s|$)', r'\1', text)   # the space a hidden piece of the template leaves
+    text = re.sub(r'\s*<\s*$', '', text)               # the start of a tag the line breaks off
+    return clean_reference(clean(' '.join([text] + [a for a in dict.fromkeys(addresses) if a not in text])))
+
+
+def several(references):
+    """The references of one line as one: each a sentence of its own."""
+    return ''.join(r if not i else (' ' if references[i - 1].endswith(('.', '!', '?')) else '; ') + r
+                   for i, r in enumerate(references))
+
+
+def _line_references(line):
+    """The references of a line: (the ones after its last word, all of them), as REF matches."""
+    matches = list(REF.finditer(line))
+    trailing, end = 0, len(line)
+    for m in reversed(matches):
+        if not _ONLY_MARKS.fullmatch(line, m.end(), end):
+            break
+        trailing, end = trailing + 1, m.start()
+    return matches[len(matches) - trailing:], matches
 
 
 def example_lines(text):
-    """(text, [reference wikitext]) of every example line of the German sections of a page."""
-    named = {m.group(1).strip(): m.group(2) for m in REF.finditer(text) if m.group(1) and m.group(2)}
+    """(wikitext of the sentence, [reference wikitext]) of every example line of the German sections of a page that
+    gives a source. The references are the ones after the sentence, in their order. A quotation of several lines,
+    verse or a dialogue, has its reference after its last line: the lines that follow an example deeper, with no
+    number of a sense, continue it, and the first of them that ends with a reference gives it to the example, whose
+    sentence in the extract is the first line. Where no reference ends a line, the last one of the first line, as
+    the extract takes it: one in the middle of a sentence is a note on a word of it."""
+    text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+    text = REF.sub(lambda m: m.group().replace('\n', ' '), text)   # a reference over several lines is one piece
+    named = {}
+    for m in REF.finditer(text):
+        if ref_name(m) and (m.group(2) or '').strip():
+            named.setdefault(ref_name(m), m.group(2))   # the first definition, as the page takes it
     for section in re.split(r'\n== ', text):
         if '{{Sprache|Deutsch}}' not in section.split('\n', 1)[0]:
             continue
-        for block in re.findall(r'\{\{Beispiele\}\}\n(.*?)(?=\n\{\{|\n=|$)', section, re.S):
-            for line in block.split('\n'):
-                if not line.startswith(':'):
-                    continue
-                refs = [m.group(2) if m.group(2) is not None else named.get((m.group(3) or '').strip(), '')
-                        for m in REF.finditer(line)]
-                body = re.sub(r'^:\[[^\]]*\]\s*', '', line)
-                body = REF.sub(' ', body)
-                body = re.sub(r'\{\{[^{}]*\}\}', ' ', body)
-                yield plain(body), [r for r in refs if r.strip()]
+        examples, lines = False, []
+        for line in section.split('\n'):
+            if _HEADING.fullmatch(line):
+                # The examples run to the next heading of the entry: a template alone on its line.
+                examples = line.strip() == '{{Beispiele}}'
+            if examples and line.startswith(':'):
+                lines.append(line)
+        for n, line in enumerate(lines):
+            found, every = _line_references(line)
+            if not found:
+                depth = _DEPTH.match(line).end()
+                for later in lines[n + 1:]:
+                    if _DEPTH.match(later).end() <= depth or _NUMBERED.match(later):
+                        break
+                    found = _line_references(later)[0]
+                    if found:
+                        break
+            refs = [m.group(2) if (m.group(2) or '').strip() else named.get(ref_name(m), '')
+                    for m in found or every[-1:]]
+            refs = [r for r in refs if r.strip()]
+            if refs:
+                yield REF.sub(' ', re.sub(r'^:+\s*(?:\[[^\]]*\]\s*)?', '', line)), refs
+
+
+def sentence(wikitext, page, expander):
+    """The sentence of an example line as the page reads. A template the sentence is written with is expanded
+    ({{L|dass|daß}} reads "daß"); one this reading does not know is left out."""
+    try:
+        return plain(expander.expand(wikitext, page))
+    except (Unknown, RecursionError):
+        return plain(re.sub(r'\{\{[^{}]*\}\}', ' ', wikitext))
+
+
+def matched(lines, sentences, page, expander):
+    """(sentence, [reference wikitext]) for the sentences of the extract that the example lines of their page give:
+    `lines` as example_lines() yields them, `sentences` the texts of the extract.
+
+    A line is a sentence when both have the same words. What is left after that is paired by likeness: the extract
+    writes H<sub>2</sub>O as "H₂O" and drops what stands between > and <, so the words differ a little. A sentence
+    takes the line that is like it and like no other sentence, and only when no second line comes close."""
+    by_words = collections.defaultdict(set)
+    for t in sentences:
+        by_words[words(t)].add(t)
+    taken, left = set(), []
+    for wikitext, refs in lines:
+        text = sentence(wikitext, page, expander)
+        same = by_words.get(words(text))
+        if same:
+            # A page may give a sentence twice, with other marks: each line is its own sentence then.
+            for t in sorted({clean(text)} & same or same):
+                taken.add(t)
+                yield t, refs
+        else:
+            left.append((words(text), refs))
+    for t in sorted(set(sentences) - taken):
+        scores = sorted(((difflib.SequenceMatcher(None, words(t), w, autojunk=False).ratio(), i)
+                         for i, (w, _) in enumerate(left)), reverse=True)
+        if scores and scores[0][0] >= LIKE and (len(scores) == 1 or scores[1][0] < UNLIKE):
+            yield t, left[scores[0][1]][1]
 
 
 def main():
     extract = next(s for s in SOURCES if s['key'] == 'dewikt')
-    lost = {}   # (page, words) -> the sentence as the extract gives it, for sentences with no usable reference
+    # page -> the sentences as the extract gives them, for those whose reference it lost or damaged
+    wanted = collections.defaultdict(set)
     with gzip.open(HERE / extract['path'], 'rt', encoding='utf-8') as f:
         for line in f:
             o = json.loads(line)
             for s in o.get('senses') or ():
                 for e in s.get('examples') or ():
-                    t = clean(e.get('text'))
-                    if t and not clean_reference(clean(e.get('ref')) or None):
-                        lost[(o['word'], words(t))] = t
-    rows, unknown, counts = {}, collections.Counter(), collections.Counter()
+                    t, ref = clean(e.get('text')), clean(e.get('ref'))
+                    if t and (is_damaged(ref) or not clean_reference(ref or None)):
+                        wanted[o['word']].add(t)
+    pages, lines = {}, {}
     with bz2.open(DUMP, 'rb') as f:
         for _, el in ET.iterparse(f):
             if not el.tag.endswith('}page'):
                 continue
             ns = el.tag[:-4]
-            title, text = el.findtext(ns + 'title'), el.findtext('.//' + ns + 'text') or ''
-            if el.findtext(ns + 'ns') == '0' and '{{Sprache|Deutsch}}' in text:
-                for body, refs in example_lines(text):
-                    t = lost.get((title, words(body)))
-                    if not t or not refs:
-                        continue
-                    ref = reference(refs[0], unknown)
-                    counts['rendered' if ref else 'left out'] += 1
-                    if ref:
-                        rows.setdefault(hashlib.sha256(t.encode('utf-8')).hexdigest(), (title, ref))
+            space, title, text = el.findtext(ns + 'ns'), el.findtext(ns + 'title'), el.findtext('.//' + ns + 'text') or ''
+            if space in ('10', '828'):   # the templates and modules the references are written with
+                pages[title] = text
+            elif space == '0' and title in wanted and '{{Sprache|Deutsch}}' in text:
+                lines[title] = list(example_lines(text))
             el.clear()
+    rows, unknown, counts = render(lines, wanted, Expander(pages))
     with open(OUT, 'w', encoding='utf-8', newline='') as f:
         w = csv.writer(f, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_NONE, quotechar=None)
         w.writerow(('sha256', 'page', 'reference'))
-        for h in sorted(rows):
-            w.writerow((h,) + rows[h])
-    print('%s: %d references; %s; templates left out: %s' % (OUT.name, len(rows), dict(counts),
-                                                             ', '.join('%s %d' % kv for kv in unknown.most_common(8))))
+        for key in sorted(rows):
+            w.writerow(key + (rows[key],))
+    print('%s: %d rows; %s; not written: %s' % (OUT.name, len(rows), dict(counts),
+                                                ', '.join('%s %d' % kv for kv in unknown.most_common(8)) or 'nothing'))
+
+
+def render(lines, wanted, expander):
+    """The rows of the list: {(sha256 of the sentence, page): reference or '-'}, what could not be written and why,
+    and the counts. `lines` are the example lines of each page, `wanted` the sentences to find on it."""
+    rows, unknown, counts = {}, collections.Counter(), collections.Counter()
+    for title in sorted(lines):
+        for t, refs in matched(lines[title], wanted[title], title, expander):
+            rendered = [reference(r, title, expander, unknown) for r in refs]
+            # Every source the line gives, or none: half of them would read as the whole.
+            ref = clean_reference(several(rendered)) if all(rendered) else None
+            key = (hashlib.sha256(t.encode('utf-8')).hexdigest(), title)
+            if key not in rows:
+                rows[key] = ref or '-'
+                counts['rendered' if ref else 'left out'] += 1
+            elif rows[key] != (ref or '-'):
+                counts['given twice on a page with another reference, the first taken'] += 1
+    return rows, unknown, counts
 
 
 if __name__ == '__main__':
