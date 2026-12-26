@@ -31,8 +31,8 @@ OUT = os.path.join(HERE, 'out', 'dict.sqlite')
 SOURCE_DIR = os.path.join(HERE, 'out', 'sources')
 sys.path.insert(0, HERE)  # trusted sibling modules under python -I
 from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, check_sources, file_sha256, government_query,
-                           json_bytes, opening, quote_path, read_removed, readonly, release_name, sentence_hash,
-                           write_member)
+                           inline_attribution, json_bytes, opening, quote_path, read_removed, readonly, release_name,
+                           sentence_hash, write_member)
 
 SOURCES = [
     {'key': 'dewikt', 'name': 'German Wiktionary (de.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
@@ -66,9 +66,9 @@ ATTRIBUTION = (
     'dict.ki selected and combined the entries, ranked them by frequency, and had language models write some glosses, '
     'translations, prepositions and cases and the order of homonyms. Quotations among the examples remain subject to '
     'the rights of their authors. The Wiktionary pages of each entry and the reference of each quotation are listed '
-    'in the sources index of this release (meta.sources_url). This database is an adaptation of those works and is '
-    'shared under CC BY-SA 4.0, as is and without warranty. Wiktionary is a trademark of the Wikimedia Foundation; '
-    'dict.ki is not affiliated with it.'
+    'in the sources index of this release: the page meta.sources_url followed by the entry id. This database is an '
+    'adaptation of those works and is shared under CC BY-SA 4.0, as is and without warranty. Wiktionary is a '
+    'trademark of the Wikimedia Foundation; dict.ki is not affiliated with it.'
 )
 
 SCHEMA = """
@@ -1964,6 +1964,10 @@ def source_record(e, db, gov_sql, lookup, stats):
         if ref:
             item['r'] = ref
             stats[counter + '_with_ref'] += 1
+        elif inline_attribution(text):
+            # The author or work the sentence names itself, which the opening would cut off.
+            item['ia'] = inline_attribution(text)
+            stats[counter + '_with_inline_attribution'] += 1
         return item
 
     record = {'w': e.lemma, 'p': e.pos, 'pg': pages}
@@ -1998,8 +2002,9 @@ def source_record(e, db, gov_sql, lookup, stats):
 
 
 def write_sources(entries, lookup, out_dir):
-    stats = dict(entries=len(entries), examples=0, examples_with_ref=0, government_examples=0,
-                 government_examples_with_ref=0, government_examples_ai=0, sentences_without_source=0, total_bytes=0)
+    stats = dict(entries=len(entries), examples=0, examples_with_ref=0, examples_with_inline_attribution=0,
+                 government_examples=0, government_examples_with_ref=0, government_examples_with_inline_attribution=0,
+                 government_examples_ai=0, sentences_without_source=0, total_bytes=0)
     directory = out_dir / 'sources'
     directory.mkdir(exist_ok=True)
     db = readonly(out_dir / 'dict.sqlite')
@@ -2223,7 +2228,8 @@ def build_database(out_dir, release):
     # index of one (DictionaryDB.release), and the archive for the App Store refuses it.
     meta['release'] = release or ''
     if release:
-        meta['sources_url'] = 'https://mobiusprompt.com/dict.ki/sources/%s/' % release
+        # The page of an entry is this address followed by its id; the folder of the release itself is not listed.
+        meta['sources_url'] = 'https://mobiusprompt.com/dict.ki/sources/#%s/' % release
     db.executemany('INSERT INTO meta VALUES (?,?)', sorted(meta.items()))
     db.commit()
     log('vacuum / analyze ...')

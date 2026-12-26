@@ -10,6 +10,7 @@ import csv, functools, glob, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from build_dict import SOURCES, clean, norm_de, read_jsonl_gz
+from sources_index import names_a_source
 
 CYR = re.compile('[а-яёА-ЯЁ]')
 PATTERN = re.compile(r'^(?:[a-zäöüß]+ \+ (?:Akkusativ|Dativ|Genitiv)|\+ (?:Akkusativ|Dativ|Genitiv)|\+ Dativ \+ Akkusativ|zu \+ Infinitiv)$')
@@ -79,19 +80,14 @@ def quotation_keys():
             for page in read_jsonl_gz(os.path.join(HERE, '..', source['path'])):
                 for sense in page.get('senses') or ():
                     for ex in sense.get('examples') or ():
-                        if clean(ex.get('ref')) and ex.get('text'):
+                        # The English Wiktionary marks a quotation as such even where it keeps no reference.
+                        if (clean(ex.get('ref')) or ex.get('type') == 'quotation') and ex.get('text'):
                             keys.add(norm_de(clean(ex['text'])))
     return keys
 
 
-# A sentence that names its author, work or publication in brackets at the end is a quotation too, even where
-# Wiktionary gives no reference: "… (Bertolt Brecht)", "… (aus: SPIEGEL ONLINE, …)", "… (Lied)".
-ATTRIBUTED = re.compile(r'\((?:[^()]*\b(?:von|nach|aus|Zitat|Buchtitel|Lied|Song|Film|Roman)\b[^()]*|'
-                        r'[A-ZÄÖÜ][a-zäöüß]+(?: [A-ZÄÖÜ]\.)*(?: [A-ZÄÖÜ][a-zäöüß\-]+)+)\)\s*$')
-
-
 def is_quotation(text, keys):
-    return norm_de(clean(text)) in keys or bool(ATTRIBUTED.search(clean(text)))
+    return norm_de(clean(text)) in keys or names_a_source(clean(text))
 
 
 def write_tsv(name, header, rows):

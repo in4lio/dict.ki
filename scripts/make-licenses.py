@@ -26,6 +26,7 @@ Store passes it, requires those full texts.
 The checkouts folder defaults to .xcbuild-app/SourcePackages/checkouts, then .xcbuild-sim/SourcePackages/checkouts.
 """
 
+import hashlib
 import json
 import os
 import pathlib
@@ -101,7 +102,8 @@ NLOHMANN_ABSEIL_NOTE = ("The code JSON for Modern C++ takes from Google Abseil (
 THIRD_PARTY = ROOT / "scripts/third-party"
 # The full upstream notices of the ones kept here without their e-mail address, and the address pattern they differ by.
 FULL_THIRD_PARTY = ROOT / "private/third-party"
-WITH_ADDRESS = {"fastermath-NOTICE"}
+# SHA-256 of each reviewed full text: only that very text goes into the app.
+WITH_ADDRESS = {"fastermath-NOTICE": "3dc874a8bb0fdecb79d69c03310e77517a637678e513090b87e8b73afbc66dd3"}
 ADDRESS = re.compile(r" <[^<>@\s]+@[^<>\s]+>")
 MATH = "Source/Cmlx/mlx/mlx/backend/cpu/simd/math.h"
 # MLX says that fastermath and the NEON math took their algorithms and constants from Cephes.
@@ -217,8 +219,9 @@ def third_party_text(file_name):
             stop(f"{full.relative_to(ROOT)} is missing: a release ships the notice with its author's address, as upstream has it")
         return text
     full_text = read(full)
-    if full_text == text or ADDRESS.sub("", full_text) != text:
-        stop(f"{full.relative_to(ROOT)} is not scripts/third-party/{file_name} with the author's address")
+    if (hashlib.sha256(full_text.encode()).hexdigest() != WITH_ADDRESS[file_name]
+            or ADDRESS.sub("", full_text, count=1) != text):
+        stop(f"{full.relative_to(ROOT)} is not the reviewed full text of scripts/third-party/{file_name}")
     return full_text
 
 

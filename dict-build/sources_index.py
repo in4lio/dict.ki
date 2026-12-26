@@ -19,8 +19,9 @@ distributed under the same licence, without warranty. Quotations remain subject 
 
 
 def release_name(value):
-    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}(?:\.[1-9][0-9]*)?', value):
-        raise ValueError('expected YYYY-MM-DD or YYYY-MM-DD.N')
+    # One contract everywhere: the app, the page, the deploy and the App Store archive read N as 1 to 99.
+    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}(?:\.[1-9][0-9]?)?', value):
+        raise ValueError('expected YYYY-MM-DD or YYYY-MM-DD.N, N from 1 to 99')
     datetime.date.fromisoformat(value[:10])
     return value
 
@@ -49,6 +50,48 @@ def read_removed(path=HERE / 'removed.tsv'):
             datetime.date.fromisoformat(fields[1])
             hashes.add(fields[0].lower())
     return hashes
+
+
+# A sentence can name its author, work or publication itself, at its end: "„…“ (Goethe)", "… (Wilhelm Busch, Aphorismen
+# und Reime)", "… – Johann Christoph Gottsched", "… (aus: SPIEGEL ONLINE, …)". Wiktionary then often gives no ref.
+_SOURCE_WORDS = r'\b(?:von|nach|aus|Zitat|Buchtitel|Titel|Lied|Liedtext|Song|Film|Filmtitel|Roman|Gedicht)\b'
+_NAME = r'[A-ZÄÖÜ][a-zäöüß\-]+(?: (?:[A-ZÄÖÜ]\.|von|van|de|der|zu))*(?: [A-ZÄÖÜ][a-zäöüß\-]+)+'
+_BRACKET = re.compile(r'(["“”»«]|[–—-])?\s*_?\(([^()]{2,160})\)\s*[.!?]?\s*$')
+_DASH = re.compile(r'["“”»«]\s*[–—-]\s+([A-ZÄÖÜ][^()–—?!.]{2,80}?)\s*$')
+_SITE = r'(?:https?://)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:de|at|ch|com|org|net|eu|info)(?:/\S*)?'
+_GRAMMAR = {'Maskulinum', 'Femininum', 'Neutrum', 'Plural', 'Singular', 'Nominativ', 'Genitiv', 'Dativ', 'Akkusativ'}
+_LEADING_REF = re.compile(r'^\d{3,4}(?: CE)?[,:] ')
+
+
+def inline_attribution(text):
+    """The author, work or publication a sentence names at its end, or None. Shown on the sources page as named in
+    the example, so it must read as one: a bracket with a word such as "aus" or "Lied", a site, a full name, or a
+    comma between capitals ("Goethe, Faust I"); a single word only after a closing quotation mark or a dash ("„…“
+    (Goethe)"); or a capitalised name after a closing quotation mark and a dash ("„…“ – Gottsched"), never a reply
+    in a dialogue ("Kommst du? — Nein, ich kann nicht.")."""
+    m = _BRACKET.search(text)
+    if m:
+        mark, inner = m.group(1), m.group(2).strip()
+        if '=' in inner or ';' in inner or inner.endswith('…') or inner in _GRAMMAR:   # notes, not sources
+            return None
+        if (re.search(_SOURCE_WORDS, inner) or re.fullmatch(_NAME, inner) or re.fullmatch(_SITE, inner)
+                or (re.match(r'[A-ZÄÖÜ][^,]*, [A-ZÄÖÜ"„»“]', inner) and not inner.endswith('.'))
+                or (mark and re.fullmatch(r'[A-ZÄÖÜ][a-zäöüß\-]{2,}', inner))):
+            return inner
+        return None
+    m = _DASH.search(text)
+    tail = m.group(1).strip() if m else ''
+    if re.fullmatch(_NAME, tail) or re.fullmatch(r'[A-ZÄÖÜ][a-zäöüß\-]{2,}', tail) or re.search(_SOURCE_WORDS, tail):
+        return tail
+    return None
+
+
+def names_a_source(text):
+    """Broader than inline_attribution, for keeping the model's translations of quotations private: any capitalised
+    word in brackets at the end, or a reference written in place of the sentence ("1545, Martin Luther, …"). A wrong
+    hit only keeps a translation out of the public repository."""
+    return bool(inline_attribution(text) or _LEADING_REF.match(text)
+                or re.search(r'\(([A-ZÄÖÜ][^()]{1,160})\)\s*[.!?]?\s*$', text))
 
 
 def quote_path(name):
@@ -84,16 +127,41 @@ def government_query(db):
     return 'SELECT ord, pattern, example_de, %s FROM government WHERE entry_id = ? ORDER BY ord' % ai
 
 
-def check_sentence(item, text, where, model=False):
+LANGS = ('de', 'en', 'ru')
+
+
+def is_int(value, wanted):
+    return type(value) is int and value == wanted   # True == 1 in Python, not on the page
+
+
+def check_sentence(item, text, where, model=False, keys=frozenset({'s', 'h', 'f', 'g', 'r', 'ia', 'ai'})):
+    # Every key the page reads, with its type: an index that passes here renders.
+    if not isinstance(item, dict) or set(item) - keys:
+        raise ValueError('%s: unexpected keys' % where)
     if item.get('h') != sentence_hash(text)[:16]:
         raise ValueError('%s: sentence hash differs' % where)
     if item.get('s') != opening(text):
         raise ValueError('%s: opening does not match' % where)
+    if item.get('ia') != (inline_attribution(text) if 'r' not in item and not model else None):
+        raise ValueError('%s: the attribution in the sentence is not as the sentence has it' % where)
     if model:
-        if item.get('ai') != 1 or any(k in item for k in ('f', 'g', 'r')):
+        if not is_int(item.get('ai'), 1) or any(k in item for k in ('f', 'g', 'r')):
             raise ValueError('%s: incorrect model attribution' % where)
-    elif 'ai' in item or not isinstance(item.get('f'), list) or not item['f'] or len(item.get('g', '')) > 120:
+        return
+    f, g, r = item.get('f'), item.get('g', ''), item.get('r', '')
+    if ('ai' in item or not isinstance(f, list) or not f or not all(x in LANGS for x in f) or len(set(f)) != len(f)
+            or not isinstance(g, str) or len(g) > 120 or not isinstance(r, str) or ('r' in item and not r)):
         raise ValueError('%s: invalid sources or gloss' % where)
+
+
+def check_record(record, where):
+    pages = record.get('pg')
+    if (not isinstance(record, dict) or set(record) - {'w', 'p', 'pg', 'x', 'gv', 'xp'} or not isinstance(pages, dict)
+            or set(pages) - set(LANGS)
+            or not all(isinstance(v, list) and v and all(isinstance(t, str) and t for t in v) for v in pages.values())
+            or not all(isinstance(record.get(k, []), list) for k in ('x', 'gv', 'xp'))
+            or not all(isinstance(t, str) and t for t in record.get('xp', []))):
+        raise ValueError('%s: malformed record' % where)
 
 
 def check_sources(db_path, source_dir, on_chunk=None):
@@ -106,12 +174,16 @@ def check_sources(db_path, source_dir, on_chunk=None):
         for part, name in enumerate(CHUNKS):
             raw = (Path(source_dir) / name).read_bytes()
             data = json.loads(raw)
-            if data['v'] != 1:
-                raise ValueError('%s: unknown version' % name)
+            if not isinstance(data, dict) or set(data) != {'v', 'e'} or not is_int(data['v'], 1) \
+                    or not isinstance(data['e'], dict):
+                raise ValueError('%s: not a chunk of version 1' % name)
             for key, record in data['e'].items():
+                if not re.fullmatch('[1-9][0-9]*', key) or not isinstance(record, dict):
+                    raise ValueError('%s: malformed entry %r' % (name, key))
                 i = int(key)
-                if (i - 1) % SOURCE_PARTS != part or pending.pop(i, None) != (record['w'], record['p']):
+                if (i - 1) % SOURCE_PARTS != part or pending.pop(i, None) != (record.get('w'), record.get('p')):
                     raise ValueError('%s: unexpected entry %s' % (name, key))
+                check_record(record, 'entry %s' % key)
                 examples = db.execute('SELECT de FROM example WHERE entry_id = ? ORDER BY ord', (i,)).fetchall()
                 gov = db.execute(gov_sql, (i,)).fetchall()
                 if len(record.get('x', [])) != len(examples) or len(record.get('gv', [])) != len(gov):
@@ -121,10 +193,10 @@ def check_sources(db_path, source_dir, on_chunk=None):
                 for n, (_, pattern, text, ai) in enumerate(gov):
                     item = record['gv'][n]
                     where = 'entry %s government %d' % (key, n + 1)
-                    if item.get('pt') != pattern or (not text and item != {'pt': pattern}):
+                    if not isinstance(item, dict) or item.get('pt') != pattern or (not text and item != {'pt': pattern}):
                         raise ValueError('%s: unexpected pattern or example' % where)
                     if text:
-                        check_sentence(item, text, where, ai == 1)
+                        check_sentence(item, text, where, ai == 1, keys={'pt', 's', 'h', 'f', 'g', 'r', 'ia', 'ai'})
                 counts['examples'] += len(examples)
                 counts['government'] += len(gov)
             if on_chunk:

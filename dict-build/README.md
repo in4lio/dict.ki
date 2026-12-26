@@ -29,6 +29,12 @@ parts of speech, patterns, row counts, model flags and sentence hashes. For the 
 pass `--release 2026-12-11` and the pinned shipped database. This is the only supported database
 without `meta.release`. Record both printed SHA-256 values.
 
+Each sentence in the index keeps its first six words, the Wiktionary pages it came from, its gloss and
+Wiktionary's reference (`r`). Where Wiktionary has no reference but the sentence names its author or work
+at its end, as in "„…“ (Goethe)", the index keeps that name (`ia`), which the opening would cut off.
+`sources_index.inline_attribution` decides this. A broader rule, `names_a_source`, keeps the model's
+translations of such sentences out of this repository, in `private/dict-build/ai/*-quotes.tsv`.
+
 ## Takedown
 
 1. Add a row to `dict-build/removed.tsv` with the full SHA-256 of the exact German database text
@@ -41,8 +47,12 @@ without `meta.release`. Record both printed SHA-256 values.
    the archive it replaces, checks that the server holds the latter, redoes the redaction from it and requires the
    result to match the new archive byte for byte.
 
+   `--db` takes the database of that release, so that each full hash in the list is checked against a
+   sentence it holds: the index keeps 16 digits only, and a mistyped tail would pass there.
+
    ```sh
    /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \
+       --db DictKI/Resources/dict.sqlite \
        --from dict-build/out/dict-sources-2026-12-11.zip \
        --out dict-build/out/dict-sources-2026-12-11-redacted.zip
    ```

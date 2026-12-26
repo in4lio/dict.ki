@@ -383,6 +383,13 @@ if args.first == "--check-download" {
     exit(ok ? 0 : 1)
 }
 
+// The release a database names, as the link "Sources" and the licences page read it; "none" for a development build.
+// Usage: dicteval --release <dict.sqlite>
+if args.first == "--release", args.count == 2 {
+    print((try DictionaryDB(path: args[1])).release ?? "none")
+    exit(0)
+}
+
 // Self-check of the word trainer: its schedule, its sessions and the files of word sets, the ones the app ships with
 // or others. A folder stands for the files of sets in it.
 // Usage: dicteval --check-trainer <file or folder of sets>...

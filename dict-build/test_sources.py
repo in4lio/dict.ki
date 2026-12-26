@@ -123,8 +123,16 @@ class SourcesTest(unittest.TestCase):
         removed = root / 'removed.tsv'
         h = sentence_hash(TEXT)
         removed.write_text(HEADER + h + '\t2026-12-26\ttest\n')
-        redact = (tool, '--redact', removed, '--from')
+        # A full hash whose first 16 digits match but whose tail is mistyped is refused against the database.
+        typo = root / 'typo.tsv'
+        typo.write_text(HEADER + h[:16] + '0' * 48 + '\t2026-12-26\ttest\n')
+        self.cli(tool, '--redact', typo, '--db', db, '--from', out / 'a.zip', '--out', out / 'x.zip',
+                 error='not the SHA-256')
+        self.cli(tool, '--redact', removed, '--from', out / 'a.zip', '--out', out / 'x.zip', error='requires')
+        redact = (tool, '--redact', removed, '--db', db, '--from')
         self.cli(*redact, out / 'a.zip', '--out', out / 'b.zip')
+        self.cli(tool, '--redact', removed, '--replay', '--from', out / 'a.zip', '--out', out / 'r.zip')
+        self.assertEqual((out / 'b.zip').read_bytes(), (out / 'r.zip').read_bytes())
         self.cli(*redact, out / 'b.zip', '--out', out / 'c.zip', error='nothing new')
         self.assertFalse((out / 'c.zip').exists())
         with zipfile.ZipFile(out / 'b.zip') as archive:

@@ -13,7 +13,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sources_index import (CHUNKS, SOURCE_FOOTER, check_sources, file_sha256, json_bytes, read_removed,
-                           readonly, release_name, write_member)
+                           readonly, release_name, sentence_hash, write_member)
 
 # The one database shipped before meta.release, pinned in scripts/archive-for-app-store.sh.
 SHIPPED = ('2026-12-11', 'eb2bed1e774cf39b709eb6cddf69e063d0848e9b41949e6fb0dfb07cf2c98508')
@@ -98,6 +98,17 @@ def redact_chunk(raw, requested, previous, matched, seen):
     return json_bytes(data) if changed else raw
 
 
+def check_full_hashes(db_path, removed_path):
+    # The index keeps 16 digits; a mistyped tail would pass there and miss the sentence in the next build.
+    wanted = read_removed(removed_path)
+    with closing(readonly(db_path)) as db:
+        found = {sentence_hash(t) for (t,) in db.execute(
+            'SELECT de FROM example UNION SELECT example_de FROM government WHERE example_de IS NOT NULL')}
+    missing = sorted(wanted - found)
+    if missing:
+        raise ValueError('not the SHA-256 of a sentence of this database: ' + ', '.join(h[:16] + '…' for h in missing))
+
+
 def redact(archive, old_path, removed_path):
     removed = read_removed(removed_path)
     with zipfile.ZipFile(old_path) as old:
@@ -133,14 +144,16 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--release', type=release_name, metavar='YYYY-MM-DD[.N]')
     mode.add_argument('--redact', type=Path, metavar='REMOVED.tsv')
-    parser.add_argument('--db', type=Path)
+    parser.add_argument('--db', type=Path, help='with --redact: the database of the release, to check each full hash')
+    parser.add_argument('--replay', action='store_true',
+                        help='with --redact: redo a checked redaction without the database (the deploy script)')
     parser.add_argument('--sources', type=Path)
     parser.add_argument('--from', dest='existing', type=Path, metavar='ZIP')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     if args.redact:
-        if not args.existing or args.db or args.sources:
-            parser.error('--redact requires --from and --out only')
+        if not args.existing or args.sources or bool(args.db) == args.replay:
+            parser.error('--redact requires --from, --out, and --db (or --replay)')
     elif args.existing or not args.db or not args.sources:
         parser.error('packaging requires --db and --sources')
     for path in (args.existing, args.redact, args.db):
@@ -153,10 +166,13 @@ def main():
             tmp = Path(stage) / 'release.zip'
             with zipfile.ZipFile(tmp, 'w') as archive:
                 if args.redact:
+                    if args.db:
+                        check_full_hashes(args.db, args.redact)
                     manifest = redact(archive, args.existing, args.redact)
                 else:
                     manifest = package(archive, args.release, args.db, args.sources)
-                data = json_bytes(manifest)
+                # With its newline, as the server keeps it: the hash printed below is the hash of the file served.
+                data = json_bytes(manifest) + b'\n'
                 write_member(archive, manifest['release'] + '/manifest.json', data)
             tmp.replace(args.out)
         print('Archive SHA-256:', file_sha256(args.out))

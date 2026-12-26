@@ -118,6 +118,7 @@ import io
 import json
 import os
 import re
+import urllib.parse
 import sqlite3
 import stat
 import sys
@@ -878,6 +879,18 @@ def read_level(folder):
     return level
 
 
+def https_url(text):
+    """An https address with a host name of real labels: no user, no port tricks, no spaces."""
+    try:
+        url = urllib.parse.urlsplit(text)
+        host, port = url.hostname or '', url.port
+    except ValueError:
+        return False
+    label = r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
+    return (url.scheme == 'https' and not url.username and port is None and not re.search(r'\s', text)
+            and bool(re.fullmatch(r'%s(?:\.%s)+' % (label, label), host)))
+
+
 def read_licence(folder):
     """The licence of the sets of a folder from its licence.txt, {"name", "url", "text"}, or None without that file."""
     path = os.path.join(folder, 'licence.txt')
@@ -894,7 +907,7 @@ def read_licence(folder):
         if not colon or key.strip() not in ('name', 'url', 'text') or key.strip() in licence or not value.strip():
             sys.exit('%s: expected the lines "name: ...", "url: ..." and "text: ...", each once' % os.path.relpath(path, REPO))
         licence[key.strip()] = value.strip()
-    if len(licence) != 3 or not re.fullmatch(r'https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/\S*)?', licence['url']):
+    if len(licence) != 3 or not https_url(licence['url']):
         sys.exit('%s: expected the lines "name: ...", "url: https://..." and "text: ..."' % os.path.relpath(path, REPO))
     return licence
 

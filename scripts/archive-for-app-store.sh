@@ -51,60 +51,64 @@ case $(sqlite3 -readonly $RES/dict.sqlite "SELECT count(*) || ':' || ifnull(max(
 esac
 [[ $RELEASE =~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[1-9][0-9]?)?$' ]] || fail "meta.release of $RES/dict.sqlite is not a release name: $RELEASE"
 SOURCES=https://mobiusprompt.com/dict.ki/sources
-ENTRIES=$(sqlite3 -readonly $RES/dict.sqlite "SELECT count(*) FROM entry")
 sources=$(mktemp -d)
 fetch() { curl -fsS --compressed --max-time 60 "$@"; }
 fetch -o $sources/manifest.json "$SOURCES/$RELEASE/manifest.json" ||
   { rm -rf $sources; fail "the sources of release $RELEASE are not on the website ($SOURCES/$RELEASE/manifest.json)"; }
 fetch -o $sources/page.html "$SOURCES/" && fetch -o $sources/sources.js "$SOURCES/sources.js" ||
   { rm -rf $sources; fail "the sources page or its script does not load from $SOURCES/"; }
-# Every file of the release is fetched and checked against the manifest: about 90 MB, a minute or two.
-/usr/bin/python3 -I - list $sources "$RELEASE" "$RELEASED_DB" "$ENTRIES" "$SOURCES" <<'PY' > $sources/files.cfg ||
+# The page and its script must be the reviewed ones in private/site, byte for byte. Every file of the release is fetched
+# and checked against the manifest, then entry by entry against this database with the packer's own check
+# (dict-build/sources_index.py): about 90 MB, a minute or two.
+for f in index.html sources.js; do
+  cmp -s private/site/dict.ki/sources/$f $sources/${${f/index.html/page.html}} ||
+    { rm -rf $sources; fail "the sources page on the website is not private/site/dict.ki/sources/$f: deploy the pages (private/server/deploy-site.sh)"; }
+done
+/usr/bin/python3 -I - list $sources "$RELEASE" "$RELEASED_DB" "$SOURCES" <<'PY' > $sources/files.cfg ||
 import json, re, sys
-_, folder, release, db, entries, base = sys.argv[1:]
+_, folder, release, db, base = sys.argv[1:]
 manifest = json.load(open(f"{folder}/manifest.json", encoding="utf-8"))
+def exactly(value, wanted): return type(value) is type(wanted) and value == wanted   # True is not 1 on the page
 problems = []
-if manifest.get("format") != 1: problems.append(f"the manifest is in format {manifest.get('format')!r}, this script knows 1")
-if manifest.get("release") != release: problems.append(f"the manifest names release {manifest.get('release')!r}")
-if manifest.get("db_sha256") != db: problems.append("the manifest names another database")
+if not isinstance(manifest, dict): sys.exit("archive: sources: the manifest is not an object")
+if not exactly(manifest.get("format"), 1): problems.append(f"the manifest is in format {manifest.get('format')!r}, this script knows 1")
+if not exactly(manifest.get("release"), release): problems.append(f"the manifest names release {manifest.get('release')!r}")
+if not exactly(manifest.get("db_sha256"), db): problems.append("the manifest names another database")
+if manifest.get("redactions") != []:
+    problems.append("the release has redactions, and this database still holds those quotations: build a new release")
 chunks = manifest.get("chunks")
-if not isinstance(chunks, int) or isinstance(chunks, bool) or chunks < 1: problems.append(f"chunks is {chunks!r}")
-elif (manifest.get("counts") or {}).get("entries") != int(entries): problems.append("the manifest counts other entries than the database has")
+if type(chunks) is not int or chunks < 1: problems.append(f"chunks is {chunks!r}")
 else:
-    files = manifest.get("files") or {}
+    files = manifest.get("files") if isinstance(manifest.get("files"), dict) else {}
     want = {"%03d.json" % i for i in range(chunks)} | {"README.txt"}
     if set(files) != want: problems.append("the manifest does not list exactly the files of %d chunks and README.txt" % chunks)
     if not all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in files.values()): problems.append("a hash in the manifest is malformed")
     for name in sorted(want):
-        print(f'url = "{base}/{release}/{name}"\noutput = "{folder}/{name}"')
-page = open(f"{folder}/page.html", encoding="utf-8").read()
-if not re.search(r'<script[^>]+src="sources\.js"', page): problems.append("the page does not load sources.js")
-script = open(f"{folder}/sources.js", encoding="utf-8").read()
-m = re.search(r"const FORMATS = \[([0-9, ]*)\]", script)
-if not m or 1 not in [int(x) for x in m.group(1).replace(" ", "").split(",") if x]: problems.append("sources.js does not read format 1")
+        print(f'url = "{base}/{release}/{name}?v={str(files.get(name, ""))[:16]}"\noutput = "{folder}/{name}"')
 for p in problems: print("archive: sources:", p, file=sys.stderr)
 sys.exit(1 if problems else 0)
 PY
   { rm -rf $sources; fail "the sources on the website are not those of this database (see above)"; }
 fetch --retry 3 --retry-connrefused --fail-early --parallel --parallel-max 4 -K $sources/files.cfg ||
   { rm -rf $sources; fail "a file of the sources of release $RELEASE does not load"; }
-/usr/bin/python3 -I - check $sources <<'PY' || { rm -rf $sources; fail "the sources on the website are damaged (see above)"; }
+/usr/bin/python3 -I - check $sources $RES/dict.sqlite "$PWD/dict-build" <<'PY' || { rm -rf $sources; fail "the sources on the website are damaged or not those of this database (see above)"; }
 import hashlib, json, os, sys
-folder = sys.argv[2]
+_, folder, db, build = sys.argv[1:]
+sys.path.insert(0, build)
+from sources_index import CHUNKS, check_sources
 manifest = json.load(open(f"{folder}/manifest.json", encoding="utf-8"))
-chunks, files, problems, seen = manifest["chunks"], manifest["files"], [], 0
-for name, digest in sorted(files.items()):
-    if not os.path.isfile(f"{folder}/{name}"):
-        problems.append(f"{name} did not load"); continue
-    data = open(f"{folder}/{name}", "rb").read()
-    if hashlib.sha256(data).hexdigest() != digest:
-        problems.append(f"{name} is not the file the manifest names"); continue
-    if name == "README.txt": continue
-    chunk, index = json.loads(data), int(name[:3])
-    if chunk.get("v") != 1 or not isinstance(chunk.get("e"), dict): problems.append(f"{name} is not a chunk of format 1"); continue
-    if any((int(k) - 1) % chunks != index for k in chunk["e"]): problems.append(f"{name} holds entries of another chunk")
-    seen += len(chunk["e"])
-if seen != manifest["counts"]["entries"]: problems.append(f"the chunks hold {seen} entries, the manifest counts {manifest['counts']['entries']}")
+problems = []
+if manifest["chunks"] != len(CHUNKS): problems.append(f"chunks is {manifest['chunks']}, the packer cuts {len(CHUNKS)}")
+for name, digest in sorted(manifest["files"].items()):
+    path = f"{folder}/{name}"
+    if not os.path.isfile(path): problems.append(f"{name} did not load")
+    elif hashlib.sha256(open(path, "rb").read()).hexdigest() != digest: problems.append(f"{name} is not the file the manifest names")
+if not problems:
+    try:
+        counts = check_sources(db, folder)
+        if counts != manifest.get("counts"): problems.append(f"the manifest counts {manifest.get('counts')}, the database {counts}")
+    except Exception as error:
+        problems.append(f"not the index of this database: {error}")
 for p in problems: print("archive: sources:", p, file=sys.stderr)
 sys.exit(1 if problems else 0)
 PY
