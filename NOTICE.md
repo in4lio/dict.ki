@@ -33,8 +33,9 @@ CC BY-SA 4.0. A shorter attribution is stored inside the database (table `meta`)
 Many examples are quotations from books, newspapers and other works that Wiktionary's contributors cited with their
 source. The quotations remain subject to the rights of their authors. Each card in the app has a button "Sources".
 It opens a screen that names the Wiktionary pages the entry is made of and, for every example, where it comes from:
-the Wiktionary, the sense it illustrates and the full reference of a quotation. The screen reads a file inside the app
-and needs no network. The same index is published with the database (`dict-sources-<release>.zip`, built by
+the Wiktionary, the sense it illustrates and the reference of a quotation, where the Wiktionary data has one. Some
+quotations have no reference in that data, and the screen then says that it has none. The screen reads a file inside
+the app and needs no network. The same index is published with the database (`dict-sources-<release>.zip`, built by
 `dict-build/build_dict.py` and `dict-build/sources_release.py`).
 
 Wiktionary is a trademark of the Wikimedia Foundation. dict.ki is not affiliated with or endorsed by the Wikimedia

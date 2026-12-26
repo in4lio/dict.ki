@@ -280,7 +280,7 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 - A page row: the name of the Wiktionary in `footnote`, under it the page title and "authors" as two links in `tint`, each with the small arrow that says it opens the browser. The row falls into a column when it does not fit.
 - An example row: its number in `secondaryInk`, the opening of the sentence in quotation marks in `body`, a `footnote` line with the Wiktionary and the sense, then "Source:" with the reference in `subheadline`. Without a reference the row says so in `footnote`. Where the data keeps the end of the sentence, the row shows it as the end, never as a source. A row of prepositions leads with its pattern in `subheadline` semibold.
 - A sentence a model wrote carries the small sparkles and the words "Written by a language model for dict.ki" in the `model` colour.
-- An expression whose translation comes from another entry is a row in `tint` with a chevron. It opens that entry's sources one page deeper.
+- An expression that has a dictionary entry of its own is a row in `tint` with a chevron. It opens that entry's sources one page deeper. A `footnote` line above the rows says only that: the translation on the card may be a model's.
 - A long press on an example, a row of prepositions or an expression in the feed opens a menu: "Sources", "Copy", "Copy translation". "Sources" opens the sheet at that row, marked by the `well` fill and a 3-point bar in the `dictionary` colour.
 - The last lines, in `footnote`, name the licence and say what the links do.
 - A second layout of the rows, a card a row with the labels in a column, is in the code for comparison (`-autosourceslayout b`). The owner has not chosen yet.

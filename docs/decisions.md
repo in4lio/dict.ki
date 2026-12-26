@@ -81,7 +81,8 @@ sparkle mark inside the dictionary block, and the answers of the model on the ph
 **Sources, decided on 26 December.** Most examples are quotations that Wiktionary cites with a reference, and
 CC BY-SA asks to credit the pages used. The card carries one button, "Sources", and no list, so the card stays
 readable (the owner). The build writes, beside the database, an index of where every entry comes from: its Wiktionary
-pages and, for every example and government example, the Wiktionary, the sense and the full reference. Entry ids
+pages and, for every example and government example, the Wiktionary, the sense and the reference, where the
+Wiktionary data has one. Some quotations have no reference in that data. The screen says so and invents none. Entry ids
 change with every release, so each release of the dictionary (`meta.release`, the GitHub release
 `dictionary-<release>`) has its own index, published beside the database. A manifest names the database it belongs to
 and the hash of every file.
@@ -94,9 +95,16 @@ the index as one file, `dict-sources.sqlite`: the chunks of the published archiv
 to their histories, where the authors are listed, open the browser.
 
 - The file must be that of the very dictionary in the app. Hashing the database at every start costs too much, so the
-  app compares the release, the size and the build time the file names with those of its dictionary. The archive for
-  the App Store compares the SHA-256 values with `dict-build/releases.tsv`, checks every chunk against the published
-  manifest and reads the file as the app does (`dicteval --check-sources`).
+  app compares the release, the size and the build time the file names with those of its dictionary. It also holds
+  every chunk it reads to the SHA-256 the manifest names, and shows a record only when it names the word and the part
+  of speech of the entry on screen.
+- The sources shown must be the published ones. Before an archive for the App Store, `scripts/check-app-resources.sh`
+  asks GitHub whether the sources archive is the file attached to the release, builds `dict-sources.sqlite` from it
+  again and compares the two files whole, and reads the file as the app does (`dicteval --check-sources`). Xcode's
+  own Product > Archive is refused: only a script that ran these checks passes the setting the project asks for.
+- A takedown reaches the app as a new release of the dictionary in an app update. A redaction changes the published
+  index, not the database, so the checks refuse to ship a release that anything was taken down from. An app already
+  installed keeps the sentence until it updates: an offline dictionary cannot be reached, and we keep it offline.
 - A file that is missing or of another dictionary shows no "Sources" at all: never the credits of another release.
   A part of the file that does not read gives one line that says so.
 - A long press on an example opens the screen at that example. It is no new control on the row, and it takes the

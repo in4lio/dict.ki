@@ -105,40 +105,52 @@ database. `sources_sidecar.py` builds it from the archive and the database the a
     --db DictKI/Resources/dict.sqlite --out DictKI/Resources/dict-sources.sqlite
 /usr/bin/python3 -I dict-build/sources_sidecar.py --check DictKI/Resources/dict-sources.sqlite \
     --db DictKI/Resources/dict.sqlite
+/usr/bin/python3 -I dict-build/sources_sidecar.py --attached dict-build/out/dict-sources-2026-12-11.zip
 ```
 
 It takes only the archive and the database `releases.tsv` names for the release, checks every file against the
 manifest and the whole index against the database (`check_sources`), and reads the written file back. The same
-input gives the same file. `--check` holds a built file to the same rules without the archive: the App Store
-archive runs it, then `dicteval --check-sources`, which reads the file as the app does. `--unpublished` builds a
-file to try from an archive `releases.tsv` does not name yet; `--check` refuses that file. A redacted archive is
-refused too: the database still holds the sentence, so a removal reaches the app as a new release. The file is
-not committed. Without it, or with one of another dictionary, the app shows no "Sources".
+input gives the same file. It refuses a file, a chunk or a manifest larger than the app reads.
+
+It also refuses a release that anything was taken down from: a redaction approved in `redactions.tsv`, a redacted
+archive, or a sentence of `removed.tsv` that the database still holds. A redaction changes the index and not the
+database, so a removal reaches the app as a new release.
+
+`--check` holds a built file to the same rules without the archive. It proves what the file holds, not its bytes: a
+file with the same chunks written another way passes. `--attached` asks GitHub whether the archive is the file
+attached to the release `dictionary-<release>` under the name `dict-sources-<release>.zip`, by its SHA-256. It uses
+the public API without credentials. `--unpublished` builds a file to try from an archive `releases.tsv` does not name
+yet, and every check refuses that file.
+
+Before an archive of the app, `scripts/check-app-resources.sh` requires the registers to be as committed and the
+archive to be attached to the release. Then it builds the file again from that archive and compares the SHA-256 of
+the whole file with the one in the app's resources: the file that ships is the one this script builds, byte for
+byte. `dicteval --check-sources` then reads it as the app does. The file is not committed. Without it, or with one of
+another dictionary, the app shows no "Sources".
 
 ## Takedown
 
 1. Add a row to `dict-build/removed.tsv` with the full SHA-256 of the exact German database text
    encoded as UTF-8, the date (`YYYY-MM-DD`) and a short reason, separated by tabs. Keep sentence
    text out of this public file. Build a new release without the sentence.
-2. For every affected published release, start from its **latest** sources ZIP and publish the
+2. For every affected published release, start from its **latest** sources ZIP and make the
    redacted copy under the same release name. The tool matches the 16 hex digits in each item's
    `h`, preserves positions and previous removals, and records the full matched hashes in the manifest.
-   It refuses to write a copy when no new item matches. The deploy to the website takes the redacted archive with
-   the archive it replaces, checks that the server holds the latter, redoes the redaction from it and requires the
-   result to match the new archive byte for byte.
+   It refuses to write a copy when no new item matches. On the GitHub release the redacted archive takes the place
+   of the one before it: the old archive is replaced, not kept beside the new one.
 
    `--db` takes the database of that release, so that each full hash in the list is checked against a
-   sentence it holds: the index keeps 16 digits only, and a mistyped tail would pass there. The deploy redoes the
-   redaction without the database, so it relies on that check. The build checks the list too: a sentence whose
-   hash starts as a removal's and ends otherwise stops it. A removal that matches no sentence of the release is
-   reported and left out; a cumulative list holds such rows, and a typo in the first 16 digits looks the same.
+   sentence it holds: the index keeps 16 digits only, and a mistyped tail would pass there. The build checks the
+   list too: a sentence whose hash starts as a removal's and ends otherwise stops it. A removal that matches no
+   sentence of the release is reported and left out; a cumulative list holds such rows, and a typo in the first 16
+   digits looks the same.
    With `--db` the packer starts only from the archive approved now, checks every removal of the manifest against
-   the database, and prints a row for `redactions.tsv`: add it and commit it before the deploy, which takes only
-   the redaction approved there. It also reports each reference that still holds a removed sentence and stops: a
-   quotation there goes into `private/dict-build/reference-fixes.tsv` for the next release; where it is the title
-   of the work cited, run it again with `--titles-checked`. The check finds a sentence of four words or more, case
-   and punctuation aside, also without an editor's label such as "[Schlagzeile:]" before it. It does not find the
-   passage in translation, in another spelling or inside an encoded address: read the references of a takedown.
+   the database, and prints a row for `redactions.tsv`: add it and commit it with the removal. It also reports each
+   reference that still holds a removed sentence and stops: a quotation there goes into
+   `private/dict-build/reference-fixes.tsv` for the next release; where it is the title of the work cited, run it
+   again with `--titles-checked`. The check finds a sentence of four words or more, case and punctuation aside,
+   also without an editor's label such as "[Schlagzeile:]" before it. It does not find the passage in translation,
+   in another spelling or inside an encoded address: read the references of a takedown.
 
    ```sh
    /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \
@@ -147,6 +159,14 @@ not committed. Without it, or with one of another dictionary, the app shows no "
        --out dict-build/out/dict-sources-2026-12-11-redacted.zip
    ```
 
-3. Have the release maintainer replace the database archive for each affected release on GitHub too.
-   Redacting the sources ZIP leaves its original database digest unchanged. Ship an app update with
-   the new database. An installed app keeps the sentence until it updates.
+3. Have the release maintainer replace the database archive for each affected release on GitHub too, so that the
+   sentence can no longer be downloaded there. Redacting the sources ZIP leaves its original database digest
+   unchanged.
+4. Ship an app update with the database of the new release and the file `dict-sources.sqlite` built from its
+   archive. No other way leads there: once the removal is in `removed.tsv`, or the redaction in `redactions.tsv`,
+   `sources_sidecar.py` builds no file for the old database and `scripts/check-app-resources.sh` lets no archive of
+   the app through with it.
+
+What a takedown does not reach: an app that is already installed. It keeps the sentence, in its database and on
+its screens, until it updates to a version with the new release. The dictionary works offline and asks no server
+what to show, so nothing can be taken out of an installed copy from outside.
