@@ -54,6 +54,10 @@ public enum ModelStorage {
         case .absent: present = []
         case .names(let names): present = names
         }
+        // What a gathering that was ended left, before the caches are looked at: they may be gone by now.
+        for (name, manifest) in pinnedFolders where present.contains(name) {
+            takeUpStaged(manifest, in: new.appendingPathComponent(name))
+        }
         let waiting: [String]
         switch list(old) {
         case .unreadable(let error):
@@ -111,14 +115,20 @@ public enum ModelStorage {
     }
 
     /// Joins `old` to `new` when both hold something. A model only `old` has moves. Of a model both have, `new` keeps
-    /// a copy that is whole (`whole`), its own or else the one from `old`, and the other copy goes; when neither is
-    /// whole, both stay as they are (the second review, 19 December 2026: one revision cut short must not push out
-    /// another that is whole), and `new` gets links to the files of an open model's commit that only `old` holds
-    /// (`gather`). The copy in `old` goes only when it has no file that `new` lacks (`holdsNothingMore`): the files of
-    /// another commit are not the app's to clear away (the second review of 26 December 2026). Whole is the copy the
-    /// app can load: for an open model, the one with its commit. The lock files and the library's notes on each commit
-    /// (`.metadata`) join the same way one level down: they are named after the model and the commit they belong to.
-    /// Anything else both hold stays, and so does what cannot move, for the next launch. Returns whether `old` is gone.
+    /// its copy when that is whole (`whole`), and the copy in `old` goes, but only when it has no file that `new`
+    /// lacks (`holdsNothingMore`): the files of another commit are not the app's to clear away (the second review of
+    /// 26 December 2026). A copy in `new` that is not whole:
+    /// - of an open model, stays, and gets links to the files of the model's commit that it lacks and `old` holds
+    ///   (`gather`), whether the copy in `old` is whole or not. Until the third review of 26 December 2026 a whole
+    ///   copy in `old` took its place, and the folder removed for that could hold another commit in full, or files
+    ///   nothing else had;
+    /// - of any other model, which has no list to gather by, gives way to a whole copy from `old`; when neither is
+    ///   whole, both stay as they are (the second review, 19 December 2026: one revision cut short must not push out
+    ///   another that is whole).
+    /// Whole is the copy the app can load: for an open model, the one with its commit. The lock files and the
+    /// library's notes on each commit (`.metadata`) join the same way one level down: they are named after the model
+    /// and the commit they belong to. Anything else both hold stays, and so does what cannot move, for the next
+    /// launch. Returns whether `old` is gone.
     static func merge(_ old: URL, into new: URL) -> Bool {
         let fm = FileManager.default
         guard case .names(let names) = list(old) else { return false }
@@ -130,10 +140,10 @@ public enum ModelStorage {
             } else if name.hasPrefix("models--") {
                 if whole(to) {
                     if holdsNothingMore(from, than: to) { try? fm.removeItem(at: from) }
-                } else if whole(from), (try? fm.removeItem(at: to)) != nil {
-                    try? fm.moveItem(at: from, to: to)
                 } else if let manifest = pinnedFolders[name] {
                     gather(manifest, from: from, into: to)
+                } else if whole(from), (try? fm.removeItem(at: to)) != nil {
+                    try? fm.moveItem(at: from, to: to)
                 }
             } else if name == ".locks" || name == ".metadata" {
                 join(from, into: to)
@@ -143,10 +153,10 @@ public enum ModelStorage {
         return kind(old) == nil
     }
 
-    /// Gives `new`, the folder the library uses, the files of an open model's commit that it lacks and `old` holds,
-    /// when neither folder holds them all: a download whose small files lay in one folder while the system delivered
-    /// its weights into the other ended with a model split between the two, which no launch could load, though
-    /// everything was on the phone (the review of 26 December 2026).
+    /// Gives `new`, the folder the library uses, the files of an open model's commit that it lacks and `old` holds:
+    /// a download whose small files lay in one folder while the system delivered its weights into the other ended
+    /// with a model split between the two, which no launch could load, though everything was on the phone (the
+    /// review of 26 December 2026).
     ///
     /// Each file comes as a hard link to the file in `old`: it takes no room and no time, and `old` is not touched,
     /// so nothing can be lost, whenever the app is ended (the first form moved the files, and an app ended between two
@@ -155,7 +165,8 @@ public enum ModelStorage {
     /// half of one. Only the entry in the snapshot folder of the commit is replaced, and only one that is not the
     /// commit's file (`SnapshotManifest.holds`): no file in `blobs/` and no other snapshot is looked at. What cannot
     /// be linked stays lacking, and the download fetches it. `old` goes at a later launch, by the rule for a model
-    /// that is whole in `new` (`merge`), or when the model is deleted.
+    /// that is whole in `new` (`merge`), or when the model is deleted. A link that an app ended here left beside its
+    /// place is taken up before this, at every launch (`takeUpStaged`).
     private static func gather(_ manifest: SnapshotManifest, from old: URL, into new: URL) {
         let fm = FileManager.default
         let source = old.appendingPathComponent("snapshots").appendingPathComponent(manifest.commit)
@@ -163,7 +174,7 @@ public enum ModelStorage {
         var linked: [String] = []
         for file in manifest.files where !manifest.holds(file, in: target) && manifest.holds(file, in: source) {
             let entry = target.appendingPathComponent(file.name)
-            let staged = target.appendingPathComponent(".\(file.name).gathered")
+            let staged = stagedLink(file, in: target)
             do {
                 try fm.createDirectory(at: target, withIntermediateDirectories: true)
                 // What a launch that was ended here left.
@@ -177,6 +188,29 @@ public enum ModelStorage {
             }
         }
         if !linked.isEmpty { ModelLog.note("models: linked from the caches into the app's folder, of \(manifest.repo): \(linked)") }
+    }
+
+    /// Where the link to a file is made, beside the file's place in the snapshot folder, before it is put there.
+    private static func stagedLink(_ file: SnapshotManifest.File, in snapshot: URL) -> URL {
+        snapshot.appendingPathComponent(".\(file.name).gathered")
+    }
+
+    /// Ends what a gathering left when the app was ended between its two steps: a link made beside its place
+    /// (`gather`). Where the entry is not the commit's file and the link is, the link takes the place; once the entry
+    /// is the commit's file, a link left beside it goes. Only the app's folder is looked at: iOS may have emptied the
+    /// caches since, and then that link is the last name the file has: without this, weights of gigabytes lie on the
+    /// phone and no launch finds them (the third review of 26 December 2026).
+    private static func takeUpStaged(_ manifest: SnapshotManifest, in repo: URL) {
+        let target = repo.appendingPathComponent("snapshots").appendingPathComponent(manifest.commit)
+        for file in manifest.files {
+            let staged = stagedLink(file, in: target)
+            guard kind(staged) != nil else { continue }
+            if manifest.holds(file, in: target) {
+                try? FileManager.default.removeItem(at: staged)
+            } else if manifest.isFile(file, at: staged), rename(staged.path, target.appendingPathComponent(file.name).path) == 0 {
+                ModelLog.note("models: \(file.name) of \(manifest.repo), linked beside its place by a launch that was ended, is in place")
+            }
+        }
     }
 
     /// Whether every file in the snapshots of `old`, a model's folder, is in those of `new` too: then nothing is lost

@@ -38,12 +38,80 @@ func fetchCheckRefusal(_ list: SnapshotManifest, cacheRoot: URL? = nil) -> Strin
     return "the weights of commit \(list.commit.prefix(12))… are not on this machine in full: fetch not run, nothing is downloaded"
 }
 
+/// Answers the library's Hub client from memory, for the self-check: the list of a repository's files, the headers
+/// the server gives for one of them and, where the check has them, its bytes. Nothing leaves the machine: a session
+/// with this class among its protocols hands every request to it. What was asked is kept, so that the check can say
+/// whether the client fetched a file or only asked for its name.
+final class HubAnswers: URLProtocol {
+    struct File {
+        let name: String
+        let size: Int64
+        /// The name the server gives the file's content, under which the library stores it in `blobs/`.
+        let etag: String
+        /// Nil: asking for the bytes fails.
+        let body: Data?
+    }
+
+    private static let lock = NSLock()
+    private static var commit = ""
+    private static var files: [String: File] = [:]
+    private static var list = Data()
+    private static var asked: [String] = []
+
+    static func serve(commit: String, files: [File]) {
+        let entries = files.map { #"{"type": "file", "path": "\#($0.name)", "oid": "\#($0.etag)", "size": \#($0.size)}"# }
+        lock.withLock {
+            self.commit = commit
+            self.files = Dictionary(uniqueKeysWithValues: files.map { ($0.name, $0) })
+            list = Data("[\(entries.joined(separator: ", "))]".utf8)
+        }
+    }
+
+    /// What was asked since the last call: "list", "HEAD <file>", "GET <file>".
+    static func taken() -> [String] {
+        lock.withLock {
+            defer { asked = [] }
+            return asked
+        }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, let method = request.httpMethod else { return fail() }
+        let listing = method == "GET" && url.path.contains("/tree/")
+        let name = url.lastPathComponent
+        let (list, commit, file) = Self.lock.withLock { () -> (Data, String, File?) in
+            Self.asked.append(listing ? "list" : "\(method) \(name)")
+            return (Self.list, Self.commit, Self.files[name])
+        }
+        if listing { return answer(url, [:], list) }
+        guard url.path.contains("/resolve/\(commit)/"), let file else { return fail() }
+        let headers = ["ETag": "\"\(file.etag)\"", "X-Repo-Commit": commit]
+        if method == "HEAD" { return answer(url, headers, Data()) }
+        guard method == "GET", let body = file.body else { return fail() }
+        answer(url, headers.merging(["Content-Length": "\(body.count)"]) { $1 }, body)
+    }
+
+    private func answer(_ url: URL, _ headers: [String: String], _ body: Data) {
+        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else { return fail() }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if !body.isEmpty { client?.urlProtocol(self, didLoad: body) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private func fail() { client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable)) }
+}
+
 // Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory, and of the space
 // a download lacks, the memory estimate and the removal of downloads left over in the temporary folder; of what makes
 // a model ready (the list of its snapshot), which copy of a model stays when the folders of models join and how its
 // files are brought together, where loading takes a model's files from, and what becomes of downloads of another
-// commit than the app loads, of files in place and of what the app kept about a download; and of how a failed answer
-// or operation reads. It touches no real model.
+// commit than the app loads, of files in place and of what the app kept about a download; of a download that a small
+// file cut short keeps failing, and the way out its row offers; and of how a failed answer or operation reads. It
+// touches no real model, and asks no server: where the library's client runs, it is answered from memory.
 // The made-up snapshots of the open models have the sizes of the real ones, with no room taken: only the length of a
 // large file is set.
 // Usage: dicteval --check-model-delete
@@ -608,12 +676,21 @@ if args.first == "--check-model-delete" {
         return attributes?[.type] as? FileAttributeType == .typeRegular && (attributes?[.size] as? NSNumber)?.int64Value == weightBytes
     }
 
+    // The app's folder of an open model is never removed for the copy in the caches, also when that one is whole:
+    // what it lacks of the pinned commit comes as links (below), and whatever else it holds stays. Until the third
+    // review of 26 December 2026 the whole copy took its place, and a snapshot of another commit went with the folder.
     (caches, support) = hubs(10)
     try plantOpen(caches, mark: "caches")
     try plantOpen(support, mark: "support", other: true)
-    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "caches" && !hasRef(support),
-           "a whole copy at the pinned commit, which no branch names, takes the place of a copy of another commit that a branch names")
-    expect(!there(support.appendingPathComponent("\(openFolder)/snapshots/\(stale)")) && !there(caches), "and the caches keep nothing")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support"
+           && open.files.allSatisfy { sameFile(openFile(support, $0.name), openFile(caches, $0.name)) },
+           "beside a copy of another commit that a branch names, the app's folder gets the pinned commit from the whole copy in the caches, each file as a second name: the model is ready")
+    expect(hasRef(support) && there(openFile(support, "model.safetensors", commit: stale)) && there(openFile(support, "config.json", commit: stale))
+           && mark(caches) == "caches" && openReady(caches) && isLink(openFile(caches, "model.safetensors")),
+           "the copy of the other commit stays as it was, with its branch, and so do the caches: no folder is removed for another")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && !there(caches) && copiedWeights(in: support)
+           && there(openFile(support, "model.safetensors", commit: stale)),
+           "the next launch clears the caches, which hold no file the app's folder lacks, and the other commit is still there")
 
     (caches, support) = hubs(11)
     try plantOpen(caches, mark: "caches", other: true)
@@ -625,8 +702,12 @@ if args.first == "--check-model-delete" {
     (caches, support) = hubs(12)
     try plantOpen(caches, mark: "caches")
     try plantOpen(support, mark: "support", lacking: ["model.safetensors"])
-    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "caches" && !there(caches),
-           "a pinned copy cut short gives way to the whole one from the caches: no usable copy is left behind there")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support"
+           && sameFile(openFile(support, "model.safetensors"), openFile(caches, "model.safetensors")) && isLink(openFile(support, "config.json"))
+           && !sameFile(openFile(support, "config.json"), openFile(caches, "config.json")) && mark(caches) == "caches" && openReady(caches),
+           "a pinned copy cut short gets the weights it lacks from the whole one in the caches and keeps the files of its own")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && !there(caches) && copiedWeights(in: support),
+           "and the next launch clears the caches: no usable copy is left behind there")
 
     (caches, support) = hubs(13)
     try plantOpen(caches, mark: "caches")
@@ -634,19 +715,22 @@ if args.first == "--check-model-delete" {
     expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support" && !there(caches),
            "of two whole pinned copies the app's folder keeps its own")
 
-    // A copy that lacks what the loader reads is not whole, whatever else it holds: it does not push out a whole one.
+    // A copy that lacks what the loader reads is not whole, whatever else it holds: it gets that from a whole one.
     for (n, name) in [(25, "chat_template.jinja"), (26, "tokenizer_config.json")] {
         (caches, support) = hubs(n)
         try plantOpen(caches, mark: "caches")
         try plantOpen(support, mark: "support", lacking: [name])
-        expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "caches" && !there(caches),
-               "a pinned copy without \(name) gives way to the whole one from the caches")
+        expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support"
+               && sameFile(openFile(support, name), openFile(caches, name)) && openReady(caches),
+               "a pinned copy without \(name) gets it from the whole one in the caches")
+        expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && !there(caches), "and the next launch clears the caches")
     }
     (caches, support) = hubs(21)
     try plantOpen(caches, mark: "caches")
     try plantOpen(support, mark: "support", sizes: ["model.safetensors": 1])
-    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "caches" && !there(caches),
-           "and so does one whose weights are one byte long")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && mark(support) == "support"
+           && sameFile(openFile(support, "model.safetensors"), openFile(caches, "model.safetensors")) && openReady(caches),
+           "and one whose weights are one byte long gets the whole ones")
 
     // A download of the pinned commit whose small files lie in the caches, while the app's folder holds a copy of
     // another commit: the library uses the app's folder, and the system delivers the weights there. The small files
@@ -767,6 +851,34 @@ if args.first == "--check-model-delete" {
     expect(Set(ends).count == 1 && ends.first == open.files.map(\.name).sorted(),
            "every one of them ends with the same files in the snapshot folder, and nothing left beside them")
 
+    // The same app, ended with the weights linked beside their place, and the caches emptied by the system before the
+    // next launch: the link is the last name the weights have. It is taken up from the app's folder alone (the third
+    // review of 26 December 2026: with no caches to gather from, no launch looked at it).
+    (caches, support) = hubs(38)
+    try plantOpen(support, mark: "support", lacking: ["model.safetensors"])
+    try file(root.appendingPathComponent("storage38/once-in-the-caches"), bytes: weightBytes)
+    try fm.linkItem(at: root.appendingPathComponent("storage38/once-in-the-caches"), to: staged(support, "model.safetensors"))
+    try fm.removeItem(at: root.appendingPathComponent("storage38/once-in-the-caches"))
+    expect(!openReady(support) && !there(caches) && ModelStorage.settle(old: caches, new: support) == support && openReady(support)
+           && copiedWeights(in: support) && entries(support) == ends.first,
+           "weights linked beside their place by a launch that was ended, and no caches any more: the next launch puts them in place, and the model is whole")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && entries(support) == ends.first, "and the launches after it keep it so")
+    // A link left beside an entry that is the commit's file by now is of no use, and goes.
+    (caches, support) = hubs(39)
+    try plantOpen(support, mark: "support")
+    try fm.linkItem(at: openFile(support, "model.safetensors").resolvingSymlinksInPath(), to: staged(support, "model.safetensors"))
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && isLink(openFile(support, "model.safetensors"))
+           && entries(support) == ends.first,
+           "a link left beside weights that are in place goes, and the weights stay as they were")
+    // What lies beside a place and is not the commit's file is never put there.
+    (caches, support) = hubs(40)
+    try plantOpen(support, mark: "support", lacking: ["model.safetensors", "model.safetensors.index.json"])
+    try file(staged(support, "model.safetensors"), bytes: 77)
+    try Data(String(repeating: "x", count: 240_961).utf8).write(to: staged(support, "model.safetensors.index.json"))
+    expect(ModelStorage.settle(old: caches, new: support) == support && openLacking(support) == ["model.safetensors.index.json", "model.safetensors"]
+           && !there(openFile(support, "model.safetensors")) && !there(openFile(support, "model.safetensors.index.json")),
+           "half a file beside the place of the weights, and an index of the right length that does not parse, are not put in place")
+
     // A file that two snapshots refer to. In the caches, the configuration of the pinned commit is also that of
     // another commit: the app's folder gets it, and the caches keep it, with the other commit, also once the model is
     // whole. In the app's folder, the entry of the pinned commit leads to the configuration of another commit: the
@@ -886,8 +998,75 @@ if args.first == "--check-model-delete" {
     (caches, support) = hubs(20)
     try plantCopied(caches)
     try plantOpen(support, mark: "support", lacking: ["model.safetensors"])
-    expect(ModelStorage.settle(old: caches, new: support) == support && copiedWeights(in: support) && openReady(support) && !there(caches),
-           "and takes the place of a pinned copy cut short there")
+    expect(ModelStorage.settle(old: caches, new: support) == support && copiedWeights(in: support) && openReady(support) && mark(support) == "support"
+           && sameFile(openFile(support, "model.safetensors"), openFile(caches, "model.safetensors")) && copiedWeights(in: caches),
+           "and gives a pinned copy cut short there its weights, as a second name of the real file")
+    expect(ModelStorage.settle(old: caches, new: support) == support && openReady(support) && copiedWeights(in: caches)
+           && there(openFile(caches, "processor_config.json")) && !there(openFile(support, "processor_config.json")),
+           "the copied model then stays in the caches: it holds a file of the commit that the app's folder lacks, and is not the app's to clear away")
+
+    // A small file cut short under its right name in `blobs/`: the tokenizer here, in a model with no weights yet (the
+    // third review of 26 December 2026). The repair before a download removes its entry and leaves the file, as it
+    // must. The library then finds a file under the name the server gives the tokenizer's content, and links it again
+    // without a look at it: the download ends for want of the tokenizer before the weights begin, every time. What
+    // such a model keeps on the phone is under a megabyte, so its row had neither Continue nor Delete, only a
+    // Download that failed. Now the row offers the deletion after a failed download, whatever is left, and the
+    // deletion clears the file. The app's own download of the small files runs here with the library's client as it
+    // is, over a made-up folder, and the server's answers come from memory (`HubAnswers`).
+    let damaged = root.appendingPathComponent("damaged/hub")
+    let cutEtag = String(repeating: "7e", count: 20)
+    let cutBlob = damaged.appendingPathComponent("\(openFolder)/blobs/\(cutEtag)")
+    try plantListed(open, in: damaged, lacking: ["model.safetensors", "tokenizer.json"])
+    try file(cutBlob, bytes: 1_000)
+    try fm.createSymbolicLink(atPath: openFile(damaged, "tokenizer.json").path, withDestinationPath: "../../blobs/\(cutEtag)")
+    /// The files of the open model as the server has them, with or without their bytes; never the weights' bytes.
+    func served(bodies: Bool) -> [HubAnswers.File] {
+        open.files.enumerated().map { n, item in
+            let body: Data? = !bodies || item.isWeights ? nil
+                : item.name == "model.safetensors.index.json" ? index(naming: open.weights.map(\.name), bytes: item.size) : Data(count: Int(item.size))
+            return HubAnswers.File(name: item.name, size: item.size, etag: item.name == "tokenizer.json" ? cutEtag : String(format: "%040x", n + 1), body: body)
+        }
+    }
+    guard let openRepo = HuggingFace.Repo.ID(rawValue: open.repo), let nowhere = URL(string: "https://hub.invalid") else {
+        print("FAIL no repository")
+        finish(1)
+    }
+    let answered = URLSessionConfiguration.ephemeral
+    answered.protocolClasses = [HubAnswers.self]
+    let client = HuggingFace.HubClient(session: URLSession(configuration: answered), host: nowhere, cache: HuggingFace.HubCache(cacheDirectory: damaged))
+    /// One download of the small files, as the app runs it; whether it ended for want of a file of the list.
+    func smallFilesLacking() async -> Bool {
+        do { _ = try await ModelProvider.fetchSmallFiles(open, repo: openRepo, through: client, cacheRoot: damaged) }
+        catch { return error is ModelProvider.Incomplete }
+        return false
+    }
+    func linkedAgain() -> Bool {
+        (try? fm.destinationOfSymbolicLink(atPath: openFile(damaged, "tokenizer.json").path)) == "../../blobs/\(cutEtag)" && size(cutBlob) == 1_000
+    }
+    HubAnswers.serve(commit: open.commit, files: served(bodies: false))
+    let lackingOnce = await smallFilesLacking()
+    let askedOnce = HubAnswers.taken()
+    expect(lackingOnce && linkedAgain() && openLacking(damaged) == ["tokenizer.json", "model.safetensors"],
+           "a tokenizer cut short under its right name: the library links it again as it is, and the download ends for want of it before the weights")
+    expect(askedOnce == ["list", "HEAD tokenizer.json"], "the server was asked for the list and for the name of that file's content, and the file was not fetched: \(askedOnce)")
+    let lackingAgain = await smallFilesLacking()
+    expect(lackingAgain && linkedAgain() && HubAnswers.taken() == ["list", "HEAD tokenizer.json"], "the next download ends the same way: trying again does not get past it")
+    let left = ModelProvider.storedBytes(forModelID: open.repo, cacheRoot: damaged)
+    expect(left > 0 && left < 1_000_000 && ModelProvider.bytesInPlace(open, cacheRoot: damaged) < 1_000_000,
+           "what such a model keeps on the phone is under a megabyte, \(left) bytes: nothing to go on from, and too little for a line of its own")
+    expect(!ModelProvider.offersToDeleteLeftovers(left, afterFailure: false) && ModelProvider.offersToDeleteLeftovers(left, afterFailure: true),
+           "its row offers to delete that once a download has failed, and not before")
+    expect(ModelProvider.offersToDeleteLeftovers(1, afterFailure: true) && !ModelProvider.offersToDeleteLeftovers(0, afterFailure: true)
+           && ModelProvider.offersToDeleteLeftovers(1_000_001, afterFailure: false) && !ModelProvider.offersToDeleteLeftovers(1_000_000, afterFailure: false),
+           "after a failure whatever is left can be deleted, and nothing where nothing is left; without one, more than a megabyte, as before")
+    try ModelProvider.removeStorage(forModelID: open.repo, cacheRoot: damaged)
+    expect(!there(cutBlob) && !there(damaged.appendingPathComponent(openFolder)) && ModelProvider.storedBytes(forModelID: open.repo, cacheRoot: damaged) == 0,
+           "the deletion clears the model's folders, the file cut short with them")
+    HubAnswers.serve(commit: open.commit, files: served(bodies: true))
+    let lackingAfter = await smallFilesLacking()
+    let askedAfter = HubAnswers.taken()
+    expect(!lackingAfter && openLacking(damaged) == ["model.safetensors"] && askedAfter.contains("GET tokenizer.json") && size(openFile(damaged, "tokenizer.json")) == 32_169_626,
+           "and the download after it fetches every small file anew, the tokenizer with its 32,169,626 bytes: only the weights are still to come")
 
     // `--check-fetch` runs the app's own download, and only where that finds the weights of the pinned commit in
     // place: the weights of another commit, which a branch may name, do not let it run.

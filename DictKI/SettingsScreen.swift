@@ -191,7 +191,9 @@ struct SettingsScreen: View {
 /// Continue is offered for what a download can go on from: the files of the commit the app loads and what a stopped
 /// download of it kept. Files of another commit of the model, which an earlier build downloaded, are nothing to go on
 /// from: until 26 December 2026 they gave a Continue that went on from zero, with the answer of the old download (the
-/// review of that day). Such a row has Download, a line that says what is left on the phone, and Delete for it.
+/// review of that day). Such a row has Download, a line that says what is left on the phone, and Delete for it. After
+/// a download that failed, Delete is there for whatever is left, however little
+/// (`ModelProvider.offersToDeleteLeftovers`).
 struct ModelRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -214,6 +216,10 @@ struct ModelRow: View {
         let unfinished = status == .needsDownload && choice.isMLX && resumable > 1_000_000
         // Only files that no download goes on from: they take room, and can be deleted.
         let leftover = status == .needsDownload && choice.isMLX && !unfinished && partial > 1_000_000
+        // The trash for them. After a download that failed also for less than a megabyte, which has no line of its
+        // own: the files may be why it fails. Not by the line that says why, which goes sooner.
+        let deletable = status == .needsDownload && choice.isMLX && !unfinished
+            && ModelProvider.offersToDeleteLeftovers(partial, afterFailure: model.failedDownloads.contains(choice))
         let name = choice.displayName
         HStack(spacing: 12) {
             Image(systemName: model.modelChoice == choice ? "largecircle.fill.circle" : "circle")
@@ -255,7 +261,7 @@ struct ModelRow: View {
             case .needsDownload?:
                 icon("icloud.and.arrow.down", model.t("Скачать модель \(name)", "Download model \(name)")) { askToDownload() }
                     .disabled(model.deleting.contains(choice))
-                if leftover {
+                if deletable {
                     icon("trash", model.t("Удалить оставшиеся файлы \(name)", "Delete the files left of \(name)")) {
                         question = ModelQuestion(choice: choice, kind: .delete, bytes: partial)
                     }
@@ -473,10 +479,12 @@ struct DownloadQuestion {
     }
 }
 
-/// "93 МБ", "3.6 ГБ".
+/// "93 МБ", "3.6 ГБ". Under a megabyte "меньше 1 МБ", not "0 МБ": the question about what a failed download left
+/// names such a size (the third review of 26 December 2026).
 @MainActor
 private func sizeText(_ bytes: Int64, _ model: AppModel) -> String {
     let megabytes = Double(bytes) / 1_000_000
+    if megabytes < 1 { return model.t("меньше 1 МБ", "less than 1 MB") }
     if megabytes < 100 { return String(format: model.t("%.0f МБ", "%.0f MB"), megabytes) }
     return String(format: model.t("%.1f ГБ", "%.1f GB"), megabytes / 1000)
 }
