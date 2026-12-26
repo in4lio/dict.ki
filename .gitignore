@@ -18,6 +18,8 @@ DictKI/Resources/licenses.json
 # The sources of the dictionary's entries for the app's screen "Sources", built from the release's sources archive by
 # dict-build/sources_sidecar.py.
 DictKI/Resources/dict-sources.sqlite
+# The copy the builder writes beside its target, for a moment, wherever the target is.
+dict-sources.sqlite.*.part
 dict-build/out/
 dict-build/raw/dewiktionary-de/
 dict-build/raw/enwiktionary-de/
