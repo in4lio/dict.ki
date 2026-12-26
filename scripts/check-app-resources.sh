@@ -11,8 +11,8 @@
 #
 # The first form requires:
 #   - nothing in DictKI/Resources but the dictionary, its sources, the built-in sets and the licence texts;
-#   - dict.sqlite to be the database of a release in dict-build/releases.tsv, and the registers of what is published
-#     and taken down (releases.tsv, redactions.tsv, removed.tsv) to be as committed;
+#   - dict.sqlite to be the database of the newest release in dict-build/releases.tsv, and the registers of what is
+#     published and taken down (releases.tsv, redactions.tsv, removed.tsv) to be as committed;
 #   - nothing taken down from that release: no approved redaction, no removed sentence still in the database;
 #   - the sources archive of the release, dict-build/out/dict-sources-<release>.zip, to be the file attached to the
 #     release dictionary-<release> on GitHub (its public API is asked once: this needs the network);
@@ -97,6 +97,11 @@ RELEASED_DB=${fields[2]}
   fail "dict-build/releases.tsv: the row of $RELEASE is not a release, a database SHA-256 and a manifest SHA-256"
 [[ "$(sha $RES/dict.sqlite)" == $RELEASED_DB ]] ||
   fail "$RES/dict.sqlite is not the database of the release dictionary-$RELEASE (dict-build/releases.tsv)"
+# The newest release and no other: an older database may hold what a later release left out on purpose. A release is
+# named by its day, with ".2" and so on for a later one of the same day.
+NEWEST=$(awk -F'\t' 'NR > 1 { print $1 }' dict-build/releases.tsv | sort -t. -k1,1 -k2,2n | tail -1)
+[[ $RELEASE == $NEWEST ]] ||
+  fail "$RES/dict.sqlite is of release $RELEASE, and dict-build/releases.tsv has a newer one, $NEWEST: the app ships the newest dictionary"
 
 # 3. The sources, which the screen "Sources" of every card reads. They must be the published ones: the archive the
 # register names, attached to the release on GitHub. GitHub is asked first, as it answers at once.

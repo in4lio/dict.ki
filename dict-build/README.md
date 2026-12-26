@@ -40,10 +40,10 @@ reference line, as in "„…“ (Goethe)". A line that is a reference alone, it
 Beispiel, …, page 255"), is shown whole: it quotes nothing. Where the rule does not see such a line, a title in
 quotation marks or a file number at its end, a person reads it and lists its SHA-256 in `reference-lines.tsv`. The
 opening would cut the end off, and it often names the author or the work. `ej` marks an end that follows the opening
-with nothing left out; it then holds only what the opening does not show, and the page shows the sentence whole.
-Otherwise the page shows the end of the example, never as a source: German capitalises every noun, and "(Nürnberg)"
-reads like "(Goethe)". An end of more than ten words is kept only when it reads as a bibliographic description.
-`sources_index.sentence_end` decides this.
+with nothing left out; it then holds only what the opening does not show, and the app's screen "Sources" shows the
+sentence whole. Otherwise the screen shows the end of the example, never as a source: German capitalises every noun,
+and "(Nürnberg)" reads like "(Goethe)". An end of more than ten words is kept only when it reads as a bibliographic
+description. `sources_index.sentence_end` decides this.
 
 A reference is Wiktionary's, cleaned by `sources_index.clean_reference`. Editors' prompts and the errors of templates
 go. A search the editor ran goes, and an address keeps only what finds the page: the book and the page of a Google
@@ -98,11 +98,14 @@ An expression of an entry whose translation comes from another entry of the same
 sources (`xp`: the expression and the entry's number), not to a Wiktionary page: the entry may come from the
 English or the Russian Wiktionary.
 
-`sources_index.read_chunk` is what the page needs of a chunk, without the database; the deploy and the smoke test
-of the website check every chunk they see with it. A published release is in `releases.tsv` with the SHA-256 of
-its database and of the manifest of its sources index. A redaction approved after a check against the database is
-in `redactions.tsv`, in order. The deploy and the smoke test require the manifest approved now: the latest
-redaction, or else the one published. The App Store archive requires the database and the published manifest.
+`sources_index.read_chunk` reads a chunk without the database, as a reader of the index does: UTF-8 JSON of version
+1, each entry in the chunk its number gives. The packer and `sources_sidecar.py` check every chunk with it. A
+published release is in `releases.tsv` with the SHA-256 of its database and of the manifest of its sources index, and
+its archive is attached to the release `dictionary-<release>` on GitHub. A redaction approved after a check against
+the database is in `redactions.tsv`, in order. The manifest approved now is the latest redaction, or else the one
+published. The app carries the index as a file built from the published archive (below). Its gate,
+`scripts/check-app-resources.sh`, lets an archive of the app through only with the database and the manifest
+`releases.tsv` names, the archive attached to the release, and no redaction after it.
 
 The models' translations of quotations stay out of this repository, in `private/dict-build/ai/*-quotes.tsv`, for
 examples, prepositions and cases, and expressions alike. `ai/assemble.py` sends a row there when Wiktionary gives
@@ -131,11 +134,12 @@ each compressed with zlib, one row a chunk, beside the manifest and the release,
 database. `sources_sidecar.py` builds it from the archive and the database the app ships:
 
 ```sh
-/usr/bin/python3 -I dict-build/sources_sidecar.py --from dict-build/out/dict-sources-2026-12-11.zip \
+RELEASE=$(tail -n 1 dict-build/releases.tsv | cut -f 1)   # the newest release, the last row
+/usr/bin/python3 -I dict-build/sources_sidecar.py --from dict-build/out/dict-sources-$RELEASE.zip \
     --db DictKI/Resources/dict.sqlite --out DictKI/Resources/dict-sources.sqlite
 /usr/bin/python3 -I dict-build/sources_sidecar.py --check DictKI/Resources/dict-sources.sqlite \
     --db DictKI/Resources/dict.sqlite
-/usr/bin/python3 -I dict-build/sources_sidecar.py --attached dict-build/out/dict-sources-2026-12-11.zip
+/usr/bin/python3 -I dict-build/sources_sidecar.py --attached dict-build/out/dict-sources-$RELEASE.zip
 ```
 
 It takes only the archive and the database `releases.tsv` names for the release, checks every file against the
@@ -152,13 +156,34 @@ attached to the release `dictionary-<release>` under the name `dict-sources-<rel
 the public API without credentials. `--unpublished` builds a file to try from an archive `releases.tsv` does not name
 yet, and every check refuses that file.
 
-Before an archive of the app, `scripts/check-app-resources.sh` requires the registers to be as committed and the
-archive to be attached to the release. Then it builds the file again from that archive and compares the SHA-256 of
-the whole file with the one in the app's resources: the file that ships is the one this script builds, byte for
-byte. `dicteval --check-sources` then reads it as the app does. The file is not committed. Without it, or with one of
-another dictionary, the app shows no "Sources".
+Before an archive of the app, `scripts/check-app-resources.sh` requires the registers to be as committed, the app's
+database to be of the newest release in `releases.tsv`, and the archive to be attached to that release. Then it
+builds the file again from that archive and compares the SHA-256 of the whole file with the one in the app's
+resources: the file that ships is the one this script builds, byte for byte. `dicteval --check-sources` then reads
+it as the app does. The file is not committed. Without it, or with one of another dictionary, the app shows no
+"Sources".
+
+### Moving the app to another release
+
+The app carries one release, the newest row of `releases.tsv`. That row is the only place to change:
+
+1. Publish the release `dictionary-<release>` on GitHub with its database and its sources archive,
+   `dict-sources-<release>.zip`, and commit its row in `releases.tsv`.
+2. Put that database into `DictKI/Resources/dict.sqlite` and the archive into `dict-build/out/`.
+3. Build `dict-sources.sqlite` again and check it, with the three commands above.
+4. Run `scripts/check-app-resources.sh --receipt "$(mktemp -d)"`: it says whether the database, the file and the
+   published archive belong together.
+
+The app reads the name of its release from the database, and the link on "Licences and sources" follows it.
+`README.md` and `NOTICE.md` link to the release by its name, for a reader. The first database has no name inside,
+and three places know it by heart: `DictionaryDB.firstRelease`, `sources_release.SHIPPED` and the gate. None of them
+is asked about a database that names its release.
 
 ## Takedown
+
+A rights holder asks for the removal of a quotation by writing to the address in the project's
+[legal notice](https://mobiusprompt.com/dict.ki/impressum.html) or by opening an issue in this repository. The app
+says so on Settings, "Licences and sources", and `NOTICE.md` says it too. Then:
 
 1. Add a row to `dict-build/removed.tsv` with the full SHA-256 of the exact German database text
    encoded as UTF-8, the date (`YYYY-MM-DD`) and a short reason, separated by tabs. Keep sentence

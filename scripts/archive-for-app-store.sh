@@ -3,7 +3,7 @@
 # App Store Connect. Nothing is uploaded by this script.
 #
 # What the archive needs besides the code, all of it ignored by git:
-#   DictKI/Resources/dict.sqlite          the dictionary: the database of the release dictionary-2026-12-11
+#   DictKI/Resources/dict.sqlite          the dictionary: the database of a published release (dict-build/releases.tsv)
 #   DictKI/Resources/dict-sources.sqlite  where its entries come from, for the screen "Sources": built from the sources
 #                                         archive of that release (dict-build/sources_sidecar.py)
 #   DictKI/Resources/demo.*.wortschatz    the built-in A1 sets (scripts/build-wortschatz.py --sets private/demo-set)
