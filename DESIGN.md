@@ -227,6 +227,7 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 - A plural-only noun has no gender: silver field in Munich 72, plain ink in Sapporo 72.
 - Other words with the same spelling follow in one block, "Other translations". A row opens that word.
 - A swipe to the left adds the word to the favourites or removes it (see Favourites).
+- The last line of the card is "Sources" in `footnote` and `tint`, at the right edge. It opens the sheet of that name (see Sources). The card shows it only when the app carries the sources of its dictionary.
 - Rule: the same header construction is used on the dictionary card, the trainer's card and the feedback. The article is always written. The colour only repeats it.
 
 ### Dictionary and model blocks
@@ -270,6 +271,20 @@ Sapporo 72 has no outlines of its own. Blocks stand off the white ground by thei
 - The list page is a system list: the word in `body` semibold (article inked in Sapporo 72), the meaning in `subheadline`, system swipe-to-delete, a footer that says how a word is added. A row opens the card in the feed.
 - Empty list: a 48-point outline star in `placeholder` and one sentence. On the word screen, an empty feed shows the ten newest favourites in one block.
 - Rule: the card carries no favourites icon.
+
+### Sources
+
+- A sheet on the look's `ground` with "Done" in the toolbar: where an entry comes from. Nothing on it asks the network.
+- Top: the word in `title2` bold, then the part of speech and the dictionary release in `footnote`, `secondaryInk`.
+- Sections are dictionary blocks with the usual header line: "Wiktionary pages", "Examples", "Prepositions and cases", "Expressions". A section with nothing to show is left out.
+- A page row: the name of the Wiktionary in `footnote`, under it the page title and "authors" as two links in `tint`, each with the small arrow that says it opens the browser. The row falls into a column when it does not fit.
+- An example row: its number in `secondaryInk`, the opening of the sentence in quotation marks in `body`, a `footnote` line with the Wiktionary and the sense, then "Source:" with the reference in `subheadline`. Without a reference the row says so in `footnote`. Where the data keeps the end of the sentence, the row shows it as the end, never as a source. A row of prepositions leads with its pattern in `subheadline` semibold.
+- A sentence a model wrote carries the small sparkles and the words "Written by a language model for dict.ki" in the `model` colour.
+- An expression whose translation comes from another entry is a row in `tint` with a chevron. It opens that entry's sources one page deeper.
+- A long press on an example, a row of prepositions or an expression in the feed opens a menu: "Sources", "Copy", "Copy translation". "Sources" opens the sheet at that row, marked by the `well` fill and a 3-point bar in the `dictionary` colour.
+- The last lines, in `footnote`, name the licence and say what the links do.
+- A second layout of the rows, a card a row with the labels in a column, is in the code for comparison (`-autosourceslayout b`). The owner has not chosen yet.
+- Rule: no control is added to a row of the feed for its sources. The long press is the way in.
 
 ### Settings
 
@@ -345,7 +360,7 @@ The code also records what was replaced: the system placeholder (1.7:1 on the li
 - **Bold Text.** Text follows the system setting. Icons deliberately keep a thin line (`thinLine`): the toolbar icons, the speaker, the clear button, the trainer's "…" and the session's close cross. The model line steps one weight down when the setting is on, to stay quiet. The system's back chevron follows the system.
 - **Dynamic Type.** All text uses text styles. The headword scales with its style and shrinks to fit one line. The form cells of a Munich card fall into a column. The confirmation line wraps and grows. After an answer the verdict is scrolled into view. Fixed on purpose: the glyph and circle of the clear button, the toolbar icons, the progress squares, the summary's tick, the empty-favourites star. The model line stops growing at `xxLarge`, because its strip has a fixed height.
 - **Never colour alone.** Source: icon and fill. Gender: the written article, and its name in the line above the headword. Right and wrong: tick and cross. Progress in a word list: each square has a spoken label.
-- **VoiceOver labels set in code.** Source icons ("Dictionary", "Model") and the small sparkles ("prepared by AI", "translated by the model"); the toolbar buttons; "Clear the feed", "Clear text", "Ask"; the speaker ("Pronounce: …", with the hint that a second tap reads slowly); the "ready" tick; the icons of the model list with the model's name; the trainer menu ("Actions") and "End the session"; the switch that reads new words aloud, with its state; the repetition mark with the number of words due; the square of a word row ("not started", "in progress", "learned"); the marks of a right and wrong option. The favourites swipe is offered as a named custom action on the card. Confirmation lines are posted as announcements. The strip of squares, the summary's tick and the hint under a swiped card are hidden from VoiceOver.
+- **VoiceOver labels set in code.** Source icons ("Dictionary", "Model") and the small sparkles ("prepared by AI", "translated by the model"); the toolbar buttons; "Clear the feed", "Clear text", "Ask"; the speaker ("Pronounce: …", with the hint that a second tap reads slowly); the "ready" tick; the icons of the model list with the model's name; the trainer menu ("Actions") and "End the session"; the switch that reads new words aloud, with its state; the repetition mark with the number of words due; the square of a word row ("not started", "in progress", "learned"); the marks of a right and wrong option. The favourites swipe is offered as a named custom action on the card, and "Sources" as one on a row of the feed. On the sheet "Sources" each row is read as one element ("Example 2", the sentence, its source), a link names its page and its Wiktionary, and the row the sheet was opened at is marked as selected. Confirmation lines are posted as announcements. The strip of squares, the summary's tick and the hint under a swiped card are hidden from VoiceOver.
 
 Not verified: VoiceOver has not been tested on a device. The final review did not judge the swipe, the tap areas, motion, colours on a real screen, the English interface at large sizes, or Bold Text and large text in the dark appearance. The code does not read the Reduce Motion setting. No accessibility standard has been set as a requirement.
 

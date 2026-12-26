@@ -79,14 +79,29 @@ lines, marked `(?)`), and 186 of the 562 groups as disputed. In the app everythi
 sparkle mark inside the dictionary block, and the answers of the model on the phone stand under the word "Model".
 
 **Sources, decided on 26 December.** Most examples are quotations that Wiktionary cites with a reference, and
-CC BY-SA asks to credit the pages used. The card carries one link, "Sources", and no list: the web cites by links, and
-the card stays readable (the owner). The link opens `mobiusprompt.com/dict.ki/sources/#<release>/<entry id>`. The build
-writes, beside the database, an index of where every entry comes from: its Wiktionary pages and, for every example and
-government example, the Wiktionary, the sense and the full reference. Entry ids change with every release, so each
-release of the dictionary (`meta.release`, the GitHub release `dictionary-<release>`) has its own folder of the index
-on the website, kept for good and changed only to redact a quotation at its rights holder's request. A manifest names
-the database it belongs to and the hash of every file; the archive for the App Store refuses a database whose index
-is not up. The part after "#" stays in the browser: the server sees only which of 226 files is loaded.
+CC BY-SA asks to credit the pages used. The card carries one button, "Sources", and no list, so the card stays
+readable (the owner). The build writes, beside the database, an index of where every entry comes from: its Wiktionary
+pages and, for every example and government example, the Wiktionary, the sense and the full reference. Entry ids
+change with every release, so each release of the dictionary (`meta.release`, the GitHub release
+`dictionary-<release>`) has its own index, published beside the database. A manifest names the database it belongs to
+and the hash of every file.
+
+**Sources offline, decided on 26 December.** "Sources" first opened a page of our website. The owner moved the sources
+into the app. The dictionary works without a network and carries the quotations themselves, so their credits belong
+beside them: reading them must not need a connection, and no server should learn that someone looked. The app carries
+the index as one file, `dict-sources.sqlite`: the chunks of the published archive, compressed
+(`dict-build/sources_sidecar.py`). The screen reads one chunk for an entry. Only the links to Wiktionary's pages and
+to their histories, where the authors are listed, open the browser.
+
+- The file must be that of the very dictionary in the app. Hashing the database at every start costs too much, so the
+  app compares the release, the size and the build time the file names with those of its dictionary. The archive for
+  the App Store compares the SHA-256 values with `dict-build/releases.tsv`, checks every chunk against the published
+  manifest and reads the file as the app does (`dicteval --check-sources`).
+- A file that is missing or of another dictionary shows no "Sources" at all: never the credits of another release.
+  A part of the file that does not read gives one line that says so.
+- A long press on an example opens the screen at that example. It is no new control on the row, and it takes the
+  place of the system's text selection there, so the menu offers "Copy" too.
+- A quotation removed at its rights holder's request reaches the app as a new release of the dictionary.
 
 ## 4. Which word with the same spelling opens first
 
