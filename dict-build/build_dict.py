@@ -32,9 +32,10 @@ OUT = os.path.join(HERE, 'out', 'dict.sqlite')
 SOURCE_DIR = os.path.join(HERE, 'out', 'sources')
 sys.path.insert(0, HERE)  # trusted sibling modules under python -I
 from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, WIKITEXT_REFERENCES, check_removal_tails,
-                           check_sources, file_sha256, government_query, index_reference, json_bytes, opening,
-                           private_list, quote_path, read_recovered_references, read_reference_fixes, read_removed,
-                           read_wikitext_references, readonly, release_name, sentence_end, sentence_hash, write_member)
+                           check_sources, file_sha256, government_query, index_reference, joined_sense, json_bytes,
+                           opening, private_list, quote_path, read_recovered_references, read_reference_fixes,
+                           read_removed, read_wikitext_references, readonly, release_name, sentence_end,
+                           sentence_hash, short_sense, write_member)
 
 SOURCES = [
     {'key': 'dewikt', 'name': 'German Wiktionary (de.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
@@ -68,9 +69,10 @@ ATTRIBUTION = (
     'dict.ki selected and combined the entries, ranked them by frequency, and had language models write some glosses, '
     'translations, prepositions and cases and the order of homonyms. Quotations among the examples remain subject to '
     'the rights of their authors. The Wiktionary pages of each entry and the reference of each quotation are listed '
-    'in the sources index of this release: the page meta.sources_url followed by the entry id. This database is an '
-    'adaptation of those works and is shared under CC BY-SA 4.0, as is and without warranty. Wiktionary is a '
-    'trademark of the Wikimedia Foundation; dict.ki is not affiliated with it.'
+    'in the sources index of this release, under the id of the entry: the archive at meta.sources_url, published '
+    'with this database and shown in the app as the sources of an entry. This database is an adaptation of those '
+    'works and is shared under CC BY-SA 4.0, as is and without warranty. Wiktionary is a trademark of the Wikimedia '
+    'Foundation; dict.ki is not affiliated with it.'
 )
 
 SCHEMA = """
@@ -1103,7 +1105,9 @@ def join_tags(*lists):
     return ', '.join(out) if out else None
 
 
-Source = collections.namedtuple('Source', 'lang page gloss ref')
+# Where a sentence comes from. `text` is the sentence as the German page writes it: the dictionary may take the same
+# sentence from another Wiktionary with other marks, and the page's own reference is found by this text.
+Source = collections.namedtuple('Source', 'lang page gloss ref text', defaults=(None,))
 Candidate = collections.namedtuple('Candidate', 'text source translation is_example', defaults=(None, False))
 
 
@@ -1119,7 +1123,7 @@ def extract_de(o, lemma, pos, removed):
             if removed and sentence_hash(t) in removed:
                 continue
             if 0 < len(t) <= MAX_EX and len(ex) < 3:
-                ex.append(Candidate(t, Source('de', o['word'], ': '.join(gl), clean(e.get('ref')) or None)))
+                ex.append(Candidate(t, Source('de', o['word'], joined_sense(gl), clean(e.get('ref')) or None, t)))
         senses.append({'idx': clean(s.get('sense_index') or ''), 'de': ': '.join(gl),
                        'tags': join_tags([t for t in (s.get('tags') or ()) if t not in DE_TAG_DROP],
                                          s.get('topics'), s.get('raw_tags')),
@@ -1156,7 +1160,7 @@ def extract_en(o, lemma, pos, removed):
             tr = clean(e.get('translation') or e.get('english'))
             if 0 < len(t) <= MAX_EX and tr and len(tr) <= MAX_EX and len(ex) < 3:
                 page = o.get('original_title') or o['word']
-                source = Source('en', page, ': '.join(gl), clean(e.get('ref')) or None)
+                source = Source('en', page, joined_sense(gl), clean(e.get('ref')) or None)
                 ex.append(Candidate(t, source, tr, e.get('type') == 'example'))
         gov = []
         for it in s.get('info_templates') or []:
@@ -1965,7 +1969,7 @@ class References:
         self.wikitext = read_wikitext_references()
 
     def __call__(self, sources, text):
-        return index_reference([src.ref for src in sources], text, self.fixes, self.recovered, self.wikitext)
+        return index_reference(sources, text, self.fixes, self.recovered, self.wikitext)
 
     def check_used(self):
         for name, rows in (('reference-fixes.tsv', self.fixes), ('recovered-references.tsv', self.recovered)):
@@ -1995,9 +1999,9 @@ def source_record(e, db, gov_sql, chosen, references, stats):
         if not sources or any(src.page not in pages[src.lang] for src in sources):
             raise ValueError('entry %d: missing sentence provenance' % e.id)
         item['f'] = uniq(src.lang for src in sources)
-        gloss = sources[0].gloss
+        gloss = short_sense(sources[0].gloss or '')
         if gloss:
-            item['g'] = gloss if len(gloss) <= 120 else gloss[:119].rstrip() + '…'
+            item['g'] = gloss
         ref = references(sources, text)
         if ref:
             item['r'] = ref
@@ -2113,8 +2117,8 @@ def inventory(release):
     root = Path(HERE)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=HERE, text=True).strip()
     dumps = {s['path']: {'sha256': file_sha256(s['abs']), 'size': os.path.getsize(s['abs'])} for s in SOURCES}
-    files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'quotations.tsv', 'releases.tsv',
-                                      'redactions.tsv')]
+    files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'quotations.tsv', 'reference-lines.tsv',
+                                      'releases.tsv', 'redactions.tsv')]
     files.extend(p for p in map(private_list, ('reference-fixes.tsv', 'recovered-references.tsv')) if p.is_file())
     if WIKITEXT_REFERENCES.is_file():
         files.append(WIKITEXT_REFERENCES)
@@ -2279,8 +2283,9 @@ def build_database(out_dir, release):
     # index of one (DictionaryDB.release), and the archive for the App Store refuses it.
     meta['release'] = release or ''
     if release:
-        # The page of an entry is this address followed by its id; the folder of the release itself is not listed.
-        meta['sources_url'] = 'https://mobiusprompt.com/dict.ki/sources/#%s/' % release
+        # The sources index, an asset of the GitHub release of this database: an entry stands there under its id.
+        meta['sources_url'] = ('https://github.com/in4lio/dict.ki/releases/download/dictionary-%s/dict-sources-%s.zip'
+                               % (release, release))
     db.executemany('INSERT INTO meta VALUES (?,?)', sorted(meta.items()))
     db.commit()
     log('vacuum / analyze ...')

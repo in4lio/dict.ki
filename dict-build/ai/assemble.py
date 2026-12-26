@@ -10,7 +10,7 @@ import csv, functools, glob, hashlib, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from build_dict import SOURCES, clean, norm_de, read_jsonl_gz
-from sources_index import names_a_source, read_quotations
+from sources_index import names_a_source, read_quotations, read_wikitext_citations, sentence_hash
 
 CYR = re.compile('[а-яёА-ЯЁ]')
 PATTERN = re.compile(r'^(?:[a-zäöüß]+ \+ (?:Akkusativ|Dativ|Genitiv)|\+ (?:Akkusativ|Dativ|Genitiv)|\+ Dativ \+ Akkusativ|zu \+ Infinitiv)$')
@@ -71,17 +71,24 @@ def translations(work, task, status):
     return keys, good, todo
 
 
+def credited(ex, cited):
+    """Whether Wiktionary gives an example of an extract a source: a reference, the English Wiktionary's mark of a
+    quotation even where it keeps no reference, or a reference in the wikitext of the German page that the extract
+    lost, written out or not (`cited`, sources_index.read_wikitext_citations)."""
+    text = clean(ex.get('text'))
+    return bool(text and (clean(ex.get('ref')) or ex.get('type') == 'quotation' or sentence_hash(text) in cited))
+
+
 @functools.lru_cache(maxsize=1)
 def quotation_keys():
     # A reference may survive only on another page or in an example the app omits.
-    keys = set()
+    keys, cited = set(), read_wikitext_citations()
     for source in SOURCES:
         if source['key'].endswith('wikt'):
             for page in read_jsonl_gz(os.path.join(HERE, '..', source['path'])):
                 for sense in page.get('senses') or ():
                     for ex in sense.get('examples') or ():
-                        # The English Wiktionary marks a quotation as such even where it keeps no reference.
-                        if (clean(ex.get('ref')) or ex.get('type') == 'quotation') and ex.get('text'):
+                        if credited(ex, cited):
                             keys.add(norm_de(clean(ex['text'])))
     return keys
 
