@@ -31,10 +31,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out', 'dict.sqlite')
 SOURCE_DIR = os.path.join(HERE, 'out', 'sources')
 sys.path.insert(0, HERE)  # trusted sibling modules under python -I
-from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, check_removal_tails, check_sources, file_sha256,
-                           government_query, index_reference, json_bytes, opening, private_list, quote_path,
-                           read_recovered_references, read_reference_fixes, read_removed, readonly, release_name,
-                           sentence_end, sentence_hash, write_member)
+from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, WIKITEXT_REFERENCES, check_removal_tails,
+                           check_sources, file_sha256, government_query, index_reference, json_bytes, opening,
+                           private_list, quote_path, read_recovered_references, read_reference_fixes, read_removed,
+                           read_wikitext_references, readonly, release_name, sentence_end, sentence_hash, write_member)
 
 SOURCES = [
     {'key': 'dewikt', 'name': 'German Wiktionary (de.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
@@ -1886,13 +1886,14 @@ def build_rev(e):
     return [(lang, k, round(w, 4)) for (lang, k), w in out.items()]
 
 
-def build_expressions(e, lookup):
+def build_expressions(e, lookup, removed=frozenset()):
     """lookup(lemma) -> (en_txt, ru_txt, freq) of the entry with that lemma, or None."""
     idioms, collocs, derived = [], [], []
     seen = set([norm_de(e.lemma)])
 
     def push(lst, text, en=None):
-        if not text or len(text) > 120:
+        # A sentence taken down (removed.tsv) can be an expression or a proverb of an entry too: it goes there too.
+        if not text or len(text) > 120 or (removed and sentence_hash(text) in removed):
             return
         k = norm_de(text)
         if not k or k in seen:
@@ -1950,6 +1951,10 @@ class _Counted(dict):
             self.used.add(key)
         return super().get(key, default)
 
+    def __getitem__(self, key):
+        self.used.add(key)
+        return super().__getitem__(key)
+
 
 class References:
     """index_reference with the two reviewed lists."""
@@ -1957,9 +1962,10 @@ class References:
     def __init__(self):
         self.fixes = _Counted(read_reference_fixes())
         self.recovered = _Counted(read_recovered_references())
+        self.wikitext = read_wikitext_references()
 
     def __call__(self, sources, text):
-        return index_reference([src.ref for src in sources], text, self.fixes, self.recovered)
+        return index_reference([src.ref for src in sources], text, self.fixes, self.recovered, self.wikitext)
 
     def check_used(self):
         for name, rows in (('reference-fixes.tsv', self.fixes), ('recovered-references.tsv', self.recovered)):
@@ -2110,6 +2116,8 @@ def inventory(release):
     files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'quotations.tsv', 'releases.tsv',
                                       'redactions.tsv')]
     files.extend(p for p in map(private_list, ('reference-fixes.tsv', 'recovered-references.tsv')) if p.is_file())
+    if WIKITEXT_REFERENCES.is_file():
+        files.append(WIKITEXT_REFERENCES)
     files.extend(p for p in (root / 'ai').rglob('*') if p.is_file() and '__pycache__' not in p.parts)
     for name in ('examples-quotes.tsv', 'government-quotes.tsv', 'expressions-quotes.tsv'):
         path = quote_path(name)
@@ -2146,6 +2154,8 @@ def build_database(out_dir, release):
     available = {k: os.path.isfile(s['abs']) for k, s in src.items()}
     if release:
         missing = [s['path'] for s in SOURCES if not available[s['key']]]
+        if not WIKITEXT_REFERENCES.is_file():   # the references the extract lost: see wikitext_references.py
+            missing.append(str(WIKITEXT_REFERENCES.relative_to(HERE)))
         if missing:
             raise ValueError('missing release inputs: ' + ', '.join(missing))
         inputs = inventory(release)
@@ -2230,7 +2240,7 @@ def build_database(out_dir, release):
         e.examples = build_examples(e)
         for n, row in enumerate(e.examples, 1):
             r_ex.append((e.id, n, row[0], row[1], row[2]))
-        for n, row in enumerate(build_expressions(e, lookup), 1):
+        for n, row in enumerate(build_expressions(e, lookup, b.removed), 1):
             r_expr.append((e.id, n, row[0], row[1], row[2], row[3]))
         e.government = build_government(e)
         for n, (pattern, candidate) in enumerate(e.government, 1):
@@ -2293,8 +2303,9 @@ def build_database(out_dir, release):
     # The model adds government rows after the Wiktionary rows are final.
     log('writing sources ...')
     with closing(readonly(out_dir / 'dict.sqlite')) as db:
-        check_removal_tails((t for (t,) in db.execute('SELECT de FROM example UNION ALL SELECT example_de FROM '
-                                                      'government WHERE example_de IS NOT NULL')), read_removed())
+        check_removal_tails((t for (t,) in db.execute('SELECT de FROM example UNION ALL SELECT de FROM expression '
+                                                      'UNION ALL SELECT example_de FROM government '
+                                                      'WHERE example_de IS NOT NULL')), read_removed())
     write_sources(entries, chosen, out_dir)
     if release:
         if inventory(release) != inputs:

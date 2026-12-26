@@ -10,7 +10,7 @@ A development build uses the available sources and writes an empty `release`: it
 ```
 
 For a release, choose a calendar date, with an optional positive number for another build that day.
-The build requires all four inputs, all three apply steps and a successful comparison of the index
+The build requires all four dumps, the references read from the wikitext (below), all three apply steps and a successful comparison of the index
 with the final database. Keep `out/inputs.json` with the release notes. It records the Git revision,
 dump sizes and hashes, the files under `ai/`, the editorial and removal lists, and any private quotation
 files used. The apply step prefers `private/dict-build/ai/*-quotes.tsv` and falls back to ignored copies
@@ -49,6 +49,21 @@ extract's translation field; each row says where. `reference-fixes.tsv` corrects
 reference, a reference that quotes an article's opening lines or a full passage: the prose goes, the author, title,
 publication, date and locators stay. A title stays even when it is a sentence of the dictionary too, as in "Anna
 Beispiel: Wir warten am Bahnhof. Roman.". The build stops on a row of either list that matches nothing.
+
+The extract also loses references it cannot expand: for `{{Internetquelle}}` it keeps only the access date, and some
+it drops. The pages still have them. `wikitext_references.py` reads the pages-articles dump of the German Wiktionary,
+finds the example lines of German sections whose sentence has no reference left, and writes the reference from the
+template's parameters the way the page shows it: author, title, work, publisher, date, address, access date. It
+knows the templates these lines use most (`Internetquelle`, `Literatur`, `Per-*`, `Ref-*`, `Lit-*`, `GBS`,
+`Wikipedia`, Projekt Gutenberg) and leaves the rest out, counted. Its list is a release input like the dumps: the
+build takes a reference from there only where Wiktionary's own and the recovered list give none, and the corrections
+apply to it as well. Take the dump of the month of the extract and check its SHA-1 against the one published with it.
+
+```sh
+curl -fL -o dict-build/raw/dewiktionary-dump/dewiktionary-20261201-pages-articles.xml.bz2 \
+    https://dumps.wikimedia.org/dewiktionary/20261201/dewiktionary-20261201-pages-articles.xml.bz2
+/usr/bin/python3 -I dict-build/wikitext_references.py   # writes dict-build/raw/dewiktionary-dump/references.tsv
+```
 
 An expression of an entry whose translation comes from another entry of the same words links to that entry's
 sources (`xp`: the expression and the entry's number), not to a Wiktionary page: the entry may come from the
@@ -100,7 +115,9 @@ quotation already stops the run. An empty list says only that no undecided row s
    the database, and prints a row for `redactions.tsv`: add it and commit it before the deploy, which takes only
    the redaction approved there. It also reports each reference that still holds a removed sentence and stops: a
    quotation there goes into `private/dict-build/reference-fixes.tsv` for the next release; where it is the title
-   of the work cited, run it again with `--titles-checked`.
+   of the work cited, run it again with `--titles-checked`. The check finds a sentence of four words or more, case
+   and punctuation aside, also without an editor's label such as "[Schlagzeile:]" before it. It does not find the
+   passage in translation, in another spelling or inside an encoded address: read the references of a takedown.
 
    ```sh
    /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \

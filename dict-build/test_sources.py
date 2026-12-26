@@ -125,6 +125,24 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(index.index_reference([None, 'Abgerufen am 1. Mai 2020.'], TEXT, fixes, recovered),
                          'Anna Beispiel, Ein Roman')
         self.assertIsNone(index.index_reference([None], 'Anders.', fixes, recovered))
+        # The page's wikitext comes last; a correction can also say that a reference names nothing.
+        wikitext = {sentence_hash('Anders.'): 'Anna Beispiel: Die Seite. https://example.org/, abgerufen am 1. Mai 2020.'}
+        self.assertEqual(index.index_reference([None], 'Anders.', fixes, recovered, wikitext),
+                         wikitext[sentence_hash('Anders.')])
+        self.assertEqual(index.index_reference(['Ein Buch'], TEXT, fixes, recovered, wikitext), 'Ein Buch')
+        self.assertIsNone(index.index_reference([own], TEXT, {hashlib.sha256(own.encode()).hexdigest(): None},
+                                                recovered))
+        # Editors' prompts, template diagnostics and search text go; a Bible locator stays.
+        self.assertEqual(clean('(Can we date this quote?), Anna Beispiel, (Please provide the book title or journal '
+                               'name):'), 'Anna Beispiel:')
+        self.assertEqual(clean('Wort. DWDS, 7. Januar 2011 (HTML).Parameter „archiv-url“ darf ausschließlich mit '
+                               'dem Parameter „archiv-datum“ zusammen verwendet werden. (Hilfe)'),
+                         'Wort. DWDS, 7. Januar 2011 (HTML).')
+        self.assertEqual(clean('Anna Beispiel: Ein Buch, S. 3 (https://books.google.de/books?id=X1&pg=PA3&dq=%22Wir'
+                               '+warten%22&hl=de#v=onepage&q=Wir&f=false)'),
+                         'Anna Beispiel: Ein Buch, S. 3 (https://books.google.de/books?id=X1&pg=PA3)')
+        self.assertIsNone(clean('http://www.google.de/search?q=%22Wir+warten+heute%22&ie=utf-8'))
+        self.assertEqual(clean('Ex 20,15'), 'Ex 20,15')
         # A removed sentence still in a reference, as a title or a quotation, is found word by word.
         finder = index.SentenceFinder([TEXT, 'Kurz.'])
         self.assertTrue(finder.spans('Anna Beispiel: „Wir warten heute am Bahnhof auf den Bus“. Roman.'))
@@ -162,9 +180,17 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(index.check_record_shape(good, 'entry 1'), (1, 1))
         self.assertEqual(index.check_record_shape({**good, 'xp': [['auf etwas warten', 7]]}, 'entry 1'), (1, 1))
         index.check_record({**good, 'xp': [['auf etwas warten', 7]]}, 'entry 1', ['auf etwas warten'],
-                           {7: 'auf etwas warten'})
-        self.assertRaises(ValueError, index.check_record, {**good, 'xp': [['auf etwas warten', 8]]}, 'entry 1',
-                          ['auf etwas warten'], {7: 'auf etwas warten', 8: 'warten'})
+                           {'auf etwas warten': 7})
+        # Another homonym of the same words, or a link left out, is caught.
+        for xp in ([['auf etwas warten', 8]], []):
+            self.assertRaises(ValueError, index.check_record, {**good, 'xp': xp}, 'entry 1', ['auf etwas warten'],
+                              {'auf etwas warten': 7})
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.execute('CREATE TABLE entry (id INTEGER PRIMARY KEY, lemma TEXT, en TEXT, ru TEXT, freq_rank INTEGER)')
+            db.executemany('INSERT INTO entry VALUES (?, ?, ?, ?, ?)',
+                           [(1, 'was', None, None, 5), (2, 'was', 'what', None, None), (3, 'was', None, 'что', 9),
+                            (4, 'wer', None, None, 1)])
+            self.assertEqual(index.linked_entries(db), {'was': 3})
         for change in ({'x': [{'s': 'Wir warten.', 'h': '0' * 16, 'f': 'de'}]},     # f must be a list
                        {'pg': {'de': ['\ud800']}},                                  # a lone surrogate
                        {'x': [{'s': 'Wir warten.', 'h': '0' * 16, 'f': ['en']}]},    # a site without its pages
@@ -186,9 +212,10 @@ class SourcesTest(unittest.TestCase):
         self.assertRaises(ValueError, index.read_chunk, raw.replace(b'"v": 1', b'"v": true'), 0)
         self.assertRaises(ValueError, index.read_chunk, raw.decode().encode('utf-16'), 0)
         h = sentence_hash(TEXT)
-        index.check_removal_tails([TEXT], {h, sentence_hash('Anders.')})
-        with self.assertRaises(ValueError):
-            index.check_removal_tails([TEXT], {h[:16] + 'f' * 48})
+        index.check_removal_tails([TEXT], {sentence_hash('Anders.')})
+        for removed in ({h}, {h[:16] + 'f' * 48}):       # still in the build; a mistyped tail
+            with self.assertRaises(ValueError):
+                index.check_removal_tails([TEXT], removed)
 
     def fixture(self):
         tmp = tempfile.TemporaryDirectory(dir=HERE)
@@ -212,6 +239,9 @@ class SourcesTest(unittest.TestCase):
         (private / 'examples-quotes.tsv').write_text('de\tru\ten\n')
         (private.parent / 'reference-fixes.tsv').write_text('sha256\treference\tnote\n')
         (private.parent / 'recovered-references.tsv').write_text('sha256\treference\tfrom\tnote\n')
+        wikitext = root / 'raw/dewiktionary-dump/references.tsv'   # a release input: see wikitext_references.py
+        wikitext.parent.mkdir(parents=True)
+        wikitext.write_text('sha256\tpage\treference\n')
         for s in build.SOURCES:
             path = root / s['path']
             path.parent.mkdir(parents=True)
@@ -276,8 +306,15 @@ class SourcesTest(unittest.TestCase):
 
     def test_strict_build_and_removal(self):
         root = self.fixture()
+        # The first example is a proverb of the entry too: a takedown removes it from both.
+        with gzip.open(root / build.SOURCES[0]['path'], 'wt', encoding='utf-8') as f:
+            examples = [{'text': t, 'ref': 'test'} for t in (TEXT, 'Zwei.', 'Drei.', 'Vier.')]
+            f.write(json.dumps({'word': 'warten', 'pos': 'verb', 'proverbs': [{'word': TEXT}],
+                                'senses': [{'glosses': ['warten'], 'examples': examples}]}) + '\n')
         command = (root / 'build_dict.py', '--release', RELEASE)
         self.cli(*command)
+        with closing(sqlite3.connect(root / 'out' / 'dict.sqlite')) as conn:
+            self.assertEqual(list(conn.execute('SELECT de FROM expression')), [(TEXT,)])
         out = root / 'out'
         db = out / 'dict.sqlite'
         before = file_sha256(db)
@@ -297,6 +334,7 @@ class SourcesTest(unittest.TestCase):
         with closing(sqlite3.connect(db)) as conn:
             self.assertEqual(list(conn.execute('SELECT de FROM example ORDER BY ord')), [('Zwei.',), ('Drei.',), ('Vier.',)])
             self.assertEqual(list(conn.execute('SELECT * FROM government')), [])
+            self.assertEqual(list(conn.execute('SELECT * FROM expression')), [])
         (root / build.SOURCES[0]['path']).unlink()
         self.cli(*command, error='missing release inputs')
 

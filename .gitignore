@@ -19,6 +19,7 @@ dict-build/out/
 dict-build/raw/dewiktionary-de/
 dict-build/raw/enwiktionary-de/
 dict-build/raw/ruwiktionary-de/
+dict-build/raw/dewiktionary-dump/
 # Quotation translations are staged here only until moved to the private repository.
 dict-build/ai/*-quotes.tsv
 

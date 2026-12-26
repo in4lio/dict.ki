@@ -27,10 +27,10 @@ Signs of a sentence (examples and government):
   shared     seven words in a row in common with a quotation that Wiktionary credits
   named      Wiktionary's translation of it, or the model's, names a work or its kind: a poem, a song, the Bible
   embedded   a quotation in guillemets inside the sentence, after words that introduce it
-  initials   two initials and a name: "A. S. Puschkin", "a. D. Beispiel"
+  initials   two initials and a name: "A. B. Beispiel", "a. D. Beispiel"
 Signs of an expression: citation, end, inside (of six words or more), named, and
   verse      a chapter and verse in a translation: "Galatians 6:2"
-  person     the English translation names a person in brackets: "(Angelus Silesius)", for five words or more
+  person     the English translation names a person in brackets: "(Anna Beispiel)", for five words or more
   variant    four words in a row, or nearly all of it, in common with an expression kept private as a quotation
 """
 import csv

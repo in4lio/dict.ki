@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import urllib.parse
 import zipfile
 from contextlib import closing
 
@@ -75,10 +76,17 @@ _BIBLE_ANY = re.compile(
 # A line that is a reference alone, the quotation itself lost by the extract: "1932, Anna Beispiel, Die Befreiung der
 # Gesellschaft vom Staat, in: …, page 255", "… (Hrsg.): Die Sendung des Ingenieurs im neuen Staat. Berlin 1934".
 # It quotes nothing, so the page shows it whole.
-_REFERENCE_LINE = re.compile(r'^\d{3,4}(?: CE)?, |\(Hrsg\.\)')
+_REFERENCE_LINE = re.compile(r'^\d{3,4}(?: CE)?, |\(Hrsg\.\)|^[^,„“"]{3,40} \(\d{4}\)(?: \[\d{4}\])?, ')
 _RANGE = r'\d+(?:\s?[–-]\s?\d+)?'
-_ENDS_WITH_LOCATOR = re.compile(r'(?:\b1[4-9]\d\d|\b20[0-2]\d|\b[Pp](?:ages?|p)?\.?\s?' + _RANGE + r'|\bS\.\s?' + _RANGE
-                                + r'|\bSeiten?\s' + _RANGE + r'|\b\d+:' + _RANGE + r')\)?\.?$')   # "Moses 5 1:12\"
+# What a reference line ends with: a year, a page, a verse, an article and paragraph of a law, an act of a play, a
+# chapter with its title, then perhaps the headword looked up and a note on the typography: "…, Article 1,
+# Paragraph 1", "…, Maria Stuart, 2. Aufzug", "…, vol. 19, p. 550, s.v. Tiftik (bolding changed into italics)".
+_ENDS_WITH_LOCATOR = re.compile(
+    r'(?:\b1[4-9]\d\d|\b20[0-2]\d|\b[Pp](?:ages?|p)?\.?\s?' + _RANGE + r'|\bS\.\s?' + _RANGE + r'|\bSeiten?\s' + _RANGE
+    + r'|\b\d+:' + _RANGE + r'|\b(?:Article|Paragraph|Artikel|Absatz|Art\.|Abs\.|§)\s?\d+'
+    + r'|\b[Aa]rticle\s[IVX]+(?:/\d+)?|\b\d+\.\s?(?:Akt|Aufzug|Szene|Auftritt|Kapitel|Buch|Gesang|Teil)'
+    + r'|\b[Cc]hapter\s\d+(?:\s[A-ZÄÖÜ][\w-]*){0,3})'
+    + r'(?:,? s\.\s?v\.\s[^\s,()]+)?(?:\s\([^()]{1,40}\))?\)?\.?$')   # "Moses 5 1:12"
 END_WORDS = 10        # an end of more words is shown only when it reads as a bibliographic description
 BIBLIO_WORDS = 25
 _BIBLIO = re.compile(r'\b1[4-9]\d\d\b|\b20[0-2]\d\b|Quelle|Hrsg|Seite|S\.\s?\d|Verlag|Ausgabe|ISBN|Projekt Gutenberg|'
@@ -202,10 +210,20 @@ def sentence_end(text):
 # keep the author, title, publication, date and locators. A title stays, though it may be a sentence of the
 # dictionary too ("Anna Beispiel: Wir warten am Bahnhof. Roman."): sources_release.py --redact reports
 # where a sentence it removes is still part of a reference.
-_TEMPLATE_ERROR = re.compile(r'\s*Fehlender Parameter \(Hilfe\)\s*')
+_TEMPLATE_ERROR = re.compile(r'\s*Fehlender Parameter(?: „[^“]{1,20}“(?: und „[^“]{1,20}“)*)? \(Hilfe\)\s*|'
+                             r'Parameter „archiv-url“ darf ausschließlich mit dem Parameter „archiv-datum“ zusammen '
+                             r'verwendet werden\. \(Hilfe\)|'
+                             r'\s*\((?:Please provide [^()]{1,40}|Can we date this quote\?)\)')
 _ACCESS_DATE = re.compile(r'\(?(?:URL, )?[Aa]bgerufen am \d{1,2}\. [A-ZÄÖÜ][a-zäöü]+ \d{4}\)?')
+_BIBLE_LOCATOR = re.compile(r'(?:[1-5]\.?\s?)?[A-ZÄÖÜ][a-zäöü]{1,5}\.?\s\d+\s?[,:]\s?\d+')   # "Ex 20,15"
+# A search the editor ran is not a source, and its query is often the very sentence: a Google search goes, a cached
+# page keeps the address of the page, a Google Books link keeps the book and the page.
+_GOOGLE_SEARCH = re.compile(r'https?://www\.google\.[a-z.]+/search\?\S*?(?=[).,;]*(?:\s|$))')
+_GOOGLE_CACHE = re.compile(r'https?://webcache\.googleusercontent\.com/search\?q=cache:[\w-]+:([^+&\s]+)\S*?(?=[).,;]*(?:\s|$))')
+_GOOGLE_BOOKS = re.compile(r'(https?://books\.google\.[a-z.]+/books)\?(\S*)')
 _WORD = re.compile(r'\w+')
-QUOTED_WORDS = 5      # a sentence this long, found in a reference, is reported when it is removed
+_LABEL = re.compile(r'^\s*\[[^\]]{1,30}\]\s*')
+QUOTED_WORDS = 4      # a sentence this long, found in a reference, is reported when it is removed
 
 
 def clean_reference(ref):
@@ -213,8 +231,24 @@ def clean_reference(ref):
     source: nothing at all, or an access date."""
     if not ref:
         return None
-    r = _TEMPLATE_ERROR.sub(' ', ref).strip()
+    r = _TEMPLATE_ERROR.sub(' ', ref)
+    r = _GOOGLE_SEARCH.sub(' ', r)
+    r = _GOOGLE_CACHE.sub(lambda m: urllib.parse.unquote(m.group(1)), r)
+    r = _GOOGLE_BOOKS.sub(_book_link, r)
+    if r != ref:   # what is left around a removed piece: doubled spaces, a comma before a colon
+        r = re.sub(r'\s{2,}', ' ', r)
+        r = re.sub(r'^\s*[,;:]\s*|\s*[,;]\s*(?=[,;:]|$)', '', r)
+    r = r.strip()
+    if _BIBLE_LOCATOR.fullmatch(r):
+        return r
     return r if len(re.findall(r'[^\W\d_]', _ACCESS_DATE.sub(' ', r))) >= 3 else None
+
+
+def _book_link(m):
+    rest, tail = re.fullmatch(r'(.*?)([).,;]*)', m.group(2)).groups()   # "(http://….)": the bracket stays
+    query = urllib.parse.parse_qs(rest.split('#')[0])
+    keep = [(k, query[k][0]) for k in ('id', 'pg') if k in query]
+    return m.group(1) + ('?' + urllib.parse.urlencode(keep) if keep else '') + tail
 
 
 class SentenceFinder:
@@ -223,9 +257,11 @@ class SentenceFinder:
     def __init__(self, texts):
         self._by_start = {}
         for text in texts:
-            words = tuple(w.lower() for w in _WORD.findall(text))
-            if len(words) >= QUOTED_WORDS:
-                self._by_start.setdefault(words[:4], set()).add(words)
+            # Also without an editor's label before it: "[Schlagzeile:] …" stands in a reference as the headline.
+            for t in {text, _LABEL.sub('', text)}:
+                words = tuple(w.lower() for w in _WORD.findall(t))
+                if len(words) >= QUOTED_WORDS:
+                    self._by_start.setdefault(words[:4], set()).add(words)
 
     def spans(self, ref):
         tokens = list(_WORD.finditer(ref))
@@ -245,16 +281,17 @@ def private_list(name):
 
 
 def read_reference_fixes(path=None):
-    """{SHA-256 of a cleaned reference: the reference as corrected by hand}: private/dict-build/reference-fixes.tsv."""
+    """{SHA-256 of a cleaned reference: the reference as corrected by hand, or None where "-" says that nothing in it
+    names the source, only its prose}: private/dict-build/reference-fixes.tsv."""
     path = path or private_list('reference-fixes.tsv')
     if not path.is_file():
         return {}
     fixes = {}
     for n, row in enumerate(_rows(path, ['sha256', 'reference', 'note']), 2):
         if len(row) != 3 or not re.fullmatch('[0-9a-f]{64}', row[0]) or not is_text(row[1]) or row[0] in fixes \
-                or clean_reference(row[1]) != row[1]:
-            raise ValueError('%s:%d: expected a full SHA-256, a reference and a note, each once' % (path, n))
-        fixes[row[0]] = row[1]
+                or (row[1] != '-' and clean_reference(row[1]) != row[1]):
+            raise ValueError('%s:%d: expected a full SHA-256, a reference or "-" and a note, each once' % (path, n))
+        fixes[row[0]] = None if row[1] == '-' else row[1]
     return fixes
 
 
@@ -274,11 +311,33 @@ def read_recovered_references(path=None):
     return found
 
 
-def index_reference(refs, text, fixes, recovered):
+WIKITEXT_REFERENCES = HERE / 'raw' / 'dewiktionary-dump' / 'references.tsv'
+
+
+def read_wikitext_references(path=WIKITEXT_REFERENCES):
+    """{SHA-256 of a sentence: its reference}, read from the wikitext of the German Wiktionary where the extract lost
+    it: dict-build/raw/dewiktionary-dump/references.tsv, written by wikitext_references.py. None without the file."""
+    if not path.is_file():
+        return {}
+    found = {}
+    for n, row in enumerate(_rows(path, ['sha256', 'page', 'reference']), 2):
+        if len(row) != 3 or not re.fullmatch('[0-9a-f]{64}', row[0]) or row[0] in found \
+                or clean_reference(row[2]) != row[2]:
+            raise ValueError('%s:%d: expected a full SHA-256, a page and a clean reference, each once' % (path, n))
+        found[row[0]] = row[2]
+    return found
+
+
+def index_reference(refs, text, fixes, recovered, wikitext=None):
     """The reference the index gives a sentence, or None: the first of Wiktionary's that names a source, else one
-    recovered from another place, as corrected in reference-fixes.tsv."""
-    ref = next((r for r in map(clean_reference, refs) if r), None) or recovered.get(sentence_hash(text))
-    return fixes.get(hashlib.sha256(ref.encode('utf-8')).hexdigest(), ref) if ref else None
+    recovered from another place, else the one the page's wikitext gives where the extract lost it; as corrected in
+    reference-fixes.tsv."""
+    h = sentence_hash(text)
+    ref = next((r for r in map(clean_reference, refs) if r), None) or recovered.get(h) or (wikitext or {}).get(h)
+    if not ref:
+        return None
+    key = hashlib.sha256(ref.encode('utf-8')).hexdigest()
+    return fixes[key] if key in fixes else ref
 
 
 _BIBLE = re.compile(r'\b(?:[1-5]\.\s?)?(?:Mose|Psalm|Ps|Matthäus|Mt|Markus|Mk|Lukas|Lk|Johannes|Joh|Römer|Röm|'
@@ -461,12 +520,24 @@ def check_record_shape(record, where):
     return len(record.get('x', [])), len(record.get('gv', []))
 
 
-def check_record(record, where, expressions, lemmas):
+def check_record(record, where, expressions, linked):
     check_record_shape(record, where)
-    # The expressions linked from an entry are its own, in their order, each linked to an entry of its words.
-    xp, it = record.get('xp', []), iter(expressions)
-    if not all(t in it and lemmas.get(i) == t for t, i in xp):
-        raise ValueError('%s: expressions not of this entry, or not linked to their own' % where)
+    # Every expression of the entry whose words are an entry with a translation links to it, in their order: the
+    # translation the app shows for the expression comes from there (linked_entries).
+    if record.get('xp', []) != [[t, linked[t]] for t in expressions if t in linked]:
+        raise ValueError('%s: expressions not linked to the entries whose translations they show' % where)
+
+
+def linked_entries(db):
+    """{lemma: id} of the entry whose translation an expression of these words shows, as the build chose it: one with
+    a translation before one without, then the more frequent, then the first. Lemmas whose best entry has none are
+    left out: such an expression shows no translation from another entry."""
+    best = {}
+    for i, lemma, en, ru, freq in db.execute('SELECT id, lemma, en, ru, freq_rank FROM entry ORDER BY id'):
+        score = (0 if (en or ru) else 1, freq or 10 ** 9)
+        if lemma not in best or score < best[lemma][0]:
+            best[lemma] = (score, i)
+    return {lemma: i for lemma, (score, i) in best.items() if score[0] == 0}
 
 
 def read_chunk(raw, part, parts=SOURCE_PARTS):
@@ -528,11 +599,14 @@ def published(release, releases=HERE / 'releases.tsv', redactions=HERE / 'redact
 
 
 def check_removal_tails(texts, removed):
-    """A sentence of this build whose hash starts as a removal's but ends otherwise: the removal's tail is mistyped,
-    and the sentence the list means stays in. The index keeps 16 digits, so a redaction would have matched it."""
+    """A sentence taken down that is still in the build, as an example, an expression or an example of a preposition;
+    or one whose hash starts as a removal's but ends otherwise: the removal's tail is mistyped, and the sentence the
+    list means stays in. The index keeps 16 digits, so a redaction would have matched it."""
     heads = {h[:16]: h for h in removed}
     for text in texts:
         h = sentence_hash(text)
+        if h in removed:
+            raise ValueError('removed.tsv: %s… is still in this build' % h[:16])
         if heads.get(h[:16], h) != h:
             raise ValueError('removed.tsv: %s… shares its first 16 digits with a sentence of this build but not the '
                              'rest: is its tail mistyped?' % h[:16])
@@ -549,7 +623,7 @@ def check_sources(db_path, source_dir, on_chunk=None):
     with closing(readonly(db_path)) as db:
         db.execute('BEGIN')
         pending = {i: (w, p) for i, w, p in db.execute('SELECT id, lemma, pos FROM entry')}
-        lemmas = {i: w for i, (w, _) in pending.items()}
+        linked = linked_entries(db)
         counts = dict(entries=len(pending), examples=0, government=0)
         gov_sql = government_query(db)
         for part, name in enumerate(CHUNKS):
@@ -561,7 +635,7 @@ def check_sources(db_path, source_dir, on_chunk=None):
                     raise ValueError('%s: unexpected entry %s' % (name, key))
                 expressions = [t for (t,) in db.execute('SELECT de FROM expression WHERE entry_id = ? ORDER BY ord',
                                                          (i,))]
-                check_record(record, 'entry %s' % key, expressions, lemmas)
+                check_record(record, 'entry %s' % key, expressions, linked)
                 examples = db.execute('SELECT de FROM example WHERE entry_id = ? ORDER BY ord', (i,)).fetchall()
                 gov = db.execute(gov_sql, (i,)).fetchall()
                 if len(record.get('x', [])) != len(examples) or len(record.get('gv', [])) != len(gov):
