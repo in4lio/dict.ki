@@ -3,24 +3,36 @@
 """Build out/dict.sqlite (offline German dictionary) from Wiktextract dumps + a frequency list.
 
     /usr/bin/python3 -I build_dict.py            # build out/dict.sqlite from raw/
+    /usr/bin/python3 -I build_dict.py --release YYYY-MM-DD  # require all inputs and verify the index
     /usr/bin/python3 -I build_dict.py --check    # run the acceptance checks on out/dict.sqlite
+    /usr/bin/python3 -I build_dict.py --check-sources  # compare out/sources with the database
 
 Standard library only.  Everything under raw/ is read strictly as data (JSON lines / text).
 """
+import argparse
 import collections
 import datetime
 import gzip
 import json
 import math
 import os
+from pathlib import Path
 import re
 import sqlite3
+import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out', 'dict.sqlite')
+SOURCE_DIR = os.path.join(HERE, 'out', 'sources')
+sys.path.insert(0, HERE)  # trusted sibling modules under python -I
+from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, check_sources, file_sha256, government_query,
+                           json_bytes, opening, quote_path, read_removed, readonly, release_name, sentence_hash,
+                           write_member)
 
 SOURCES = [
     {'key': 'dewikt', 'name': 'German Wiktionary (de.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
@@ -1081,7 +1093,11 @@ def join_tags(*lists):
     return ', '.join(out) if out else None
 
 
-def extract_de(o, lemma, pos):
+Source = collections.namedtuple('Source', 'lang page gloss ref')
+Candidate = collections.namedtuple('Candidate', 'text source translation is_example', defaults=(None, False))
+
+
+def extract_de(o, lemma, pos, removed):
     senses = []
     for s in o.get('senses') or []:
         gl = [clean(g) for g in (s.get('glosses') or []) if g]
@@ -1090,8 +1106,10 @@ def extract_de(o, lemma, pos):
         ex = []
         for e in s.get('examples') or []:
             t = clean(e.get('text'))
+            if removed and sentence_hash(t) in removed:
+                continue
             if 0 < len(t) <= MAX_EX and len(ex) < 3:
-                ex.append(t)
+                ex.append(Candidate(t, Source('de', o['word'], ': '.join(gl), clean(e.get('ref')) or None)))
         senses.append({'idx': clean(s.get('sense_index') or ''), 'de': ': '.join(gl),
                        'tags': join_tags([t for t in (s.get('tags') or ()) if t not in DE_TAG_DROP],
                                          s.get('topics'), s.get('raw_tags')),
@@ -1108,10 +1126,10 @@ def extract_de(o, lemma, pos):
             expr.append(w)
     prov = [clean(x.get('word')) for x in o.get('proverbs') or [] if x.get('word')]
     derived = [clean(x.get('word')) for x in o.get('derived') or [] if x.get('word')]
-    return {'senses': senses, 'tr': tr, 'expr': expr, 'prov': prov, 'derived': derived}
+    return {'word': o['word'], 'senses': senses, 'tr': tr, 'expr': expr, 'prov': prov, 'derived': derived}
 
 
-def extract_en(o, lemma, pos):
+def extract_en(o, lemma, pos, removed):
     senses = []
     for s in o.get('senses') or []:
         T = s.get('tags') or ()
@@ -1123,9 +1141,13 @@ def extract_en(o, lemma, pos):
         ex = []
         for e in s.get('examples') or []:
             t = clean(e.get('text'))
+            if removed and sentence_hash(t) in removed:
+                continue
             tr = clean(e.get('translation') or e.get('english'))
             if 0 < len(t) <= MAX_EX and tr and len(tr) <= MAX_EX and len(ex) < 3:
-                ex.append((t, tr, e.get('type') == 'example'))
+                page = o.get('original_title') or o['word']
+                source = Source('en', page, ': '.join(gl), clean(e.get('ref')) or None)
+                ex.append(Candidate(t, source, tr, e.get('type') == 'example'))
         gov = []
         for it in s.get('info_templates') or []:
             if it.get('name') == '+obj':
@@ -1143,7 +1165,7 @@ def extract_en(o, lemma, pos):
             w = clean(x.get('word'))
             if w:
                 derived.append((w, clean(x.get('english') or x.get('translation') or '') or None))
-    return {'senses': senses, 'derived': derived}
+    return {'word': o['word'], 'original_title': o.get('original_title'), 'senses': senses, 'derived': derived}
 
 
 _RU_NAME_CAT = re.compile(r'^(Топонимы|Имена собственные|Мужские имена|Женские имена|Немецкие мужские имена|'
@@ -1159,7 +1181,7 @@ def ru_is_name(o):
     return False
 
 
-def extract_ru(o, lemma, pos):
+def extract_ru(o, lemma, pos, removed):
     senses = []
     for s in o.get('senses') or []:
         T = s.get('tags') or ()
@@ -1171,9 +1193,11 @@ def extract_ru(o, lemma, pos):
         ex = []
         for e in s.get('examples') or []:
             t = clean(e.get('text'))
+            if removed and sentence_hash(t) in removed:
+                continue
             tr = clean_ru(e.get('translation'))
             if 0 < len(t) <= MAX_EX and tr and len(tr) <= MAX_EX and len(ex) < 3:
-                ex.append((t, tr))
+                ex.append(Candidate(t, Source('ru', o['word'], gl[-1], clean(e.get('ref')) or None), tr))
         g = gl[-1]
         senses.append({'ru': g if len(g) <= 300 else g[:299] + '…', 'tags': join_tags(s.get('raw_tags')), 'ex': ex,
                        'gov': gov_ru_sense(g, s.get('raw_tags'))})
@@ -1184,14 +1208,15 @@ def extract_ru(o, lemma, pos):
         w = m.group(0).strip() if m else ''
         if w and ' ' in w and len(w) <= 60 and ok_surface(w):
             phrases.append(w)
-    return {'senses': senses, 'phrases': phrases}
+    return {'word': o['word'], 'senses': senses, 'phrases': phrases}
 
 
 # ------------------------------------------------------------------ entries
 
 class Entry(object):
     __slots__ = ('lemma', 'pos', 'de', 'en', 'ru', 'mde', 'men', 'mru', 'id', 'gender', 'article', 'key_forms',
-                 'table', 'forms', 'freq', 'en_items', 'ru_items', 'en_txt', 'ru_txt', 'solo', 'rich')
+                 'table', 'forms', 'freq', 'en_items', 'ru_items', 'en_txt', 'ru_txt', 'solo', 'rich',
+                 'examples', 'government')
 
     def __init__(self, lemma, pos):
         self.lemma = lemma
@@ -1245,7 +1270,8 @@ CHAIN_OK = {'participle past', 'participle present', 'comparative', 'superlative
 
 
 class Builder(object):
-    def __init__(self):
+    def __init__(self, removed):
+        self.removed = removed
         self.entries = []
         self.by_key = collections.defaultdict(list)      # (lemma, pos) -> [Entry]
         self.by_lemma = collections.defaultdict(list)
@@ -1306,7 +1332,7 @@ class Builder(object):
             if not pos or not norm_de(word):
                 self.stats['dewikt other records skipped'] += 1
                 continue
-            d = extract_de(o, word, pos)
+            d = extract_de(o, word, pos, self.removed)
             if not d['senses']:
                 self.stats['dewikt lemma records without gloss skipped'] += 1
                 continue
@@ -1339,7 +1365,7 @@ class Builder(object):
             if not pos or not norm_de(word):
                 self.stats['enwikt other records skipped'] += 1
                 continue
-            d = extract_en(o, word, pos)
+            d = extract_en(o, word, pos, self.removed)
             if not d['senses']:
                 self.stats['enwikt form-of records'] += 1
                 continue
@@ -1386,7 +1412,7 @@ class Builder(object):
             if ru_is_name(o):
                 self.stats['ruwikt proper names skipped'] += 1
                 continue
-            d = extract_ru(o, word, pos)
+            d = extract_ru(o, word, pos, self.removed)
             if not d['senses']:
                 self.stats['ruwikt records without gloss skipped'] += 1
                 continue
@@ -1735,50 +1761,40 @@ def build_senses(e):
 
 
 def build_examples(e):
-    de_list, en_list, ru_list = [], [], []
+    def translated(records, prefer_examples):
+        ranked = []
+        for d in records:
+            for si, sense in enumerate(d['senses']):
+                for xi, candidate in enumerate(sense['ex']):
+                    rank = (prefer_examples and not candidate.is_example, xi, si, candidate.text, candidate.translation)
+                    ranked.append((rank, candidate))
+        # Equal ranking keys retain dump order. Page, gloss and ref never break ties.
+        return [c for _, c in sorted(ranked, key=lambda x: x[0])]
+
+    de_list = []
     if e.de:
-        senses = e.de['senses']
         for rnd in range(3):
-            for s in senses:
-                if len(s['ex']) > rnd:
-                    de_list.append(s['ex'][rnd])
-    for d in e.en:
-        for si, s in enumerate(d['senses']):
-            for xi, (t, tr, is_ex) in enumerate(s['ex']):
-                en_list.append((0 if is_ex else 1, xi, si, t, tr))
-    en_list.sort()
-    for d in e.ru:
-        for si, s in enumerate(d['senses']):
-            for xi, (t, tr) in enumerate(s['ex']):
-                ru_list.append((xi, si, t, tr))
-    ru_list.sort()
-    rows = collections.OrderedDict()     # norm text -> [de, en, ru]
-
-    def put(t, en=None, ru=None, limit=5):
-        k = norm_de(t)
-        if not k:
-            return
-        r = rows.get(k)
-        if r is None:
-            if len(rows) >= limit:
-                return
-            r = rows[k] = [t, None, None]
-        if en and not r[1]:
-            r[1] = en
-        if ru and not r[2]:
-            r[2] = ru
-
-    for x in en_list[:2]:
-        put(x[3], en=x[4])
-    for x in ru_list[:2]:
-        put(x[2], ru=x[3])
-    short = [t for t in de_list if len(t) <= 140] + [t for t in de_list if len(t) > 140]
-    for t in short:
-        put(t)
-    for x in en_list[2:]:
-        put(x[3], en=x[4])
-    for x in ru_list[2:]:
-        put(x[2], ru=x[3])
+            for sense in e.de['senses']:
+                if len(sense['ex']) > rnd:
+                    de_list.append(sense['ex'][rnd])
+    de_list.sort(key=lambda c: len(c.text) > 140)
+    en_list = translated(e.en, True)
+    ru_list = translated(e.ru, False)
+    rows = collections.OrderedDict()     # norm text -> [de, en, ru, sources in merge order]
+    for c in en_list[:2] + ru_list[:2] + de_list + en_list[2:] + ru_list[2:]:
+        key = norm_de(c.text)
+        if not key:
+            continue
+        if key not in rows:
+            if len(rows) >= 5:
+                continue
+            rows[key] = [c.text, None, None, []]
+        row = rows[key]
+        if c.source.lang == 'en' and not row[1]:
+            row[1] = c.translation
+        if c.source.lang == 'ru' and not row[2]:
+            row[2] = c.translation
+        row[3].append(c.source)
     return list(rows.values())
 
 
@@ -1799,39 +1815,29 @@ def gov_example(pattern, texts, more):
     for (p, c), words in PREP_CONTR.items():
         if p == prep and (not case or c == case):
             alts.update(words)
-    for t in list(texts) + list(more):
-        if alts & set(re.findall(r'[a-zäöüß]+', t.lower())):
-            return t
+    for candidate in texts + more:
+        if alts & set(re.findall(r'[a-zäöüß]+', candidate.text.lower())):
+            return candidate
     return None
 
 
 def build_government(e):
-    rows = []        # [pattern, example]
-    pool = []
-    if e.de:
-        pool += [t for s in e.de['senses'] for t in s['ex'] if len(t) <= 120]
-    pool += [x[0] for d in e.en for s in d['senses'] for x in s['ex'] if len(x[0]) <= 120]
-    pool += [x[0] for d in e.ru for s in d['senses'] for x in s['ex'] if len(x[0]) <= 120]
+    rows = []        # (pattern, selected candidate or None)
+    de = [e.de] if e.de else []
+    pool = [c for d in de + e.en + e.ru for sense in d['senses'] for c in sense['ex'] if len(c.text) <= 120]
 
-    def add(pats, texts):
-        texts = [t for t in texts if len(t) <= 120]
-        for p in pats:
-            if not any(r[0] == p for r in rows):
-                rows.append([p, gov_example(p, texts, pool)])
+    def add(records):
+        for d in records:
+            for sense in d['senses']:
+                for pattern in sense['gov']:
+                    if not any(r[0] == pattern for r in rows):
+                        local = [c for c in sense['ex'] if len(c.text) <= 120]
+                        rows.append((pattern, gov_example(pattern, local, pool)))
 
-    for d in e.en:
-        for s in d['senses']:
-            if s['gov']:
-                add(s['gov'], [x[0] for x in s['ex']])
-    if e.de:
-        for s in e.de['senses']:
-            if s['gov']:
-                add(s['gov'], s['ex'])
+    add(e.en)
+    add(de)
     if e.solo or not rows:
-        for d in e.ru:
-            for s in d['senses']:
-                if s['gov']:
-                    add(s['gov'], [x[0] for x in s['ex']])
+        add(e.ru)
     full = set(r[0].split(' + ')[0] for r in rows if ' + ' in r[0] and not r[0].startswith('+'))
     rows = [r for r in rows if not (r[0] in full)]       # drop bare 'auf' when 'auf + Akkusativ' exists
     return rows[:8]
@@ -1920,6 +1926,96 @@ def build_expressions(e, lookup):
     return out[:12]
 
 
+# ------------------------------------------------------------------ source index
+
+def source_record(e, db, gov_sql, lookup, stats):
+    pages = {}
+    for lang, records in (('de', [e.de] if e.de else []), ('en', e.en), ('ru', e.ru)):
+        titles = []
+        for d in records:
+            titles.append(d['word'])
+            if d.get('original_title'):
+                titles.append(d['original_title'])
+        if titles:
+            pages[lang] = uniq(titles)
+
+    def sentence(text, counter, sources):
+        item = {'s': opening(text), 'h': sentence_hash(text)[:16]}
+        stats[counter] += 1
+        if sources is None:
+            item['ai'] = 1
+            stats['government_examples_ai'] += 1
+            return item
+        if not sources or any(src.page not in pages[src.lang] for src in sources):
+            raise ValueError('entry %d: missing sentence provenance' % e.id)
+        item['f'] = uniq(src.lang for src in sources)
+        gloss = sources[0].gloss
+        if gloss:
+            item['g'] = gloss if len(gloss) <= 120 else gloss[:119].rstrip() + '…'
+        ref = next((src.ref for src in sources if src.ref), None)
+        if ref:
+            item['r'] = ref
+            stats[counter + '_with_ref'] += 1
+        return item
+
+    record = {'w': e.lemma, 'p': e.pos, 'pg': pages}
+    examples = []
+    for n, text in db.execute('SELECT ord, de FROM example WHERE entry_id = ? ORDER BY ord', (e.id,)):
+        selected = e.examples[n - 1]
+        if text != selected[0]:
+            raise ValueError('entry %d example %d changed after selection' % (e.id, n))
+        examples.append(sentence(text, 'examples', selected[3]))
+    government = []
+    for n, pattern, text, ai in db.execute(gov_sql, (e.id,)):
+        row = {'pt': pattern}
+        if ai == 1:
+            if text:
+                row.update(sentence(text, 'government_examples', None))
+        else:
+            selected_pattern, candidate = e.government[n - 1]
+            if (pattern, text) != (selected_pattern, candidate.text if candidate else None):
+                raise ValueError('entry %d government %d changed after selection' % (e.id, n))
+            if candidate:
+                row.update(sentence(text, 'government_examples', [candidate.source]))
+        government.append(row)
+    reused = []
+    for text, in db.execute('SELECT de FROM expression WHERE entry_id = ? ORDER BY ord', (e.id,)):
+        hit = lookup(text)
+        if hit and (hit[0] or hit[1]):
+            reused.append(text)
+    for key, items in (('x', examples), ('gv', government), ('xp', reused)):
+        if items:
+            record[key] = items
+    return record
+
+
+def write_sources(entries, lookup, out_dir):
+    stats = dict(entries=len(entries), examples=0, examples_with_ref=0, government_examples=0,
+                 government_examples_with_ref=0, government_examples_ai=0, sentences_without_source=0, total_bytes=0)
+    directory = out_dir / 'sources'
+    directory.mkdir(exist_ok=True)
+    db = readonly(out_dir / 'dict.sqlite')
+    db.execute('BEGIN')
+    gov_sql = government_query(db)
+    with zipfile.ZipFile(out_dir / 'sources.zip.tmp', 'w') as archive:
+        def write(name, data):
+            (directory / name).write_bytes(data)
+            stats['total_bytes'] += len(data)
+            write_member(archive, 'sources/' + name, data)
+
+        for part, name in enumerate(CHUNKS):
+            # Entries are in id order starting at 1. Keep only one file in memory.
+            records = {str(e.id): source_record(e, db, gov_sql, lookup, stats) for e in entries[part::SOURCE_PARTS]}
+            write(name, json_bytes({'v': 1, 'e': records}))
+        write('README.txt', SOURCE_FOOTER.encode('utf-8'))
+    db.close()
+    os.replace(out_dir / 'sources.zip.tmp', out_dir / 'sources.zip')
+    with (out_dir / 'sources-stats.json').open('w', encoding='utf-8') as f:
+        json.dump(stats, f, sort_keys=True, indent=2)
+        f.write('\n')
+    log('sources:', stats)
+
+
 # ------------------------------------------------------------------ main build
 
 _CASE_TAG = re.compile(r'^(nominative|genitive|dative|accusative) (.+)$')
@@ -1957,13 +2053,51 @@ def short_tr(txt, n=3):
     return '; '.join(txt.split('; ')[:n])
 
 
-def build():
+def inventory(release):
+    root = Path(HERE)
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=HERE, text=True).strip()
+    dumps = {s['path']: {'sha256': file_sha256(s['abs']), 'size': os.path.getsize(s['abs'])} for s in SOURCES}
+    files = [root / 'homonym-order.tsv', root / 'removed.tsv']
+    files.extend(p for p in (root / 'ai').rglob('*') if p.is_file() and '__pycache__' not in p.parts)
+    for name in ('examples-quotes.tsv', 'government-quotes.tsv'):
+        path = quote_path(name)
+        if path.is_file() and path.parent != root / 'ai':
+            files.append(path)
+    return {'release': release, 'git_commit': commit, 'dumps': dumps,
+            'files': {str(p.relative_to(root.parent)): file_sha256(p) for p in files}}
+
+
+def build(release=None):
+    out_dir = Path(OUT).parent
+    out_dir.mkdir(exist_ok=True)
+    if not release:
+        build_database(out_dir, None)
+        return
+    # Failed apply steps and index checks must leave the previous build in place.
+    with tempfile.TemporaryDirectory(dir=out_dir) as work:
+        stage = Path(work)
+        build_database(stage, release)
+        print('Sources PASS', check_sources(stage / 'dict.sqlite', stage / 'sources'))
+        (out_dir / 'sources').mkdir(exist_ok=True)
+        for chunk in (stage / 'sources').iterdir():
+            chunk.replace(out_dir / 'sources' / chunk.name)
+        for name in ('sources.zip', 'sources-stats.json', 'inputs.json', 'dict.sqlite'):
+            (stage / name).replace(out_dir / name)
+
+
+def build_database(out_dir, release):
     t0 = time.time()
+    output = str(out_dir / 'dict.sqlite')
     for s in SOURCES:
         s['abs'] = os.path.join(HERE, s['path'])
     src = {s['key']: s for s in SOURCES}
-    available = {k: os.path.exists(s['abs']) for k, s in src.items()}
-    b = Builder()
+    available = {k: os.path.isfile(s['abs']) for k, s in src.items()}
+    if release:
+        missing = [s['path'] for s in SOURCES if not available[s['key']]]
+        if missing:
+            raise ValueError('missing release inputs: ' + ', '.join(missing))
+        inputs = inventory(release)
+    b = Builder(read_removed())
     if available['dewikt']:
         log('reading dewiktionary ...')
         b.load_dewikt(src['dewikt']['abs'])
@@ -2001,8 +2135,7 @@ def build():
         hit = best.get(lemma)
         return hit[1:] if hit else None
 
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    tmp = OUT + '.tmp'
+    tmp = output + '.tmp'
     for p in (tmp, tmp + '-journal'):
         if os.path.exists(p):
             os.remove(p)
@@ -2040,12 +2173,14 @@ def build():
         else:
             for n, (label, value) in enumerate(e.table, 1):
                 r_table.append((e.id, n, label, value))
-        for n, row in enumerate(build_examples(e), 1):
+        e.examples = build_examples(e)
+        for n, row in enumerate(e.examples, 1):
             r_ex.append((e.id, n, row[0], row[1], row[2]))
         for n, row in enumerate(build_expressions(e, lookup), 1):
             r_expr.append((e.id, n, row[0], row[1], row[2], row[3]))
-        for n, row in enumerate(build_government(e), 1):
-            r_gov.append((e.id, n, row[0], row[1]))
+        e.government = build_government(e)
+        for n, (pattern, candidate) in enumerate(e.government, 1):
+            r_gov.append((e.id, n, pattern, candidate.text if candidate else None))
         for lang, k, w in build_rev(e):
             r_rev.append((lang, k, e.id, w))
         flush()
@@ -2076,6 +2211,9 @@ def build():
             'attribution': ATTRIBUTION,
             'counts': json.dumps(counts, ensure_ascii=False),
             'schema_version': '1'}
+    if release:
+        meta['release'] = release
+        meta['sources_url'] = 'https://mobiusprompt.com/dict.ki/sources/%s/' % release
     db.executemany('INSERT INTO meta VALUES (?,?)', sorted(meta.items()))
     db.commit()
     log('vacuum / analyze ...')
@@ -2083,28 +2221,26 @@ def build():
     db.execute('ANALYZE')
     db.commit()
     db.close()
-    os.replace(tmp, OUT)
+    os.replace(tmp, output)
     for k, v in sorted(b.stats.items()):
         log('  %-62s %d' % (k, v))
     for k, ok in available.items():
         if not ok:
             log('  SOURCE MISSING:', k)
-    log('done in %.0f s -> %s (%.1f MB)' % (time.time() - t0, OUT, os.path.getsize(OUT) / 1e6))
-    # Editorial order of same-spelling words (homonym-order.tsv), kept outside the Wiktionary data.
-    step = os.path.join(HERE, 'apply_homonym_order.py')
-    if os.path.exists(step) and os.path.exists(os.path.join(HERE, 'homonym-order.tsv')):
-        import subprocess
-        subprocess.run([sys.executable, '-I', step, OUT], check=False)
-    # Translations, glosses and government patterns prepared in advance by a large language model (dict-build/ai/).
-    step = os.path.join(HERE, 'apply_ai_data.py')
-    if os.path.exists(step):
-        import subprocess
-        subprocess.run([sys.executable, '-I', step, OUT], check=False)
-    # Short spellings of frequent words, for correcting typos in short words.
-    step = os.path.join(HERE, 'apply_frequent_norms.py')
-    if os.path.exists(step):
-        import subprocess
-        subprocess.run([sys.executable, '-I', step, OUT], check=False)
+    for script in ('apply_homonym_order.py', 'apply_ai_data.py', 'apply_frequent_norms.py'):
+        step = Path(HERE) / script
+        if not release and (not step.exists() or
+                            (script == 'apply_homonym_order.py' and not step.with_name('homonym-order.tsv').exists())):
+            continue
+        subprocess.run([sys.executable, '-I', step, output], check=bool(release))
+    # The model adds government rows after the Wiktionary rows are final.
+    log('writing sources ...')
+    write_sources(entries, lookup, out_dir)
+    if release:
+        if inventory(release) != inputs:
+            raise ValueError('release inputs changed during the build')
+        (out_dir / 'inputs.json').write_text(json.dumps(inputs, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+    log('done in %.0f s -> %s (%.1f MB)' % (time.time() - t0, OUT, os.path.getsize(output) / 1e6))
 
 
 # ------------------------------------------------------------------ acceptance checks
@@ -2193,7 +2329,15 @@ def check():
 TRIM_TABLES_WITHOUT_RANK = True
 
 if __name__ == '__main__':
-    if '--check' in sys.argv[1:]:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--release', type=release_name, metavar='YYYY-MM-DD[.N]')
+    mode.add_argument('--check', action='store_true')
+    mode.add_argument('--check-sources', action='store_true')
+    args = parser.parse_args()
+    if args.check_sources:
+        print('Sources PASS', check_sources(OUT, SOURCE_DIR))
+    elif args.check:
         check()
     else:
-        build()
+        build(args.release)

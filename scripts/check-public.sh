@@ -24,7 +24,7 @@ trap 'rm -f "$errors"' EXIT
 
 # Paths that belong to the private repository, in any case of letters, as the file system of a Mac does not tell them
 # apart. A folder counts with or without what lies in it: a submodule stands under its bare name.
-private_paths='^((private|wortschatz|docs/research|docs/plans|experiments/homonym-experiment|dict-build/ai/work|\.impeccable)(/|$)|docs/project-state\.md|docs/review-|docs/before-publishing\.md|PRODUCT\.md|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)'
+private_paths='^((private|wortschatz|docs/research|docs/plans|experiments/homonym-experiment|dict-build/ai/work|\.impeccable)(/|$)|dict-build/ai/[^/]*-quotes\.tsv$|docs/project-state\.md|docs/review-|docs/before-publishing\.md|PRODUCT\.md|scripts/testflight\.sh|scripts/ExportOptions\.plist|DictKI/Resources/wortschatz\.json|DictKI/Resources/dict\.sqlite)'
 # No word set is public since 25 December 2026: the demo sets the app ships with are built from private/demo-set into
 # DictKI/Resources, which git ignores there, and the owner's sets never go into the app. A file of a set, a folder of
 # sets or the source of one, wherever it stands and in any case of letters.

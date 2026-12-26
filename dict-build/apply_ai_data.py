@@ -2,6 +2,7 @@
 """Adds the content a large language model prepared in advance to the dictionary.
 
 Sources (dict-build/ai/): expressions.tsv, examples.tsv, glosses.tsv, government.tsv. A missing file is skipped.
+Optional *-quotes.tsv files come from private/dict-build/ai/ or, during review, dict-build/ai/.
 What it writes, always marked so the app can show where it came from:
   expression.ru/en, example.ru/en   filled where Wiktionary has none; column `ai` (1 = Russian, 2 = English)
   government                        new rows with ai = 1; translations of Wiktionary examples with ai = 2
@@ -14,15 +15,21 @@ Usage: python3 -I apply_ai_data.py <dict.sqlite> [more.sqlite ...]
 import csv, os, sqlite3, sys
 
 AI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ai')
+sys.path.insert(0, os.path.dirname(AI))  # trusted sibling modules under python -I
+from sources_index import quote_path, read_removed, sentence_hash
+
 csv.field_size_limit(10 ** 7)
 
 
 def rows(name):
-    path = os.path.join(AI, name)
-    if not os.path.exists(path):
-        return []
-    with open(path, encoding='utf-8', newline='') as f:
-        return list(csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE))
+    paths = [os.path.join(AI, name)]
+    if name in ('examples.tsv', 'government.tsv'):
+        quotes = name.replace('.tsv', '-quotes.tsv')
+        paths.append(quote_path(quotes))
+    for path in paths:
+        if os.path.isfile(path):
+            with open(path, encoding='utf-8', newline='') as f:
+                yield from csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
 
 
 def columns(db, table):
@@ -41,6 +48,7 @@ def entry_ids(db, r):
 
 
 def apply(path):
+    removed = read_removed()
     db = sqlite3.connect(path)
     for table in ('expression', 'example'):
         if 'ai' not in columns(db, table):
@@ -89,6 +97,8 @@ def apply(path):
     n = miss = 0
     order = {}
     for r in rows('government.tsv'):
+        if removed and sentence_hash(r['example_de']) in removed:
+            continue
         ids = entry_ids(db, r)
         miss += not ids
         for i in ids:

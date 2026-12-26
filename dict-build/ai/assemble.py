@@ -3,10 +3,14 @@
 
 Usage: python3 -I assemble.py <work dir> [--status]
 With --status it only reports which batches are done; nothing is written.
+Writing sentences requires all three dumps. Move the ignored *-quotes.tsv files to private/dict-build/ai/.
 """
-import csv, glob, json, os, re, sys
+import csv, functools, glob, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from build_dict import SOURCES, clean, norm_de, read_jsonl_gz
+
 CYR = re.compile('[а-яёА-ЯЁ]')
 PATTERN = re.compile(r'^(?:[a-zäöüß]+ \+ (?:Akkusativ|Dativ|Genitiv)|\+ (?:Akkusativ|Dativ|Genitiv)|\+ Dativ \+ Akkusativ|zu \+ Infinitiv)$')
 
@@ -66,27 +70,59 @@ def translations(work, task, status):
     return keys, good, todo
 
 
+@functools.lru_cache(maxsize=1)
+def quotation_keys():
+    # A reference may survive only on another page or in an example the app omits.
+    keys = set()
+    for source in SOURCES:
+        if source['key'].endswith('wikt'):
+            for page in read_jsonl_gz(os.path.join(HERE, '..', source['path'])):
+                for sense in page.get('senses') or ():
+                    for ex in sense.get('examples') or ():
+                        if clean(ex.get('ref')) and ex.get('text'):
+                            keys.add(norm_de(clean(ex['text'])))
+    return keys
+
+
+def write_tsv(name, header, rows):
+    with open(os.path.join(HERE, name), 'w', encoding='utf-8', newline='') as f:
+        w = csv.writer(f, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_NONE, quotechar=None)
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def write_sentences(name, header, rows):
+    keys = quotation_keys()
+    column = header.index('de' if name == 'examples' else 'example_de')
+    public, quotes = [], []
+    for row in rows:
+        target = quotes if norm_de(clean(row[column])) in keys else public
+        target.append(row)
+    write_tsv(name + '.tsv', header, public)
+    private = name + '-quotes.tsv'
+    if quotes or os.path.exists(os.path.join(HERE, private)):
+        write_tsv(private, header, quotes)
+    print('%s: %d public, %d quotations' % (name, len(public), len(quotes)))
+
+
 def main(work, status):
     todo_all = {}
     # expressions and examples: keyed by the German text
-    for task, name in (('expr', 'expressions.tsv'), ('ex', 'examples.tsv')):
+    for task in ('expr', 'ex'):
         keys, good, todo = translations(work, task, status)
         todo_all[task] = todo
         if not status and good:
-            with open(os.path.join(HERE, name), 'w', encoding='utf-8', newline='') as f:
-                w = csv.writer(f, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_NONE, quotechar=None, escapechar=None)
-                w.writerow(['de', 'ru', 'en'])
-                for i in sorted(good, key=lambda x: int(x[1:])):
-                    w.writerow([keys[i], good[i][0], good[i][1]])
+            rows = [[keys[i], *good[i]] for i in sorted(good, key=lambda x: int(x[1:]))]
+            if task == 'ex':
+                write_sentences('examples', ['de', 'ru', 'en'], rows)
+            else:
+                write_tsv('expressions.tsv', ['de', 'ru', 'en'], rows)
     # glosses: keyed by the fields that identify an entry
     keys, good, todo = translations(work, 'gloss', status)
     todo_all['gloss'] = todo
     if not status and good:
-        with open(os.path.join(HERE, 'glosses.tsv'), 'w', encoding='utf-8', newline='') as f:
-            w = csv.writer(f, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_NONE, quotechar=None, escapechar=None)
-            w.writerow(['lemma', 'pos', 'article', 'key_forms', 'wikt_ru', 'wikt_en', 'ru', 'en'])
-            for i in sorted(good, key=lambda x: int(x[1:])):
-                w.writerow(keys[i] + list(good[i]))
+        write_tsv('glosses.tsv', ['lemma', 'pos', 'article', 'key_forms', 'wikt_ru', 'wikt_en', 'ru', 'en'],
+                  (keys[i] + list(good[i]) for i in sorted(good, key=lambda x: int(x[1:]))))
     # government
     keys = json.load(open(os.path.join(work, 'gov', 'keys.json'), encoding='utf-8'))
     rows_out, covered, todo, report, none_ids = [], set(), [], [], []
@@ -121,15 +157,11 @@ def main(work, status):
     for line in report[:12]:
         print('        ' + line)
     if not status and rows_out:
-        with open(os.path.join(HERE, 'government.tsv'), 'w', encoding='utf-8', newline='') as f:
-            w = csv.writer(f, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_NONE, quotechar=None, escapechar=None)
-            w.writerow(['lemma', 'pos', 'article', 'key_forms', 'wikt_ru', 'wikt_en', 'pattern', 'example_de', 'example_ru', 'example_en'])
-            w.writerows(rows_out)
+        write_sentences('government', ['lemma', 'pos', 'article', 'key_forms', 'wikt_ru', 'wikt_en',
+                                       'pattern', 'example_de', 'example_ru', 'example_en'], rows_out)
         # Words judged to have no government worth memorising: recorded so the app can say so instead of asking a model.
-        with open(os.path.join(HERE, 'government-none.tsv'), 'w', encoding='utf-8', newline='') as f:
-            w = csv.writer(f, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_NONE, quotechar=None, escapechar=None)
-            w.writerow(['lemma', 'pos', 'article', 'key_forms', 'wikt_ru', 'wikt_en'])
-            w.writerows(keys[i] for i in none_ids)
+        write_tsv('government-none.tsv', ['lemma', 'pos', 'article', 'key_forms', 'wikt_ru', 'wikt_en'],
+                  (keys[i] for i in none_ids))
     json.dump(todo_all, open(os.path.join(work, 'todo.json'), 'w'), indent=1)
 
 

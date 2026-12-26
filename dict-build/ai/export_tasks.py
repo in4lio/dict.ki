@@ -64,8 +64,11 @@ def main(path, work):
         t['en'] = t['en'] or en
         if rank < t['rank']:
             t['rank'], t['lemma'] = rank, lemma
+    # After apply_ai_data, only untranslated Wiktionary rows still need a batch.
+    applied = any(col[1] == 'ai' for col in db.execute('PRAGMA table_info(government)'))
     for de, lemma, rank in db.execute(
-            "SELECT g.example_de, e.lemma, e.freq_rank FROM government g JOIN entry e ON e.id = g.entry_id WHERE g.example_de IS NOT NULL"):
+            "SELECT g.example_de, e.lemma, e.freq_rank FROM government g JOIN entry e ON e.id = g.entry_id "
+            "WHERE g.example_de IS NOT NULL" + (" AND g.ai = 0" if applied else "")):
         texts.setdefault(de, {'ru': None, 'en': None, 'lemma': lemma, 'rank': rank or big})
     items = [(de, de, t['lemma'], known(t['ru'], t['en'])) for de, t in
              sorted(texts.items(), key=lambda kv: (kv[1]['rank'], kv[0])) if not (t['ru'] and t['en'])]
