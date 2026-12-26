@@ -36,12 +36,14 @@ if [[ $BUILD == 1 ]]; then
   # build uses: the packages are resolved first, then the texts collected.
   xcodebuild -resolvePackageDependencies -project DictKI.xcodeproj -scheme DictKI -derivedDataPath .xcbuild-app >/dev/null
   /usr/bin/python3 -I scripts/make-licenses.py .xcbuild-app/SourcePackages/checkouts
-  # A failed build stops here, so that the app of an earlier build is never installed in its place.
+  # A failed build stops here, so that the app of an earlier build is never installed in its place. This is a build
+  # for development, so it has the section "Debugging" of Settings, which a Release build lacks by itself
+  # (DICTKI_DEVELOPMENT_TOOLS, AppModel.developmentTools).
   LOG=.xcbuild-app/build.log
   if ! xcodebuild -project DictKI.xcodeproj -scheme DictKI -configuration Release \
       -destination 'generic/platform=iOS' -derivedDataPath .xcbuild-app \
       -disableAutomaticPackageResolution -skipMacroValidation -skipPackagePluginValidation -allowProvisioningUpdates \
-      $TEAM build >"$LOG" 2>&1; then
+      $TEAM DICTKI_DEVELOPMENT_TOOLS=YES build >"$LOG" 2>&1; then
     grep -m 20 -E "error:" "$LOG" || true
     echo "The build failed: $LOG"; exit 1
   fi

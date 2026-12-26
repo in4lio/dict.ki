@@ -635,6 +635,8 @@ struct ModelStatusLine: View {
         case .ready?: return model.t("Модель: \(name)", "Model: \(name)")
         case .notNeeded?: return model.t("Без модели: только поиск по словарям", "No model: dictionary search only")
         case .needsDownload?: return model.t("Модель \(name) не скачана. Откройте настройки.", "Model \(name) is not downloaded. Open settings.")
+        case .downloading(let f)? where !model.network.online:
+            return model.t("Загрузка модели \(name) ждёт сети: \(Int(f * 100))%", "The download of \(name) is waiting for the network: \(Int(f * 100))%")
         case .downloading(let f)?: return model.t("Модель \(name) скачивается: \(Int(f * 100))%", "Downloading \(name): \(Int(f * 100))%")
         case .unavailable(let why)?: return "\(name): \(ModelReason.text(why, model.lang))"
         case nil: return model.t("Проверяю модель…", "Checking the model…")

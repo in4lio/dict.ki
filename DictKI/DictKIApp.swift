@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// Launch arguments used to drive the prototype from the command line (simulator screenshots, unattended self-test):
 ///   -automodel <choice>   select a model before start
 ///   -autotest             run the self-test and write Documents/selftest.txt
+///   -autooffline          as if the phone had no network: a download says that it waits (NetworkWatch)
 ///   -autoinput <text>     look a word up
 ///   -autotype             with -autoinput: type the text letter by letter and put the keyboard down after the
 ///                         search, as a learner would, for a screen recording

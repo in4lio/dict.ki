@@ -180,6 +180,9 @@ struct SettingsScreen: View {
                 }
             }
         }
+        // On the whole of Settings, so that the page of licences opening inside does not count: a failure line is read
+        // here, and once Settings is closed it is old news (the owner, 26 December 2026: "will it hang there for good?").
+        .onDisappear { model.forgetModelNotes() }
     }
 }
 
@@ -187,6 +190,13 @@ struct SettingsScreen: View {
 /// at the right edge, so they line up from row to row. A model not downloaded has a Download icon; one downloading,
 /// a Stop icon; one whose download stopped, Continue and Cancel, with a line that says how much of it is on the phone
 /// (the owner, 19 December 2026: a Download and a Delete icon on such a row said nothing); one on the phone, Delete.
+///
+/// Continue is offered for what a download can go on from: the files of the commit the app loads and what a stopped
+/// download of it kept. Files of another commit of the model, which an earlier build downloaded, are nothing to go on
+/// from: until 26 December 2026 they gave a Continue that went on from zero, with the answer of the old download (the
+/// review of that day). Such a row has Download, a line that says what is left on the phone, and Delete for it. After
+/// a download that failed, Delete is there for whatever is left, however little
+/// (`ModelProvider.offersToDeleteLeftovers`).
 struct ModelRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -201,9 +211,18 @@ struct ModelRow: View {
 
     var body: some View {
         let status = model.statuses[choice]
-        // What a download that stopped left: files, and the part of the weights the system kept to go on from.
+        // What is on the phone of the model: its files, and the part of the weights the system kept of a download that
+        // stopped. Deleting the model or cancelling its download frees it.
         let partial = model.haveBytes(choice)
-        let unfinished = status == .needsDownload && choice.isMLX && partial > 1_000_000
+        // What Continue goes on from. Less than `partial` when files of another commit of the model are on the phone.
+        let resumable = model.resumableBytes[choice] ?? 0
+        let unfinished = status == .needsDownload && choice.isMLX && resumable > 1_000_000
+        // Only files that no download goes on from: they take room, and can be deleted.
+        let leftover = status == .needsDownload && choice.isMLX && !unfinished && partial > 1_000_000
+        // The trash for them. After a download that failed also for less than a megabyte, which has no line of its
+        // own: the files may be why it fails. Not by the line that says why, which goes sooner.
+        let deletable = status == .needsDownload && choice.isMLX && !unfinished
+            && ModelProvider.offersToDeleteLeftovers(partial, afterFailure: model.failedDownloads.contains(choice))
         let name = choice.displayName
         HStack(spacing: 12) {
             Image(systemName: model.modelChoice == choice ? "largecircle.fill.circle" : "circle")
@@ -213,15 +232,23 @@ struct ModelRow: View {
                     Text(choice == .none ? model.t("Без модели", "No model") : name)
                     if status == .ready { ModelTick() }
                 }
-                let text = unfinished ? unfinishedText(partial) : detail(status)
+                let text = unfinished ? unfinishedText(resumable) : detail(status)
                 if !text.isEmpty { Text(text).font(.caption).foregroundStyle(theme.secondaryInk) }
+                if leftover {
+                    // What they are is not known: of another commit, cut short, or outside the model's list.
+                    Text(model.t("Неиспользуемые файлы модели · \(sizeText(partial, model))", "Unused model files · \(sizeText(partial, model))"))
+                        .font(.caption).foregroundStyle(theme.secondaryInk)
+                }
                 if unfinished, let gb = choice.downloadGB {
                     // Grey and still: the download does not run.
-                    ProgressView(value: min(Double(partial) / (gb * 1_000_000_000), 1)).tint(theme.secondaryInk)
+                    ProgressView(value: min(Double(resumable) / (gb * 1_000_000_000), 1)).tint(theme.secondaryInk)
                 }
-                if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(theme.secondaryInk) }
+                // Red, like the caption of a word set in trouble: in the ink of the captions it read as the beginning
+                // of the model's description under it (the owner, 26 December 2026).
+                if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(Color.red) }
                 if let note = choice.note { Text(model.lang == .ru ? note.ru : note.en).font(.caption).foregroundStyle(theme.secondaryInk) }
-                if case .downloading(let f)? = status { ProgressView(value: f) }
+                // Grey while it waits for a network, as the bar of a download that stopped: it does not run.
+                if case .downloading(let f)? = status { ProgressView(value: f).tint(model.network.online ? nil : theme.secondaryInk) }
             }
             Spacer(minLength: 8)
             switch status {
@@ -238,6 +265,12 @@ struct ModelRow: View {
             case .needsDownload?:
                 icon("icloud.and.arrow.down", model.t("Скачать модель \(name)", "Download model \(name)")) { askToDownload() }
                     .disabled(model.deleting.contains(choice))
+                if deletable {
+                    icon("trash", model.t("Удалить оставшиеся файлы \(name)", "Delete the files left of \(name)")) {
+                        question = ModelQuestion(choice: choice, kind: .delete, bytes: partial)
+                    }
+                    .disabled(model.deleting.contains(choice))
+                }
             default:
                 if choice.isMLX && partial > 1_000_000 {
                     icon("trash", model.t("Удалить модель \(name)", "Delete model \(name)")) {
@@ -275,7 +308,7 @@ struct ModelRow: View {
         }
     }
 
-    /// The line of a model whose download stopped: how much of it is on the phone.
+    /// The line of a model whose download stopped: how much of it is on the phone to go on from.
     private func unfinishedText(_ partial: Int64) -> String {
         let size = choice.downloadGB.map { String(format: model.t("%.1f ГБ", "%.1f GB"), $0) } ?? ""
         return model.t("Скачано не до конца: \(sizeText(partial, model)) из \(size)", "Not downloaded in full: \(sizeText(partial, model)) of \(size)")
@@ -287,6 +320,9 @@ struct ModelRow: View {
         case .ready?: return size ?? ""
         case .notNeeded?: return model.t("только поиск по словарям", "dictionary search only")
         case .needsDownload?: return size ?? ""
+        // Without a network the system holds the download and goes on by itself when the network is back.
+        case .downloading(let f)? where !model.network.online:
+            return model.t("ждёт сети: \(Int(f * 100))%", "waiting for the network: \(Int(f * 100))%")
         case .downloading(let f)?: return model.t("скачивается: \(Int(f * 100))%", "downloading: \(Int(f * 100))%")
         case .unavailable(let why)?: return ModelReason.text(why, model.lang)
         case nil: return "…"
@@ -387,7 +423,7 @@ struct DownloadQuestion {
     @MainActor static func ask(_ model: AppModel, _ choice: ModelChoice, continuing: Bool = false) -> DownloadQuestion? {
         let others = model.replaceableModels(for: choice)
         let freeable = others.reduce(Int64(0)) { $0 + (model.storedBytes[$1] ?? 0) }
-        let lacking = ModelProvider.spaceShortfall(for: choice, stored: model.haveBytes(choice))
+        let lacking = ModelProvider.spaceShortfall(for: choice, fetched: model.resumableBytes[choice] ?? 0)
         if others.isEmpty || lacking > freeable {
             model.download(choice)
             return nil
@@ -450,10 +486,12 @@ struct DownloadQuestion {
     }
 }
 
-/// "93 МБ", "3.6 ГБ".
+/// "93 МБ", "3.6 ГБ". Under a megabyte "меньше 1 МБ", not "0 МБ": the question about what a failed download left
+/// names such a size (the third review of 26 December 2026).
 @MainActor
 private func sizeText(_ bytes: Int64, _ model: AppModel) -> String {
     let megabytes = Double(bytes) / 1_000_000
+    if megabytes < 1 { return model.t("меньше 1 МБ", "less than 1 MB") }
     if megabytes < 100 { return String(format: model.t("%.0f МБ", "%.0f MB"), megabytes) }
     return String(format: model.t("%.1f ГБ", "%.1f GB"), megabytes / 1000)
 }
