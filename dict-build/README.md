@@ -29,15 +29,30 @@ parts of speech, patterns, row counts, model flags and sentence hashes. For the 
 pass `--release 2026-12-11` and the pinned shipped database. This is the only supported database
 without `meta.release`. Record both printed SHA-256 values.
 
-Each sentence in the index keeps its first six words, the Wiktionary pages it came from, its gloss and
-Wiktionary's reference (`r`). Where Wiktionary has no reference, the index keeps the end of the sentence, a piece
-of it exactly as written (`end`): a bracket, the words after a quotation, a name after a dash, a place and year, or
-a Bible verse in a reference line, as in "„…“ (Goethe)". A line that is a reference alone, its quotation lost by the
-extract ("1932, Erich Mühsam, …, page 255"), is shown whole: it quotes nothing. The opening would cut it off, and it often names the
-author or the work. `ej` marks an end that follows the opening with nothing left out; it then holds only what the
-opening does not show, and the page shows the sentence whole. Otherwise the page shows the end of the example,
-never as a source: German capitalises every noun, and "(Nürnberg)" reads like "(Goethe)". An end of more than ten
-words is kept only when it reads as a bibliographic description. `sources_index.sentence_end` decides this.
+Each sentence in the index keeps its first six words, the Wiktionary pages it came from, its gloss and Wiktionary's
+reference (`r`). Where Wiktionary has no reference, the index keeps the end of the sentence, a piece of it exactly
+as written (`end`): a bracket, the words after a quotation, a name after a dash, a place and year, or a Bible verse
+in a reference line, as in "„…“ (Goethe)". A line that is a reference alone, its quotation lost by the extract
+("1932, Anna Beispiel, …, page 255"), is shown whole: it quotes nothing. The opening would cut the end off, and it
+often names the author or the work. `ej` marks an end that follows the opening with nothing left out; it then holds
+only what the opening does not show, and the page shows the sentence whole. Otherwise the page shows the end of the
+example, never as a source: German capitalises every noun, and "(Nürnberg)" reads like "(Goethe)". An end of more
+than ten words is kept only when it reads as a bibliographic description. `sources_index.sentence_end` decides this.
+
+A reference is Wiktionary's, cleaned by `sources_index.clean_reference`: a template the extract could not fill leaves
+"Fehlender Parameter (Hilfe)" before what it did fill. The error goes, and a reference that is then an access date
+alone counts as none, so that the end of the sentence can show a credit. Two reviewed lists complete it, kept in
+`private/dict-build/` because they name authors and journalists; a build without them gives the references as
+Wiktionary has them. `recovered-references.tsv` gives a reference, by the full SHA-256 of the sentence, where
+Wiktionary cites the same sentence in another place, or keeps the credit after the second line of a quotation, in the
+extract's translation field; each row says where. `reference-fixes.tsv` corrects, by the SHA-256 of the cleaned
+reference, a reference that quotes an article's opening lines or a full passage: the prose goes, the author, title,
+publication, date and locators stay. A title stays even when it is a sentence of the dictionary too, as in "Anna
+Beispiel: Wir warten am Bahnhof. Roman.". The build stops on a row of either list that matches nothing.
+
+An expression of an entry whose translation comes from another entry of the same words links to that entry's
+sources (`xp`: the expression and the entry's number), not to a Wiktionary page: the entry may come from the
+English or the Russian Wiktionary.
 
 `sources_index.read_chunk` is what the page needs of a chunk, without the database; the deploy and the smoke test
 of the website check every chunk they see with it. A published release is in `releases.tsv` with the SHA-256 of
@@ -59,8 +74,10 @@ rows nobody has decided yet that show a sign of a citation, read each, and add i
 Its signs are listed at the head of the script: a citation's words, an end as above, a quotation mark never
 closed, a second line the extract dropped, verse, a literary or religious sense, a reference that a neighbouring
 example may share, a sentence inside or overlapping a longer credited quotation, and a work named in Wiktionary's
-translation or the model's. A decided row comes back when it shows a sign it did not show then. A public row that
-is a quotation already stops the run. An empty list says only that no undecided row shows a sign.
+translation or the model's, a quotation in guillemets inside the sentence, initials before a name. An expression
+also shows a chapter and verse or a person named in its translation, and a variant of an expression kept private
+as a quotation. A decided row comes back when it shows a sign it did not show then. A public row that is a
+quotation already stops the run. An empty list says only that no undecided row shows a sign.
 
 ## Takedown
 
@@ -79,8 +96,11 @@ is a quotation already stops the run. An empty list says only that no undecided 
    redaction without the database, so it relies on that check. The build checks the list too: a sentence whose
    hash starts as a removal's and ends otherwise stops it. A removal that matches no sentence of the release is
    reported and left out; a cumulative list holds such rows, and a typo in the first 16 digits looks the same.
-   With `--db` the packer prints a row for `redactions.tsv`: add it and commit it before the deploy, which takes
-   only the redaction approved there.
+   With `--db` the packer starts only from the archive approved now, checks every removal of the manifest against
+   the database, and prints a row for `redactions.tsv`: add it and commit it before the deploy, which takes only
+   the redaction approved there. It also reports each reference that still holds a removed sentence and stops: a
+   quotation there goes into `private/dict-build/reference-fixes.tsv` for the next release; where it is the title
+   of the work cited, run it again with `--titles-checked`.
 
    ```sh
    /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \

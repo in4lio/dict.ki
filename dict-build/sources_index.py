@@ -71,16 +71,22 @@ _BIBLE_ANY = re.compile(
     r'Judith|Wisdom(?: of Solomon)?|Sirach|Ecclesiasticus|Baruch|Maccabees|Matthew|Mark|Luke|John|Acts|Romans|'
     r'Corinthians|Galatians|Ephesians|Philippians|Colossians|Thessalonians|Timothy|Titus|Philemon|Hebrews|James|'
     r'Peter|Jude|Revelation|Mose|Matthäus|Markus|Lukas|Johannes|Römer|Korinther|Jesaja|Jeremia|Sprüche|Prediger|'
-    r'Hiob|Offenbarung)\s\d+\s?[,.:]\s?\d+')
-# A line that is a reference alone, the quotation itself lost by the extract: "1932, Erich Mühsam, Die Befreiung der
+    r'Hiob|Offenbarung|Psalter|Moses)(?:\s(?:[IV]{1,3}|[1-5]))?\s\d+\s?[,.:]\s?\d+')   # "Kings I 7:50", "Moses 5 1:12"
+# A line that is a reference alone, the quotation itself lost by the extract: "1932, Anna Beispiel, Die Befreiung der
 # Gesellschaft vom Staat, in: …, page 255", "… (Hrsg.): Die Sendung des Ingenieurs im neuen Staat. Berlin 1934".
 # It quotes nothing, so the page shows it whole.
 _REFERENCE_LINE = re.compile(r'^\d{3,4}(?: CE)?, |\(Hrsg\.\)')
-_ENDS_WITH_LOCATOR = re.compile(r'(?:\b1[4-9]\d\d|\b20[0-2]\d|\bp(?:age|p)?\.?\s?\d+|\bS\.\s?\d+|\bSeite\s\d+)\)?\.?$')
+_RANGE = r'\d+(?:\s?[–-]\s?\d+)?'
+_ENDS_WITH_LOCATOR = re.compile(r'(?:\b1[4-9]\d\d|\b20[0-2]\d|\b[Pp](?:ages?|p)?\.?\s?' + _RANGE + r'|\bS\.\s?' + _RANGE
+                                + r'|\bSeiten?\s' + _RANGE + r'|\b\d+:' + _RANGE + r')\)?\.?$')   # "Moses 5 1:12\"
 END_WORDS = 10        # an end of more words is shown only when it reads as a bibliographic description
 BIBLIO_WORDS = 25
-_BIBLIO = re.compile(r'\b1[4-9]\d\d\b|\b20[0-2]\d\b|Quelle|Hrsg|Seite|S\.\s?\d|Verlag|Ausgabe|ISBN')
-DASH_WORDS = 5        # after a dash, a name ("… – Udo Lindenberg"), never a headline's second half
+_BIBLIO = re.compile(r'\b1[4-9]\d\d\b|\b20[0-2]\d\b|Quelle|Hrsg|Seite|S\.\s?\d|Verlag|Ausgabe|ISBN|Projekt Gutenberg|'
+                     r'\bz\.\s?n\.|\b(?:\d+\.|[IVX]+\.|Erster|Zweiter|Dritter|Vierter|Fünfter)\s?'
+                     r'(?:Buch|Kapitel|Akt|Aufzug|Szene|Auftritt|Gesang|Strophe|Teil)\b|'
+                     r'\b(?:[Cc]hapter|[Aa]ct|[Ss]cene|[Cc]anto|[Ss]tanza|[Bb]ook)\s[\dIVX]+|'
+                     r'\b\d+(?:st|nd|rd|th)\s(?:chapter|station|act|scene|canto|stanza|book)\b')
+DASH_WORDS = 5        # after a dash, a name ("… – Anna Beispiel"), never a headline's second half
 
 
 def _balanced(tail):
@@ -92,7 +98,7 @@ def _balanced(tail):
             if not depth:
                 return False   # "Geduld“ bezeichnet, wenn bei": the close of a quotation begun before it
             depth -= 1
-    return True
+    return tail.count('"') % 2 == 0   # '… "Menge von (Laub)".': straight quotes open and close alike
 
 
 def _end_start(t):
@@ -183,10 +189,96 @@ def sentence_end(text):
             or n > BIBLIO_WORDS or (n > END_WORDS and not _BIBLIO.search(end))):
         return None
     # Shown apart, an end must not close a quotation it does not open, unless the sentence opens it at its start:
-    # "„»„Wenn …“« (Lilian Röck, Erzieherin)“", never "… „Menge von (Laub)“."
-    if not joined and not _balanced(end) and not (t[:1] in '„»' and _balanced(t[:1] + end)):
+    # "„»„Wenn …“« (Anna Beispiel, Erzieherin)“", never "… „Menge von (Laub)“."
+    if not joined and not _balanced(end) and not (t[:1] in '„»"' and _balanced(t[:1] + end)):
         return None
     return end, joined
+
+
+# Wiktionary's reference as the index shows it. A template the extract could not fill leaves its error before what
+# it did fill ("Fehlender Parameter (Hilfe) DWDS, 10. Januar 2011, …"); the error goes, and a reference that is then
+# only the date someone read the page names no source. A reference can also quote more than a title: an article's
+# opening lines, or "das volle Zitat im Kontext lautet: „…“". Those are corrected by hand (reference-fixes.tsv), and
+# keep the author, title, publication, date and locators. A title stays, though it may be a sentence of the
+# dictionary too ("Anna Beispiel: Wir warten am Bahnhof. Roman."): sources_release.py --redact reports
+# where a sentence it removes is still part of a reference.
+_TEMPLATE_ERROR = re.compile(r'\s*Fehlender Parameter \(Hilfe\)\s*')
+_ACCESS_DATE = re.compile(r'\(?(?:URL, )?[Aa]bgerufen am \d{1,2}\. [A-ZÄÖÜ][a-zäöü]+ \d{4}\)?')
+_WORD = re.compile(r'\w+')
+QUOTED_WORDS = 5      # a sentence this long, found in a reference, is reported when it is removed
+
+
+def clean_reference(ref):
+    """Wiktionary's reference without the error of a broken template, or None where nothing is left that names a
+    source: nothing at all, or an access date."""
+    if not ref:
+        return None
+    r = _TEMPLATE_ERROR.sub(' ', ref).strip()
+    return r if len(re.findall(r'[^\W\d_]', _ACCESS_DATE.sub(' ', r))) >= 3 else None
+
+
+class SentenceFinder:
+    """The sentences of the dictionary, to find them inside references: word by word, case and punctuation aside."""
+
+    def __init__(self, texts):
+        self._by_start = {}
+        for text in texts:
+            words = tuple(w.lower() for w in _WORD.findall(text))
+            if len(words) >= QUOTED_WORDS:
+                self._by_start.setdefault(words[:4], set()).add(words)
+
+    def spans(self, ref):
+        tokens = list(_WORD.finditer(ref))
+        words = [m.group().lower() for m in tokens]
+        found = []
+        for i in range(len(words) - 3):
+            for sentence in self._by_start.get(tuple(words[i:i + 4]), ()):
+                if tuple(words[i:i + len(sentence)]) == sentence:
+                    found.append((tokens[i].start(), tokens[i + len(sentence) - 1].end()))
+        return found
+
+
+def private_list(name):
+    """A reviewed list that names authors and journalists, kept in private/dict-build/ like the translations of
+    quotations; a build without it gives the references as Wiktionary has them."""
+    return HERE.parent / 'private' / 'dict-build' / name
+
+
+def read_reference_fixes(path=None):
+    """{SHA-256 of a cleaned reference: the reference as corrected by hand}: private/dict-build/reference-fixes.tsv."""
+    path = path or private_list('reference-fixes.tsv')
+    if not path.is_file():
+        return {}
+    fixes = {}
+    for n, row in enumerate(_rows(path, ['sha256', 'reference', 'note']), 2):
+        if len(row) != 3 or not re.fullmatch('[0-9a-f]{64}', row[0]) or not is_text(row[1]) or row[0] in fixes \
+                or clean_reference(row[1]) != row[1]:
+            raise ValueError('%s:%d: expected a full SHA-256, a reference and a note, each once' % (path, n))
+        fixes[row[0]] = row[1]
+    return fixes
+
+
+def read_recovered_references(path=None):
+    """{SHA-256 of a sentence: its reference}, for sentences Wiktionary cites in another place than the one the
+    dictionary took: private/dict-build/recovered-references.tsv, each row read and its source recorded."""
+    path = path or private_list('recovered-references.tsv')
+    if not path.is_file():
+        return {}
+    found = {}
+    for n, row in enumerate(_rows(path, ['sha256', 'reference', 'from', 'note']), 2):
+        if len(row) != 4 or not re.fullmatch('[0-9a-f]{64}', row[0]) or not is_text(row[1]) or row[0] in found \
+                or clean_reference(row[1]) != row[1] or not is_text(row[2]):
+            raise ValueError('%s:%d: expected a full SHA-256, a reference, where it is found and a note, each once'
+                             % (path, n))
+        found[row[0]] = row[1]
+    return found
+
+
+def index_reference(refs, text, fixes, recovered):
+    """The reference the index gives a sentence, or None: the first of Wiktionary's that names a source, else one
+    recovered from another place, as corrected in reference-fixes.tsv."""
+    ref = next((r for r in map(clean_reference, refs) if r), None) or recovered.get(sentence_hash(text))
+    return fixes.get(hashlib.sha256(ref.encode('utf-8')).hexdigest(), ref) if ref else None
 
 
 _BIBLE = re.compile(r'\b(?:[1-5]\.\s?)?(?:Mose|Psalm|Ps|Matthäus|Mt|Markus|Mk|Lukas|Lk|Johannes|Joh|Römer|Röm|'
@@ -326,8 +418,8 @@ def check_item_shape(item, where, pages, keys=SENTENCE_KEYS):
     if (not isinstance(f, list) or not f or len(set(f)) != len(f)
             or not all(isinstance(x, str) and x in pages for x in f)   # each Wiktionary it comes from has its pages
             or ('g' in item and (not is_text(item['g']) or len(item['g']) > 120))
-            or ('r' in item and not is_text(item['r']))):
-        raise ValueError('%s: invalid sources or gloss' % where)
+            or ('r' in item and (not is_text(item['r']) or clean_reference(item['r']) != item['r']))):
+        raise ValueError('%s: invalid sources, gloss or reference' % where)
 
 
 def check_sentence(item, text, where, pages, model=False, keys=SENTENCE_KEYS):
@@ -353,7 +445,10 @@ def check_record_shape(record, where):
             or not isinstance(pages, dict) or not pages or set(pages) - set(LANGS)
             or not all(isinstance(v, list) and v and all(is_text(t) for t in v) for v in pages.values())
             or not all(isinstance(record.get(k, []), list) for k in ('x', 'gv', 'xp'))
-            or not all(is_text(t) for t in record.get('xp', []))):   # each becomes a link on the page
+            # each a link to the entry whose translation the expression shows: [its text, that entry's number]
+            or not all(isinstance(x, list) and len(x) == 2 and is_text(x[0]) and type(x[1]) is int
+                       and 0 < x[1] < 10 ** 8
+                       for x in record.get('xp', []))):
         raise ValueError('%s: malformed record' % where)
     for n, item in enumerate(record.get('x', [])):
         check_item_shape(item, '%s example %d' % (where, n + 1), pages)
@@ -366,12 +461,12 @@ def check_record_shape(record, where):
     return len(record.get('x', [])), len(record.get('gv', []))
 
 
-def check_record(record, where, expressions):
+def check_record(record, where, expressions, lemmas):
     check_record_shape(record, where)
-    # The expressions linked from an entry are its own, in their order.
+    # The expressions linked from an entry are its own, in their order, each linked to an entry of its words.
     xp, it = record.get('xp', []), iter(expressions)
-    if not all(t in it for t in xp):
-        raise ValueError('%s: expressions not of this entry' % where)
+    if not all(t in it and lemmas.get(i) == t for t, i in xp):
+        raise ValueError('%s: expressions not of this entry, or not linked to their own' % where)
 
 
 def read_chunk(raw, part, parts=SOURCE_PARTS):
@@ -443,11 +538,18 @@ def check_removal_tails(texts, removed):
                              'rest: is its tail mistyped?' % h[:16])
 
 
+def sentence_finder(db):
+    """A SentenceFinder of every example and example of a preposition or case in the database."""
+    return SentenceFinder([t for (t,) in db.execute('SELECT de FROM example UNION ALL '
+                                                    'SELECT example_de FROM government WHERE example_de IS NOT NULL')])
+
+
 def check_sources(db_path, source_dir, on_chunk=None):
     """Check all rows in order. Pass exactly the verified bytes to the optional archive writer."""
     with closing(readonly(db_path)) as db:
         db.execute('BEGIN')
         pending = {i: (w, p) for i, w, p in db.execute('SELECT id, lemma, pos FROM entry')}
+        lemmas = {i: w for i, (w, _) in pending.items()}
         counts = dict(entries=len(pending), examples=0, government=0)
         gov_sql = government_query(db)
         for part, name in enumerate(CHUNKS):
@@ -459,7 +561,7 @@ def check_sources(db_path, source_dir, on_chunk=None):
                     raise ValueError('%s: unexpected entry %s' % (name, key))
                 expressions = [t for (t,) in db.execute('SELECT de FROM expression WHERE entry_id = ? ORDER BY ord',
                                                          (i,))]
-                check_record(record, 'entry %s' % key, expressions)
+                check_record(record, 'entry %s' % key, expressions, lemmas)
                 examples = db.execute('SELECT de FROM example WHERE entry_id = ? ORDER BY ord', (i,)).fetchall()
                 gov = db.execute(gov_sql, (i,)).fetchall()
                 if len(record.get('x', [])) != len(examples) or len(record.get('gv', [])) != len(gov):

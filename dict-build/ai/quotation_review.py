@@ -26,7 +26,12 @@ Signs of a sentence (examples and government):
   inside     the sentence stands inside a longer quotation that Wiktionary credits
   shared     seven words in a row in common with a quotation that Wiktionary credits
   named      Wiktionary's translation of it, or the model's, names a work or its kind: a poem, a song, the Bible
-Signs of an expression: citation, end, inside (of six words or more), named.
+  embedded   a quotation in guillemets inside the sentence, after words that introduce it
+  initials   two initials and a name: "A. S. Puschkin", "a. D. Beispiel"
+Signs of an expression: citation, end, inside (of six words or more), named, and
+  verse      a chapter and verse in a translation: "Galatians 6:2"
+  person     the English translation names a person in brackets: "(Angelus Silesius)", for five words or more
+  variant    four words in a row, or nearly all of it, in common with an expression kept private as a quotation
 """
 import csv
 import hashlib
@@ -38,7 +43,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))  # trusted sibling modules under python -I
 sys.path.insert(0, HERE)
 from build_dict import SOURCES, clean, norm_de, read_jsonl_gz  # noqa: E402
-from sources_index import _end, read_verdicts  # noqa: E402
+from sources_index import _end, quote_path, read_verdicts  # noqa: E402
+import difflib  # noqa: E402
 import assemble  # noqa: E402
 
 csv.field_size_limit(10 ** 7)
@@ -55,11 +61,25 @@ NAMED = re.compile(
     r'\bмолитв\w*|\bбибли(?:я|и|ю|ей|йск\w*)\b|\bевангели\w*|\bзаповед\w*|\bцитат\w*|\bг[её]те\b|\bшиллер\w*|'
     r'\bгейне\b|\bбрехт\w*|\bлютер\w*|\bфауст\w*|\bгамлет\w*|\bколыбельн\w*|\bсчиталк\w*|\bлитурги\w*|'
     r'\bкатехизис\w*)')
+VERSE = re.compile(r'\b[A-ZÄÖÜ][a-zäöü]+\.?\s\d+\s?:\s?\d+|\b\d\s?[A-Z][a-z]+\.?\s\d+:\d+')
+PERSON = re.compile(r'\((?:[A-ZÄÖÜ][a-zäöüß]+\s){1,2}(?:(?:von|van|de|der)\s)?[A-ZÄÖÜ][a-zäöüß]+\)')
+EMBEDDED = re.compile(r'\S.*?[»«][^»«]{12,}[«»]')
+INITIALS = re.compile(r'\b[A-Za-zÄÖÜ]\.\s?[A-ZÄÖÜ]\.\s?(?:von\s)?[A-ZÄÖÜ][a-zäöüß]{2,}')
 LITERARY = {'literary', 'poetic', 'archaic', 'obsolete'}
 RELIGION = {'religion', 'christianity', 'Christianity', 'theology', 'biblical'}
 SENTENCE_SIGNS = ('citation', 'end', 'open', 'continued', 'lines', 'literary', 'religion', 'quoted', 'inside',
-                  'shared', 'named')
-EXPRESSION_SIGNS = ('citation', 'end', 'inside', 'named')
+                  'shared', 'named', 'embedded', 'initials')
+EXPRESSION_SIGNS = ('citation', 'end', 'inside', 'named', 'verse', 'person', 'variant')
+
+
+def private_quotations():
+    """The expressions kept private as quotations (private/dict-build/ai/expressions-quotes.tsv), or none."""
+    path = quote_path('expressions-quotes.tsv')
+    if not os.path.exists(path):
+        print('note: no expressions-quotes.tsv, so no variant is looked for', file=sys.stderr)
+        return []
+    with open(path, encoding='utf-8', newline='') as f:
+        return [r['de'] for r in csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE) if r.get('de')]
 
 
 def words(text):
@@ -99,6 +119,30 @@ def collect():
             signs[h].add('open')
         if any(NAMED.search(m) for m in model):
             signs[h].add('named')
+        if kind == 'example':
+            if EMBEDDED.match(text):
+                signs[h].add('embedded')
+            if INITIALS.search(text):
+                signs[h].add('initials')
+        else:
+            if any(VERSE.search(m) for m in model):
+                signs[h].add('verse')
+            if len(text.split()) >= 5 and any(PERSON.search(m) for m in model):
+                signs[h].add('person')
+    private = [words(t) for t in private_quotations()]
+    private4 = set().union(*(grams(ws, 4) for ws in private if len(ws) >= 5)) if private else set()
+    by_length = {}
+    for ws in private:
+        by_length.setdefault(len(ws), []).append(' '.join(ws))
+    for h, (_, kind, text, _) in rows.items():
+        ws = words(text)
+        if kind != 'expression' or len(ws) < 3:
+            continue
+        joined = ' '.join(ws)
+        close = (q for n in range(len(ws) - 2, len(ws) + 3) for q in by_length.get(n, ()))
+        if (len(ws) >= 5 and grams(ws, 4) & private4) or any(
+                difflib.SequenceMatcher(None, joined, q).ratio() >= 0.85 for q in close):
+            signs[h].add('variant')
     gram_rows = {}
     for h, (_, kind, text, _) in rows.items():
         ws = words(text)

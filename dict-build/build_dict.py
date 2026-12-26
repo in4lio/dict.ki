@@ -32,7 +32,8 @@ OUT = os.path.join(HERE, 'out', 'dict.sqlite')
 SOURCE_DIR = os.path.join(HERE, 'out', 'sources')
 sys.path.insert(0, HERE)  # trusted sibling modules under python -I
 from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, check_removal_tails, check_sources, file_sha256,
-                           government_query, json_bytes, opening, quote_path, read_removed, readonly, release_name,
+                           government_query, index_reference, json_bytes, opening, private_list, quote_path,
+                           read_recovered_references, read_reference_fixes, read_removed, readonly, release_name,
                            sentence_end, sentence_hash, write_member)
 
 SOURCES = [
@@ -1937,7 +1938,37 @@ def build_expressions(e, lookup):
 
 # ------------------------------------------------------------------ source index
 
-def source_record(e, db, gov_sql, lookup, stats):
+class _Counted(dict):
+    """A reviewed list that remembers which of its rows the build used: a row that matches nothing is stale."""
+
+    def __init__(self, rows):
+        super().__init__(rows)
+        self.used = set()
+
+    def get(self, key, default=None):
+        if key in self:
+            self.used.add(key)
+        return super().get(key, default)
+
+
+class References:
+    """index_reference with the two reviewed lists."""
+
+    def __init__(self):
+        self.fixes = _Counted(read_reference_fixes())
+        self.recovered = _Counted(read_recovered_references())
+
+    def __call__(self, sources, text):
+        return index_reference([src.ref for src in sources], text, self.fixes, self.recovered)
+
+    def check_used(self):
+        for name, rows in (('reference-fixes.tsv', self.fixes), ('recovered-references.tsv', self.recovered)):
+            stale = sorted(set(rows) - rows.used)
+            if stale:
+                raise ValueError('%s: %d rows match nothing, first %s' % (name, len(stale), stale[0]))
+
+
+def source_record(e, db, gov_sql, chosen, references, stats):
     pages = {}
     for lang, records in (('de', [e.de] if e.de else []), ('en', e.en), ('ru', e.ru)):
         titles = []
@@ -1961,7 +1992,7 @@ def source_record(e, db, gov_sql, lookup, stats):
         gloss = sources[0].gloss
         if gloss:
             item['g'] = gloss if len(gloss) <= 120 else gloss[:119].rstrip() + '…'
-        ref = next((src.ref for src in sources if src.ref), None)
+        ref = references(sources, text)
         if ref:
             item['r'] = ref
             stats[counter + '_with_ref'] += 1
@@ -1995,16 +2026,16 @@ def source_record(e, db, gov_sql, lookup, stats):
         government.append(row)
     reused = []
     for text, in db.execute('SELECT de FROM expression WHERE entry_id = ? ORDER BY ord', (e.id,)):
-        hit = lookup(text)
-        if hit and (hit[0] or hit[1]):
-            reused.append(text)
+        hit = chosen.get(text)
+        if hit and (hit[1] or hit[2]):
+            reused.append([text, hit[0]])   # the entry whose translation it shows, whose sources are its own
     for key, items in (('x', examples), ('gv', government), ('xp', reused)):
         if items:
             record[key] = items
     return record
 
 
-def write_sources(entries, lookup, out_dir):
+def write_sources(entries, chosen, out_dir):
     stats = dict(entries=len(entries), examples=0, examples_with_ref=0, examples_with_end=0,
                  government_examples=0, government_examples_with_ref=0, government_examples_with_end=0,
                  government_examples_ai=0, sentences_without_source=0, total_bytes=0)
@@ -2013,6 +2044,7 @@ def write_sources(entries, lookup, out_dir):
     db = readonly(out_dir / 'dict.sqlite')
     db.execute('BEGIN')
     gov_sql = government_query(db)
+    references = References()
     with zipfile.ZipFile(out_dir / 'sources.zip.tmp', 'w') as archive:
         def write(name, data):
             (directory / name).write_bytes(data)
@@ -2021,9 +2053,11 @@ def write_sources(entries, lookup, out_dir):
 
         for part, name in enumerate(CHUNKS):
             # Entries are in id order starting at 1. Keep only one file in memory.
-            records = {str(e.id): source_record(e, db, gov_sql, lookup, stats) for e in entries[part::SOURCE_PARTS]}
+            records = {str(e.id): source_record(e, db, gov_sql, chosen, references, stats)
+                       for e in entries[part::SOURCE_PARTS]}
             write(name, json_bytes({'v': 1, 'e': records}))
         write('README.txt', SOURCE_FOOTER.encode('utf-8'))
+    references.check_used()
     db.close()
     os.replace(out_dir / 'sources.zip.tmp', out_dir / 'sources.zip')
     with (out_dir / 'sources-stats.json').open('w', encoding='utf-8') as f:
@@ -2075,6 +2109,7 @@ def inventory(release):
     dumps = {s['path']: {'sha256': file_sha256(s['abs']), 'size': os.path.getsize(s['abs'])} for s in SOURCES}
     files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'quotations.tsv', 'releases.tsv',
                                       'redactions.tsv')]
+    files.extend(p for p in map(private_list, ('reference-fixes.tsv', 'recovered-references.tsv')) if p.is_file())
     files.extend(p for p in (root / 'ai').rglob('*') if p.is_file() and '__pycache__' not in p.parts)
     for name in ('examples-quotes.tsv', 'government-quotes.tsv', 'expressions-quotes.tsv'):
         path = quote_path(name)
@@ -2142,11 +2177,13 @@ def build_database(out_dir, release):
     for n, e in enumerate(entries, 1):
         e.id = n
     best = {}
+    chosen = {}   # lemma -> (id, en, ru) of the entry whose translation an expression of these words shows
     for e in entries:
         cur = best.get(e.lemma)
         score = (0 if (e.en_txt or e.ru_txt) else 1, e.freq or 10 ** 9)
         if cur is None or score < cur[0]:
             best[e.lemma] = (score, short_tr(e.en_txt), short_tr(e.ru_txt), e.freq)
+            chosen[e.lemma] = (e.id,) + best[e.lemma][1:3]
 
     def lookup(lemma):
         hit = best.get(lemma)
@@ -2258,7 +2295,7 @@ def build_database(out_dir, release):
     with closing(readonly(out_dir / 'dict.sqlite')) as db:
         check_removal_tails((t for (t,) in db.execute('SELECT de FROM example UNION ALL SELECT example_de FROM '
                                                       'government WHERE example_de IS NOT NULL')), read_removed())
-    write_sources(entries, lookup, out_dir)
+    write_sources(entries, chosen, out_dir)
     if release:
         if inventory(release) != inputs:
             raise ValueError('release inputs changed during the build')

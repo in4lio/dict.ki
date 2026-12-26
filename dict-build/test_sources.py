@@ -1,6 +1,7 @@
 """Offline regression tests. Run with /usr/bin/python3 -I dict-build/test_sources.py."""
 from contextlib import closing
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -68,6 +69,14 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(end('„»Wenn die Kinder bei uns Bücher in die Hand nehmen, lesen sie.«“ (Anna Beispiel, Erzieherin)“'),
                          ('(Anna Beispiel, Erzieherin)“', False))
         self.assertIsNone(end('In dem Wort „Laubwerk“ ist „-werk“ ein Affixoid; es bedeutet hier „Menge von (Laub)“.'))
+        self.assertIsNone(end('In dem Wort "Laubwerk" ist "-werk" ein Affixoid; es bedeutet hier "Menge von (Laub)".'))
+        # Locators a reference line ends with: a verse, a page range; a long end with an act or a chapter.
+        self.assertEqual(end('1534, Bible, tr. Anna Beispiel, Moses 5 1:12'), ('5 1:12', True))   # shown whole
+        self.assertEqual(end('1922, Anna Beispiel, Die Reise des Zuges, Beispiel Verlag, pages 114–115'),
+                         ('Zuges, Beispiel Verlag, pages 114–115', True))
+        self.assertEqual(end('Wir warten hier am Bahnhof, folgt mir, Brüder! (Anna Beispiel, Die Reise des Zuges, Zweiter Akt, '
+                             'z.n. Projekt Gutenberg)'),
+                         ('(Anna Beispiel, Die Reise des Zuges, Zweiter Akt, z.n. Projekt Gutenberg)', False))
         # A reply in a dialogue; a long explanation, also with prices; an audio link; an unfinished clause; an
         # ordinary sentence.
         for text in ('„Kommst du heute Abend mit ins Kino?“ – „Nein, ich habe keine Zeit.“',
@@ -101,6 +110,36 @@ class SourcesTest(unittest.TestCase):
                 path.write_text(head + bad)
                 self.assertRaises(ValueError, index.read_quotations, path)
 
+    def test_references(self):
+        clean = index.clean_reference
+        self.assertEqual(clean('Fehlender Parameter (Hilfe) Anna Beispiel: Die Reise. Abgerufen am 15. Februar 2022.'),
+                         'Anna Beispiel: Die Reise. Abgerufen am 15. Februar 2022.')
+        for placeholder in ('Fehlender Parameter (Hilfe) Abgerufen am 9. Juni 2015.', '', None,
+                            'Fehlender Parameter (Hilfe) (URL, abgerufen am 9. Juni 2015)'):
+            self.assertIsNone(clean(placeholder), placeholder)
+        # Wiktionary's own first, else a recovered one; a correction by hand by the hash of the cleaned reference.
+        own, fixed = 'Anna Beispiel: Die Reise. Wir warten heute. In: Zeitung.', 'Anna Beispiel: Die Reise. In: Zeitung.'
+        fixes = {hashlib.sha256(own.encode()).hexdigest(): fixed}
+        recovered = {sentence_hash(TEXT): 'Anna Beispiel, Ein Roman'}
+        self.assertEqual(index.index_reference(['Fehlender Parameter (Hilfe) ' + own], TEXT, fixes, recovered), fixed)
+        self.assertEqual(index.index_reference([None, 'Abgerufen am 1. Mai 2020.'], TEXT, fixes, recovered),
+                         'Anna Beispiel, Ein Roman')
+        self.assertIsNone(index.index_reference([None], 'Anders.', fixes, recovered))
+        # A removed sentence still in a reference, as a title or a quotation, is found word by word.
+        finder = index.SentenceFinder([TEXT, 'Kurz.'])
+        self.assertTrue(finder.spans('Anna Beispiel: „Wir warten heute am Bahnhof auf den Bus“. Roman.'))
+        self.assertFalse(finder.spans('Anna Beispiel: Wir warten heute am Bahnhof. Roman. Kurz.'))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'reference-fixes.tsv'
+            row = '%s\t%s\tread\n' % ('a' * 64, fixed)
+            path.write_text('sha256\treference\tnote\n' + row)
+            self.assertEqual(index.read_reference_fixes(path), {'a' * 64: fixed})
+            self.assertEqual(index.read_reference_fixes(Path(tmp) / 'absent.tsv'), {})   # a build without private/
+            for bad in (row + row, '%s\t%s\tread\n' % ('a' * 63, fixed),
+                        '%s\tFehlender Parameter (Hilfe) Abgerufen am 1. Mai 2020.\tr\n' % ('a' * 64)):
+                path.write_text('sha256\treference\tnote\n' + bad)
+                self.assertRaises(ValueError, index.read_reference_fixes, path)
+
     def test_published(self):
         with tempfile.TemporaryDirectory() as tmp:
             releases, redactions = Path(tmp) / 'releases.tsv', Path(tmp) / 'redactions.tsv'
@@ -121,12 +160,19 @@ class SourcesTest(unittest.TestCase):
         good = {'w': 'warten', 'p': 'verb', 'pg': {'de': ['warten']},
                 'x': [{'s': 'Wir warten.', 'h': '0' * 16, 'f': ['de']}], 'gv': [{'pt': 'auf + A'}]}
         self.assertEqual(index.check_record_shape(good, 'entry 1'), (1, 1))
+        self.assertEqual(index.check_record_shape({**good, 'xp': [['auf etwas warten', 7]]}, 'entry 1'), (1, 1))
+        index.check_record({**good, 'xp': [['auf etwas warten', 7]]}, 'entry 1', ['auf etwas warten'],
+                           {7: 'auf etwas warten'})
+        self.assertRaises(ValueError, index.check_record, {**good, 'xp': [['auf etwas warten', 8]]}, 'entry 1',
+                          ['auf etwas warten'], {7: 'auf etwas warten', 8: 'warten'})
         for change in ({'x': [{'s': 'Wir warten.', 'h': '0' * 16, 'f': 'de'}]},     # f must be a list
                        {'pg': {'de': ['\ud800']}},                                  # a lone surrogate
                        {'x': [{'s': 'Wir warten.', 'h': '0' * 16, 'f': ['en']}]},    # a site without its pages
                        {'x': [{'s': 'Wir.', 'h': '0' * 16, 'f': ['de'], 'ej': True}]},
                        {'gv': [{'pt': 'auf + A', 's': 'Wir.'}]},
-                       {'xp': ['gut', '\ud800']}):                                    # a link the page cannot make
+                       {'xp': [['gut', 2], ['\ud800', 3]]},                          # a link the page cannot make
+                       {'xp': ['gut']}, {'xp': [['gut', 0]]}, {'xp': [['gut', True]]},
+                       {'x': [{'s': 'Wir.', 'h': '0' * 16, 'f': ['de'], 'r': 'Abgerufen am 1. Mai 2020.'}]}):
             self.assertRaises(ValueError, index.check_record_shape, {**good, **change}, 'entry 1')
         removed = {**good, 'x': [{'removed': 1, 'h': '0' * 16}], 'gv': [{'removed': 1, 'h': '1' * 16}]}
         self.assertEqual(index.check_record_shape(removed, 'entry 1'), (1, 1))
@@ -164,6 +210,8 @@ class SourcesTest(unittest.TestCase):
         private = root.parent / 'private/dict-build/ai'
         private.mkdir(parents=True)
         (private / 'examples-quotes.tsv').write_text('de\tru\ten\n')
+        (private.parent / 'reference-fixes.tsv').write_text('sha256\treference\tnote\n')
+        (private.parent / 'recovered-references.tsv').write_text('sha256\treference\tfrom\tnote\n')
         for s in build.SOURCES:
             path = root / s['path']
             path.parent.mkdir(parents=True)
@@ -184,6 +232,47 @@ class SourcesTest(unittest.TestCase):
         else:
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn(error, proc.stderr)
+
+    def test_quotation_review(self):
+        root = self.fixture()
+        for name in ('quotation_review.py', 'assemble.py'):
+            shutil.copyfile(HERE / 'ai' / name, root / 'ai' / name)
+        verse, lines, plain = '„Wir warten, bis die Nacht vergeht', 'Wir warten hier und schweigen still.', TEXT
+        dumps = {'dewikt': {'word': 'warten', 'pos': 'verb', 'senses': [{'glosses': ['warten'], 'examples': [
+                     {'text': plain}, {'text': verse, 'translation': 'und dann ziehen wir weiter.“'}]}]},
+                 'enwikt': {'word': 'warten', 'pos': 'verb', 'senses': [{'glosses': ['to wait'], 'examples': [
+                     {'text': 'Wir warten hier\nund schweigen still.', 'english': 'We wait here'}]}]}}
+        for source in build.SOURCES:
+            if source['key'] in dumps:
+                with gzip.open(root / source['path'], 'wt', encoding='utf-8') as f:
+                    f.write(json.dumps(dumps[source['key']]) + '\n')
+        (root / 'ai/examples.tsv').write_text('de\tru\ten\n' + ''.join('%s\tRU\tEN\n' % t for t in (plain, verse, lines)))
+        (root / 'ai/expressions.tsv').write_text('de\tru\ten\neiner warte auf den andern\tRU\t'
+                                                 'wait for one another (Gal. 6:2)\n')
+        (root / 'ai/government.tsv').write_text(
+            'lemma\tpos\tarticle\tkey_forms\twikt_ru\twikt_en\tpattern\texample_de\texample_ru\texample_en\n')
+        verdicts = root / 'quotations.tsv'
+
+        def review(*rows, error=None):
+            verdicts.write_text('sha256\tverdict\tsigns\tnote\n' + ''.join(
+                '%s\t%s\t%s\tread\n' % (sentence_hash(t), v, signs) for t, v, signs in rows))
+            proc = subprocess.run([sys.executable, '-I', root / 'ai/quotation_review.py'], capture_output=True, text=True)
+            if error:
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn(error, proc.stdout + proc.stderr)
+            else:
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+            return {line.split('\t')[3]: line.split('\t')[2] for line in proc.stdout.splitlines()}
+
+        # A second line the extract keeps apart, an unclosed quotation, verse on several lines, a chapter and verse.
+        self.assertEqual(review(), {verse: 'continued,open', lines: 'lines',
+                                    'einer warte auf den andern': 'verse'})
+        # A decided row comes back with a sign it did not show then, not with the ones it showed.
+        found = review((lines, 'ordinary', '-'))
+        self.assertEqual(found[lines], 'lines (decided ordinary with no sign)')
+        self.assertNotIn(lines, review((lines, 'ordinary', 'lines')))
+        # A public row that the list calls a quotation stops the run: the split is out of date.
+        review(('einer warte auf den andern', 'quotation', 'verse'), error='QUOTATION ALREADY')
 
     def test_strict_build_and_removal(self):
         root = self.fixture()
@@ -213,6 +302,12 @@ class SourcesTest(unittest.TestCase):
 
     def test_packaging_and_redaction(self):
         root = self.fixture()
+        # The second example cites a work whose title is the first: removing the first reports it.
+        with gzip.open(root / build.SOURCES[0]['path'], 'wt', encoding='utf-8') as f:
+            examples = [{'text': TEXT, 'ref': 'test'}, {'text': 'Zwei.', 'ref': 'Anna Beispiel: ' + TEXT + ' Roman.'},
+                        {'text': 'Drei.', 'ref': 'test'}, {'text': 'Vier.', 'ref': 'test'}]
+            f.write(json.dumps({'word': 'warten', 'pos': 'verb',
+                                'senses': [{'glosses': ['warten'], 'examples': examples}]}) + '\n')
         out = root / 'out'
         db = out / 'dict.sqlite'
         tool = root / 'sources_release.py'
@@ -223,6 +318,10 @@ class SourcesTest(unittest.TestCase):
         self.cli(*command, '--release', '2026-12-26', error='does not match')
         self.cli(*command, '--release', RELEASE)
         original = (out / 'a.zip').read_bytes()
+        with zipfile.ZipFile(out / 'a.zip') as archive:
+            first = hashlib.sha256(archive.read(RELEASE + '/manifest.json')).hexdigest()
+        (root / 'releases.tsv').write_text('release\tdb_sha256\tmanifest_sha256\n%s\t%s\t%s\n'
+                                           % (RELEASE, file_sha256(db), first))
         self.cli(*command, '--release', RELEASE)
         self.assertEqual(original, (out / 'a.zip').read_bytes())
         released = out / 'released.sqlite'
@@ -246,10 +345,21 @@ class SourcesTest(unittest.TestCase):
         self.cli(tool, '--redact', typo, '--db', db, '--from', out / 'a.zip', '--out', out / 'x.zip',
                  error='not the SHA-256')
         self.cli(tool, '--redact', removed, '--from', out / 'a.zip', '--out', out / 'x.zip', error='requires')
-        redact = (tool, '--redact', removed, '--db', db, '--from')
+        redact = (tool, '--redact', removed, '--db', db, '--titles-checked', '--from')
+        self.cli(tool, '--redact', removed, '--db', db, '--from', out / 'a.zip', '--out', out / 'b.zip',
+                 error='still hold a removed sentence')
         self.cli(*redact, out / 'a.zip', '--out', out / 'b.zip')
         self.cli(tool, '--redact', removed, '--replay', '--from', out / 'a.zip', '--out', out / 'r.zip')
         self.assertEqual((out / 'b.zip').read_bytes(), (out / 'r.zip').read_bytes())
+        # Only the archive approved now leads to a redaction to approve: not one never approved, as an unchecked
+        # replay with a mistyped tail would be.
+        self.cli(tool, '--redact', typo, '--replay', '--from', out / 'a.zip', '--out', out / 't.zip')
+        self.cli(*redact, out / 't.zip', '--out', out / 'c.zip', error='approved now')
+        self.cli(*redact, out / 'b.zip', '--out', out / 'c.zip', error='approved now')
+        with zipfile.ZipFile(out / 'b.zip') as archive:
+            second = hashlib.sha256(archive.read(RELEASE + '/manifest.json')).hexdigest()
+        (root / 'redactions.tsv').write_text('release\tmanifest_sha256\tdate\n%s\t%s\t2026-12-27\n' % (RELEASE, second))
+        self.cli(*redact, out / 'a.zip', '--out', out / 'c.zip', error='approved now')
         self.cli(*redact, out / 'b.zip', '--out', out / 'c.zip', error='nothing new')
         self.assertFalse((out / 'c.zip').exists())
         with zipfile.ZipFile(out / 'b.zip') as archive:

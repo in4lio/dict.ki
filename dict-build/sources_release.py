@@ -13,8 +13,8 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sources_index import (CHUNKS, SOURCE_FOOTER, check_sources, file_sha256, is_int, json_bytes, read_removed,
-                           readonly, release_name, sentence_hash, write_member)
+from sources_index import (CHUNKS, SOURCE_FOOTER, SentenceFinder, check_sources, file_sha256, is_int, json_bytes,
+                           published, read_removed, readonly, release_name, sentence_hash, write_member)
 
 # The one database shipped before meta.release, pinned in scripts/archive-for-app-store.sh.
 SHIPPED = ('2026-12-11', 'eb2bed1e774cf39b709eb6cddf69e063d0848e9b41949e6fb0dfb07cf2c98508')
@@ -101,24 +101,40 @@ def redact_chunk(raw, requested, previous, matched, seen):
 
 
 def check_full_hashes(db_path, wanted, db_sha256):
-    # The index keeps 16 digits; a mistyped tail would pass there and miss the sentence in the next build. Only the
-    # hashes that hit this release are checked: the list is cumulative, and a later release lacks earlier removals.
+    """The sentences of the database with these full hashes, {hash: text}. The index keeps 16 digits; a mistyped
+    tail would pass there and miss the sentence in the next build. Only the hashes that hit this release are
+    checked: the list is cumulative, and a later release lacks earlier removals."""
     if file_sha256(db_path) != db_sha256:
         raise ValueError('--db is not the database of this release (its manifest names another SHA-256)')
     with closing(readonly(db_path)) as db:
-        found = {sentence_hash(t) for (t,) in db.execute(
+        found = {sentence_hash(t): t for (t,) in db.execute(
             'SELECT de FROM example UNION SELECT example_de FROM government WHERE example_de IS NOT NULL')}
-    missing = sorted(wanted - found)
+    missing = sorted(wanted - set(found))
     if missing:
         raise ValueError('not the SHA-256 of a sentence of this database: ' + ', '.join(h[:16] + '…' for h in missing))
+    return {h: found[h] for h in wanted}
 
 
-def redact(archive, old_path, removed, db_path=None):
+def still_quoted(references, texts):
+    """Where a removed sentence is still part of a reference, as the title of the work it cites or a quotation:
+    [(where, reference)]."""
+    finder = SentenceFinder(texts)
+    return [(where, ref) for where, ref in references if finder.spans(ref)]
+
+
+def redact(archive, old_path, removed, db_path=None, titles_checked=False):
     """removed: the full hashes, read once by the caller. db_path: the release's database, to check the full hash of
-    every new removal; None only to replay a redaction already checked so (the deploy script)."""
+    every removal; None only to replay a redaction already checked so (the deploy script). titles_checked: the
+    references that still hold a removed sentence were read, and it is the title of the work they cite."""
     with zipfile.ZipFile(old_path) as old:
         manifest = read_manifest(old)
         prefix = manifest['release'] + '/'
+        if db_path:
+            # A redaction to approve starts from the archive approved now, never from an unapproved replay.
+            pub = published(manifest['release'])
+            if not pub or sha256(old.read(prefix + 'manifest.json')) != pub['now']:
+                raise ValueError('--from is not the archive approved now for this release (dict-build/releases.tsv, '
+                                 'redactions.tsv)')
         prior = set(manifest['redactions'])
         # The public index carries only the first 16 digits. Keep full hashes in the audit trail.
         previous = {h[:16] for h in prior}
@@ -127,13 +143,19 @@ def redact(archive, old_path, removed, db_path=None):
             raise ValueError('ambiguous sentence hash prefix')
         if not requested:
             raise ValueError('nothing new to redact')
-        matched, seen = set(), set()
+        matched, seen, references = set(), set(), []
         for name in FILES:
             raw = old.read(prefix + name)
             if sha256(raw) != manifest['files'][name]:
                 raise ValueError('manifest hash mismatch for ' + name)
             if name in CHUNKS:
                 raw = redact_chunk(raw, requested, previous, matched, seen)
+                if db_path:
+                    for key, record in json.loads(raw.decode('utf-8'))['e'].items():
+                        for kind in ('x', 'gv'):
+                            for n, item in enumerate(record.get(kind, ()), 1):
+                                if item.get('r'):
+                                    references.append(('entry %s %s %d' % (key, kind, n), item['r']))
             manifest['files'][name] = sha256(raw)
             write_member(archive, prefix + name, raw)
         if previous != seen:
@@ -146,7 +168,15 @@ def redact(archive, old_path, removed, db_path=None):
         if not matched:
             raise ValueError('nothing new to redact')
         if db_path:
-            check_full_hashes(db_path, matched, manifest['db_sha256'])
+            texts = check_full_hashes(db_path, prior | matched, manifest['db_sha256'])
+            quoted = still_quoted(references, [texts[h] for h in matched])
+            for where, ref in quoted:
+                print('sources_release: %s keeps a removed sentence in its reference: %s' % (where, ref),
+                      file=sys.stderr)
+            if quoted and not titles_checked:
+                raise ValueError('%d reference(s) still hold a removed sentence. Correct a quotation in '
+                                 'private/dict-build/reference-fixes.tsv for the next release; where it is the '
+                                 'title of the work cited, run again with --titles-checked' % len(quoted))
         manifest['redactions'] = sorted(prior | matched)
         return manifest
 
@@ -157,6 +187,8 @@ def main():
     mode.add_argument('--release', type=release_name, metavar='YYYY-MM-DD[.N]')
     mode.add_argument('--redact', type=Path, metavar='REMOVED.tsv')
     parser.add_argument('--db', type=Path, help='with --redact: the database of the release, to check each full hash')
+    parser.add_argument('--titles-checked', action='store_true',
+                        help='with --db: a removed sentence still in a reference is the title of the work it cites')
     parser.add_argument('--replay', action='store_true',
                         help='with --redact: redo a checked redaction without the database (the deploy script)')
     parser.add_argument('--sources', type=Path)
@@ -164,8 +196,8 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     if args.redact:
-        if not args.existing or args.sources or bool(args.db) == args.replay:
-            parser.error('--redact requires --from, --out, and --db (or --replay)')
+        if not args.existing or args.sources or bool(args.db) == args.replay or (args.titles_checked and not args.db):
+            parser.error('--redact requires --from, --out, and --db (or --replay); --titles-checked only with --db')
     elif args.existing or not args.db or not args.sources:
         parser.error('packaging requires --db and --sources')
     for path in (args.existing, args.redact, args.db):
@@ -178,7 +210,7 @@ def main():
             tmp = Path(stage) / 'release.zip'
             with zipfile.ZipFile(tmp, 'w') as archive:
                 if args.redact:
-                    manifest = redact(archive, args.existing, read_removed(args.redact), args.db)
+                    manifest = redact(archive, args.existing, read_removed(args.redact), args.db, args.titles_checked)
                 else:
                     manifest = package(archive, args.release, args.db, args.sources)
                 # With its newline, as the server keeps it: the hash printed below is the hash of the file served.

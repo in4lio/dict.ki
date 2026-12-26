@@ -236,7 +236,7 @@ e98f9dd6195fad21b8a48f7eb8e292aad3ffaebafe4ea9f4f4c94ed6ca01d255	ordinary	quoted
 737c64bf3011ea4fc92b2cb4d4c4c30b1cf594bbd93a3ff892c8602455d0d8b2	ordinary	-	read 2026-12-26: no sign of a quotation
 35174d52caf8504661827c4cbe0607e313523ff6778d076c9b735084d8988d2f	ordinary	end	read 2026-12-26: no sign of a quotation
 adaf57b64fc9233e2ff20222ca70ca1f7f5fbe9195f66d0ad79d41fdaf45f5a3	ordinary	citation	read 2026-12-26: no sign of a quotation
-f292be59ec66cf700ee1a95b61ef4ecc8fb46cbfda713b74e8bb1693b0cc9516	ordinary	-	read 2026-12-26: no sign of a quotation
+f292be59ec66cf700ee1a95b61ef4ecc8fb46cbfda713b74e8bb1693b0cc9516	ordinary	embedded	read 2026-12-26: Wiktionary's own sentence
 eead96601d1f72e385e1da6fbdf14331cb6672a6d428bbc8853e42b6868e0cfa	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
 fac51b2d65a24c046ddbaffb1fc7dded314ea8fbf9c1657505e3d45736de8e63	ordinary	-	read 2026-12-26: no sign of a quotation
 f3395900d9bc65c598175a8ebbd0a2e7977ba4ee9867fc1750c89d088c9c47a4	ordinary	citation	read 2026-12-26: no sign of a quotation
@@ -439,7 +439,7 @@ e6b6e1c4ea27ddcf543d4f02c7b6a9d6cd54bc1a58706a9014e1bbd48c483402	ordinary	citati
 1fbcdec17f40b54b09856d7129830f38e9089094a0c651aba2d6412f505fea70	ordinary	end	read 2026-12-26: no sign of a quotation
 8edf9358b4350c5fa4a62e59955ca8185a9f02d851160d793def6ac7b875bcf4	ordinary	-	read 2026-12-26: no sign of a quotation
 7c56be46b4ea3a18acfc7a5de422bdb3574cb05012a8416d4cb0383ac8c7b5d9	ordinary	-	read 2026-12-26: no sign of a quotation
-16650f6e4a2d04452df60210f2c0441cd3d4136a2bf538becebf96a47cf18862	ordinary	-	read 2026-12-26: no sign of a quotation
+16650f6e4a2d04452df60210f2c0441cd3d4136a2bf538becebf96a47cf18862	ordinary	embedded	read 2026-12-26: Wiktionary's own sentence
 bae7cbc86a18868587f484e96dd77cc564f52aa6945d89bf5240051793c3b935	ordinary	citation	read 2026-12-26: no sign of a quotation
 499bd25cdb1a7df48960459e04ee618780227cdc591437a070d2da2e16e122ab	ordinary	citation	read 2026-12-26: no sign of a quotation
 81f1514aca47a5d9ffe607de5ec229efc631759cfed1e85ce6476e8f151cf8c5	ordinary	end	read 2026-12-26: no sign of a quotation
@@ -558,9 +558,9 @@ aa38ea63c7b654a7a96b3ee80f853bb736c9f6f9b48c3bb9f157487000b6f6d2	quotation	share
 703f4af76ea1049b901173f4ad29ef4675c39494648b8b590cdbd70a2a29a95d	quotation	-	news report quoting a person (Astra, round 5)
 7eb9f7c05f64f90163d02a53065e069003108661fb0e3ccb6a08e19771b2319a	quotation	named	Faust I (Astra, round 5)
 e49a13e02f5264e40d1f8396ce22f08206422f7652ab570666acf9a72294581b	quotation	named	Faust I (Astra, round 5)
-afddddf6abfedb163dc1d0b0e1f3eac0832bcdbb7c1813d6c651fbdc7a084c3c	quotation	named	Goethe, named in the translation (Astra, round 5)
+afddddf6abfedb163dc1d0b0e1f3eac0832bcdbb7c1813d6c651fbdc7a084c3c	quotation	named	a classic poet, named in the translation (Astra, round 5)
 69e8d98f9f5aff7a98507f63c12219d744366296e22460dbb43da620026005a3	quotation	named	Wilhelm Tell (Astra, round 5)
-08d67d3f4c256bd8fc4c7a04d970e78da31bef24c699445b871b48c7c25e7367	quotation	named	Schiller, named in the translation (Astra, round 5)
+08d67d3f4c256bd8fc4c7a04d970e78da31bef24c699445b871b48c7c25e7367	quotation	named	a classic poet, named in the translation (Astra, round 5)
 637476c592ddddf30558022b9eeda1bae7a8af32f64e30449043b9937ce4c64a	quotation	inside,named	Wilhelm Tell (Astra, round 5)
 5e641889f75c1a354ae98286c79e436efe694598b46d0cc883a9fc73320a1726	quotation	inside,named	pop song, 1963 (Astra, round 5)
 aec77d0fa7f36c888a5a25fb316cc9acb25b7e05bd7fd849ef7142b637816376	quotation	named	nursery rhyme (Astra, round 5)
@@ -570,7 +570,7 @@ aec77d0fa7f36c888a5a25fb316cc9acb25b7e05bd7fd849ef7142b637816376	quotation	named
 0cebececc568b0c1d25b2beb78787a135a41accd0fcf3f44af93b2c41686e757	quotation	named	Bible, Psalm 22 (Astra, round 5)
 a8f5ce0bcd0d36d65a17f9198f1428fda99fb867abe413594c64d860c60e37c0	quotation	named	Bible, Psalm 22 (Astra, round 5)
 f8b4f092470176262f4bf07d8238b5ed42dcc0e749e958210b463feccbaa5045	quotation	named	Bible, Deuteronomy 25:4 (Astra, round 5)
-10d0df63e655c863be40b738a57f4ec88f5ff5b4245071627c7ca5b37217ffb0	quotation	inside,named	Brecht, Threepenny Opera (Astra, round 5)
+10d0df63e655c863be40b738a57f4ec88f5ff5b4245071627c7ca5b37217ffb0	quotation	inside,named	Die Dreigroschenoper (Astra, round 5)
 b301924e8ed43393eb829d207464105a787af52f033ba64ed1dc1c41d255601e	quotation	named	verse, 19th century (Astra, round 5)
 77df44e6fee61c6eb01bf6227243d22fef8fbdecca34281134875e2509ccddf5	quotation	-	traditional verse in an anthology (Astra, round 5)
 faf78dbdbd65e0adbb2c7e98074ee9ce19becf4b8e755d3f315194b8455a01a0	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
@@ -879,7 +879,7 @@ fe701c980bf3affc6f4174e85f78dc4426b804e2f807118085b85e005e9b3dd3	ordinary	named	
 c18a0cb9d6c3858d55b06b60e3b78e904c166115a1306c699eb1ba34783129e0	ordinary	citation,end	read 2026-12-26: a word, idiom or proverb
 7112485d1a70e97508894a2122407d494bdedabc2708e3f5254e76c22da6be0f	ordinary	named	read 2026-12-26: a word, idiom or proverb
 59bd61d91f66fb0440c054e481e6769191c502123b06e5ff0268e6c473475142	ordinary	named	read 2026-12-26: a word, idiom or proverb
-9b6dbb2635c85a0312e0a6420bb63946d6cad324483f7fd3bd360565f8afeecb	quotation	inside	Schiller, Das Lied von der Glocke
+9b6dbb2635c85a0312e0a6420bb63946d6cad324483f7fd3bd360565f8afeecb	quotation	inside	Das Lied von der Glocke
 1f0ec849ce0bf0a9b4151a689813060dd1f154c0b22bbd4fb6d1189497179c84	ordinary	named	read 2026-12-26: a word, idiom or proverb
 80743bdb12a2d5a011aa14bd72efaee99c6477d0bdb0b1a45681318354912615	ordinary	named	read 2026-12-26: a word, idiom or proverb
 6c9f846e14d20a4be208eac34e3fd782496e82ec10b5645f5a68fc402ef2707a	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -946,7 +946,7 @@ d3af79a247c3b74820bba01f1d75d74d7cc93326e389d481036119b6eec723a3	ordinary	named	
 af3f0b928cb10c6fd5437e34a59273e12b29634491e6abb4bb14c22c60c9b9d3	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 c963e706045ed5951ed4e1681dd9a04b87ce8dc58e55f23979ed9530a224d7ae	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 4fcdcdee4dbc24ea34138c1f17f6ca2544211d474ddbc5ef82f2767290855d8c	ordinary	citation	read 2026-12-26: a word, idiom or proverb
-4f985983b558bf420ebf2050b0a2df42eb8f84c6cf6be0eefaba7367d9ea71d2	quotation	inside	Schiller, Der Jüngling am Bache
+4f985983b558bf420ebf2050b0a2df42eb8f84c6cf6be0eefaba7367d9ea71d2	quotation	inside	Der Jüngling am Bache, a poem
 b08c4dea65825a2d53e11e2a56bbbc9407bb011d79564018099094dd6998e5d4	ordinary	named	read 2026-12-26: a word, idiom or proverb
 9a715bb210e579993d97f1d6dd4d9b0ab16a6160eadc9327e62eccda0a2e8d1c	ordinary	named	read 2026-12-26: a word, idiom or proverb
 fe1059364642be827fba07ef7f17cd6642e2bd79cf79d86f1ad264b61817c218	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -970,7 +970,7 @@ c7824a3c6cb4a4c5be8af35347324a6e4afdcc406c52de10780a989b6bf82780	ordinary	named	
 177b871a869a293727ad074e5148dfb31f46f72b116a8b455f273800653848ad	ordinary	named	read 2026-12-26: a word, idiom or proverb
 6b29eabe05930d9f3145342f0edad45c002e6e83b84780e33d24a1558e52f6fc	ordinary	named	read 2026-12-26: a word, idiom or proverb
 986f9eec3f28da170f3676e6f231f064804e9d8a73e9dee6ef46c3325baa8236	ordinary	named	read 2026-12-26: a word, idiom or proverb
-492a293d8edffa85765b2ae9f45b86160b1fdf63746beee0790a45d583641e39	quotation	named	Uhland
+492a293d8edffa85765b2ae9f45b86160b1fdf63746beee0790a45d583641e39	quotation	named	a 19th-century poem
 f9a9a21f70ee20c59ab1bd3894e1e12006e333d813fd4810a145f33f285e1abb	ordinary	named	read 2026-12-26: a word, idiom or proverb
 82b44671a3082e883b5d701e13c02c035680494f557ad92a0e11b879b157fb40	ordinary	named	read 2026-12-26: a word, idiom or proverb
 0792d0cb8d2ed49661a2d70ba7e7eaf848d1e8ccdaf61b5d93d5b04feee12145	quotation	inside	Bible, Matthew 22:21
@@ -987,7 +987,7 @@ f89bf9b58a59da40ee790749a1713e2cc64a429ee69765a93dd96670b933a45b	ordinary	named	
 4042857032b89887cdbc523146bfd556d47e9973954a93368d32897370be372b	ordinary	named	read 2026-12-26: a word, idiom or proverb
 79dfdb7b903a17bbc7b681c96368532b5205df338972c2684beb95c434d8e5be	ordinary	named	read 2026-12-26: a word, idiom or proverb
 abb007e0c4ed4717472c84356573bf6123b1f6c5718251ef1023edd7ea059925	ordinary	named	read 2026-12-26: a word, idiom or proverb
-6ac18dab6701230222f39717094ac381783685c0eae827bd4bf9f457a4de69d9	quotation	inside	attributed to Lenin
+6ac18dab6701230222f39717094ac381783685c0eae827bd4bf9f457a4de69d9	quotation	inside	a politician's saying
 e2eeee083f61f89b7f20571f874e5fd10a9a79d44585fdc9308b79b48234dca7	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 8ffc7f60cc3ceffed3625342ff1fc65ef2c82aa88641b1d8be8bd62b8d927bec	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 86b77deaeff6ca1c4822e5a9dbe3c904b50e7ef944673a7ad2be2fd7a95417b2	ordinary	inside	read 2026-12-26: a word, idiom or proverb
@@ -1054,7 +1054,7 @@ c8b6cbb16cf6273f0f53095d077988dac099b7767dbdbfa7b1b3b1f1409e7111	ordinary	named	
 9176c7f402c434e2308b6ce10f3c7b7b1357f9dc8ebdffadd75835faf821da39	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 52cc39496e3026bed99781b363aa0c6118f3c072225d3329a8513361ddee2c94	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 38aa8cc2f232e07bc9719c04e662d331cf3550fc16c355b27a0d48fd194bdc4e	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-3c8df2a69f0e4c164d0e5179e4b1e09ee7c180f65fc345e8c621a405a9b21ddb	quotation	inside	Schiller, An die Freunde
+3c8df2a69f0e4c164d0e5179e4b1e09ee7c180f65fc345e8c621a405a9b21ddb	quotation	inside	An die Freunde, a poem
 abcc848b68fd7ee966e343f02f242ce06e912dcd338174699c9f810392ee6179	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 0a52e681cf516647364d55bfb58a61ea03eb969bc54f3b767d33e9b6139a8c6f	quotation	inside	Bible, Matthew 20:16
 a291820da0aaa9670645d7d42777df22dc551a44b84858ba485d94547705b189	ordinary	inside	read 2026-12-26: a word, idiom or proverb
@@ -1063,7 +1063,7 @@ f4c06784c6ec6a682ac2a5e3b249681c385c5acde34ca54d0965e4cf8ad5dfa0	ordinary	citati
 80d7a3625073f2b2649d2472d2e33f5eaaa4b19fac6c6edbff797a882b3e8bd2	ordinary	named	read 2026-12-26: a word, idiom or proverb
 4e97147028ee445c25a02daed5a28cbd292398c8a63404bb648af05d5cf264bf	ordinary	named	read 2026-12-26: a word, idiom or proverb
 83c9c025db286b37ac093d656e403a713e688510b45dbe28d9015f3b92b96f0e	ordinary	named	read 2026-12-26: a word, idiom or proverb
-fc558bf23d13a48d0f7ea7d0b0d0f212ac3b124e65813b4b5da487daed1732df	quotation	inside,named	Schiller, Das Lied von der Glocke
+fc558bf23d13a48d0f7ea7d0b0d0f212ac3b124e65813b4b5da487daed1732df	quotation	inside,named	Das Lied von der Glocke
 92edb65135d713527951ca6df5711c06544b28866c6559faf3d56b3dee4009ba	quotation	inside	Bible, Matthew 19:24
 975d067f71a0e42d8a7675985a1b9980371ab599cec286c5f9d2a0b983abd41b	ordinary	named	read 2026-12-26: a word, idiom or proverb
 218ea11561cfa153678a06a6c956c73fd77464e33516a7d5bd9a40b57bfefb60	ordinary	inside	read 2026-12-26: a word, idiom or proverb
@@ -1097,7 +1097,7 @@ f4f4e5387a58c4d449a65709a3d1ed3d3cb5f78a23e5ba723e5fcd6b10a3cf65	ordinary	inside
 ba5b201bac17cbb8bd0ee7860fa6150ec952f68a49f713fe57a06d7ad5a6865c	ordinary	named	read 2026-12-26: a word, idiom or proverb
 33be1f819c6ee7ac7c8e52337b127a32074ba44c25f7117a597545dbd5be14b7	ordinary	named	read 2026-12-26: a word, idiom or proverb
 507eefab6e6e8eb0ad45a02020e3df0db4854d7f1121fe8f867645fb0c69756c	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-ac67589d94c2bb1fd549070243fa4cfbfd8e1008f00bdd32bcb10a8834874034	quotation	inside	attributed to Wilhelm Busch
+ac67589d94c2bb1fd549070243fa4cfbfd8e1008f00bdd32bcb10a8834874034	quotation	inside	a poet's rhyme
 2c59dea363d79266b0b0a4012e79acf6cc3cc62683f019c8e156b74f77d59feb	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 e8c07dae6db50699779a74c88a3f00d8ae921f4cff633a161939adfc7cf626d5	quotation	inside	TV advertising catchphrase
 857a454b1dddb844eba1bd6018ca7c142244f83ad900edcd929f843b33596eee	quotation	inside	TV advertising catchphrase
@@ -1117,7 +1117,7 @@ ed6442ad03d4a91b74a482655d21fc83db2cef5f85b2ea3e2f88657f072d54de	ordinary	citati
 d60dc0a883ebdfccfe9247e860904ec8691237fe8c1c2faad934cbd153488ff8	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 83aa84e76a183c7558308275691de1aeb04f744bbf2dd3607a762effb5e0a832	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 6eb37cc98287eff7599e7a9c29c6beb090a3b9979c243544836c314e44154b82	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-90226abd3a59472c1161e05823bec7b5a6424579e56f3707032533544ab549ee	quotation	named	Ulbricht, 1961
+90226abd3a59472c1161e05823bec7b5a6424579e56f3707032533544ab549ee	quotation	named	a politician's statement, 1961
 2939694f36a250076cc5d22a965570044a9efa3b1cc120ac8ef6727384cfa186	ordinary	named	read 2026-12-26: a word, idiom or proverb
 965aac7b714953bb36d5b94c6da85a271bbdbe5c6f9a9ab645c87be6452a27c5	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 ce8e509a1fbdba0f98246c0754136e446426d6c4a7c24ced63654dde3716dd4e	ordinary	citation	read 2026-12-26: a word, idiom or proverb
@@ -1139,7 +1139,7 @@ c74aa8fa5a74e688d72413ce33aec3513bb9e4a5c8e2376298d2d42ccfaa43c6	ordinary	inside
 2d4425c31b9bb3ccf45ac1b5ca621bfbe0a90ac9bb2f65eff91a3f12d72fb99f	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 6382ba5fbfa6f6a841e3eadddb663ef9d60a68b1a8dc1890fd21076aa386966d	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 2e27f60cb8866f7e1bb4e2686d1450c5290f94d582f5ae624cc06fc25693bf62	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-ae4cb25f9aa4641f76fd96a7650b0ecf28a642571d67e44657293e585839976d	quotation	inside	attributed to Adenauer
+ae4cb25f9aa4641f76fd96a7650b0ecf28a642571d67e44657293e585839976d	quotation	inside	a politician's saying
 b7e3b46ecb4d0c8c2044e674782e944d73af5866c2a4502265021530b62428db	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 8156581d6815e059de2812cb7dfc14b54a3a411692566ff09d6469dd0eb5a552	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 7583b409a841b96afdeccae32ed533124a2d8af56fbd8bab84bcda09d012a273	quotation	inside	Bible, Matthew 26:52
@@ -1156,7 +1156,7 @@ f50410f9c9f6498b76e4505de70110fdc7e9d55a5b63fa99d94db888c833ad30	ordinary	inside
 2c63c809c43f824a7b14cb320e3f571f581917a1a1217b1fed74d646d83288fc	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 7db7b57d34e7de2e4480d3256d3df2291b0785e831ce1416bc5782a72c9c1e59	quotation	inside	Bible, Matthew 24:28
 117fefd8ca98506c6678e296e866c9977291bc409573ba69a16d2d673e2660a1	quotation	inside	Bible, Matthew 24:28
-67701d3305242b76eaf3ee24254eb12fc0ff46edfaaad6e26bad193467043cfc	quotation	citation,named	after Seume, Die Gesänge
+67701d3305242b76eaf3ee24254eb12fc0ff46edfaaad6e26bad193467043cfc	quotation	citation,named	after a 19th-century poem
 1a5e0285d0a560c9d1dcd1b562103b0e295ed0349f10d6804ffb6f3979596767	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 aff5fbd8568e1cda596f30112966e6478ff66861d2de96fd30af06ca3243d98e	ordinary	named	read 2026-12-26: a word, idiom or proverb
 ca649ba170dfc8bcf6ea218843f4fd21063e4181b8371b9bb7e4edbd5b8f7945	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -1169,3 +1169,23 @@ c818ec948440779c1f4e8951a126ac7ee6d610eeeeee8feea5e9a8d0d0ea0cf5	ordinary	inside
 e7c9468c14cbb3a87944f05c906f0cc87d08369c427c9ab373f753d604e04fd9	ordinary	named	read 2026-12-26: Wiktionary's own sentence
 5ac2b1350b68e7dd81cabc79f0eefecf4ac3d14b3aa61e242ee09020fb8ac105	ordinary	shared	read 2026-12-26: Wiktionary's own sentence
 08b347dcb9c58cc2e53732ee7a52931ab9e0f612d1334e614fb75f8467f8b5c8	ordinary	named	read 2026-12-26: Wiktionary's own sentence
+50bf4d094d6afc5f321e450e0b073fc7d0a19e0e1bbb4a5017e5cd0fe89c2785	quotation	-	Der schwarze Obelisk, a novel (Astra, round 6)
+106b39c32e51e031ecbed3bd7f533acbd61156ef3f9c65e568868bb5f67607fb	quotation	embedded	Der schwarze Schal, a poem in German (Astra, round 6)
+aa7b398ce3338932d8becc1e2c374b533760b8ad46e0e3dcbd1dc73391fd0d9b	quotation	person	Cherubinischer Wandersmann, an epigram (Astra, round 6)
+9bf08395a3d8afbdf276835c733b98811da6a15aa0b99b92348a7a6f70108e85	quotation	verse	Bible, Galatians 6:2 (Astra, round 6)
+1520f355931453c65667632f249b2c058b3cb422abcdbe9c43e4887bf222e33f	quotation	verse	Bible, John 15:5 (Astra, round 6)
+65f6761b0c895f25619428673f50cfe06ed3992af06418a0a30d51354e88da51	quotation	variant	Bible, Matthew 24:28, a variant (Astra, round 6)
+968f4e874a8f0e934addf913046f79bfaf685a6ce482e0e0e6679a5628eddb77	quotation	variant	Bible, Matthew 24:28, a variant (Astra, round 6)
+7b1b3f758da46ffd1667ec911a635eb58ca183537762f6e7c58baaf08c0e8d9e	quotation	variant	a politician's saying, a variant (Astra, round 6)
+e90f334a42464f71a3efd4955cdf496c6bb088a414baeb09c06266337b81f1f0	quotation	variant	a poet's rhyme, a variant (Astra, round 6)
+4cd2c6420810e1e5084978798791fe85f097af11589981f482f11df8af961e92	quotation	-	Wilhelm Tell, a variant (Astra, round 6)
+9e337693ff5cd826194b0ae697775c7e8bbed46ca1f8a0ee46f229736f00a99f	quotation	-	Wilhelm Tell, a variant (Astra, round 6)
+f2ca3351bcbfde64e0a1f5cf175d250033794dfaa1124af12deaf534d113a809	quotation	-	Bible, Matthew 7:3, a paraphrase (Astra, round 6)
+89e984d4f139134bca11990f46ccb72ef335a1b6fa34fd9264dd86e53da56267	ordinary	embedded	read 2026-12-26: Wiktionary's own sentence
+5ce663311b5eef4606c565ae7b4ab62837eef6ea21e70fc284f57c7fe8e80a5c	ordinary	embedded	read 2026-12-26: Wiktionary's own sentence
+980fde8a92b901a8ee64a5f1ab9f333e958c7e867e075ba89c49c18731ff01db	ordinary	person	read 2026-12-26: a word, idiom or proverb
+544dd79afd3a2254fab19cfc1ddee4afb88c349d336a9b045240778cdfc1e772	ordinary	person	read 2026-12-26: a word, idiom or proverb
+4d07c4d619a9c1909f9a36d081ace47512ec749dfdc1cdbf19f1ae3188d22f8a	ordinary	person	read 2026-12-26: a word, idiom or proverb
+8497c08d209327195aa2c2fef5d0baca2770f40844db3c2a6fbb027c8ee16db9	quotation	variant	Bible, Matthew 24:28, a variant
+4f87b00ee346255f3c3aa3cae827e2943734e4b11778211d095ba8463b1482a3	ordinary	initials	read 2026-12-26: Wiktionary's own sentence
+94c7cb8b7ccc7a40f9d375792a8b47041806d23621f9d6cfe7db39e9185367f9	ordinary	variant	read 2026-12-26: an idiom, not the verse's own words
