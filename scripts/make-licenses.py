@@ -8,9 +8,10 @@ mlx-swift-lm: XGrammar with picojson and DLPack). Their notices are taken too, e
 comment at the head of the source. Code the packages adapted from projects whose licence they do not carry (PyTorch,
 NumPy, mlx-vlm and others) gets the texts kept in scripts/third-party/.
 
-The script stops rather than write an incomplete file: when a checkout is not at its pin or has local changes, when the
-licence files of a package are not the ones listed in EXPECTED, or when a notice is not where it was. A dependency
-update that moves a notice therefore stops the build of the app until this script is updated for it.
+The script stops rather than write an incomplete file: when a package is not at the revision whose licences were
+reviewed (EXPECTED), when a checkout is not at its pin or has local changes, when the licence files of a package are not
+the ones listed, when a notice is not where it was or is cut short. A dependency update therefore stops the build of the
+app until the new revision is reviewed and this script updated for it.
 
 The file is not kept in git: some notices name their authors' e-mail addresses, and the public repository takes none
 (scripts/check-public.sh). It is built before every build of the app, as scripts/install-on-iphone.sh and
@@ -33,20 +34,22 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESOLVED = ROOT / "DictKI.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 OUT = ROOT / "DictKI/Resources/licenses.json"
 
-# The licence and notice files at the top of each package's checkout, as they were when this list was last checked.
+# The packages whose licences were reviewed: their repository, the revision reviewed, and the licence and notice files at
+# the top of the checkout. A package at another revision stops the script, since a new revision can bring in code of
+# others with its own notice: review it, then update this list.
 EXPECTED = {
-    "EventSource": ["LICENSE.md"],
-    "mlx-swift": ["LICENSE"],
-    "mlx-swift-lm": ["LICENSE"],
-    "swift-asn1": ["LICENSE.txt", "NOTICE.txt"],
-    "swift-collections": ["LICENSE.txt"],
-    "swift-crypto": ["LICENSE.txt", "NOTICE.txt"],
-    "swift-huggingface": ["LICENSE"],
-    "swift-jinja": ["LICENSE"],
-    "swift-numerics": ["LICENSE.txt"],
-    "swift-syntax": ["LICENSE.txt"],
-    "swift-transformers": ["LICENSE"],
-    "yyjson": ["LICENSE"],
+    "EventSource": ("https://github.com/mattt/EventSource", "c3c9534a38895f13a6fd929ea18619c97f889631", ["LICENSE.md"]),
+    "mlx-swift": ("https://github.com/ml-explore/mlx-swift", "4838dd67987ffb10bfa75005cdf5f8766171d3e8", ["LICENSE"]),
+    "mlx-swift-lm": ("https://github.com/ml-explore/mlx-swift-lm", "ca661dc6885f8603e911746838b60d312439a368", ["LICENSE"]),
+    "swift-asn1": ("https://github.com/apple/swift-asn1", "811e7af3a1829600a9bc34e03ff70d2e849c28c7", ["LICENSE.txt", "NOTICE.txt"]),
+    "swift-collections": ("https://github.com/apple/swift-collections", "1fafba0208bc3daf47ecd707fc41d2f40c4337e7", ["LICENSE.txt"]),
+    "swift-crypto": ("https://github.com/apple/swift-crypto", "da9d28d69ebe3894b18376c8f2395c2f37b8448f", ["LICENSE.txt", "NOTICE.txt"]),
+    "swift-huggingface": ("https://github.com/huggingface/swift-huggingface", "f0a0cb43cb1b402d2bbf6fb10d8981328c449c48", ["LICENSE"]),
+    "swift-jinja": ("https://github.com/huggingface/swift-jinja", "6221a38fbf4719ef1b5cfe406eedf38d035edfde", ["LICENSE"]),
+    "swift-numerics": ("https://github.com/apple/swift-numerics", "0c0290ff6b24942dadb83a929ffaaa1481df04a2", ["LICENSE.txt"]),
+    "swift-syntax": ("https://github.com/swiftlang/swift-syntax", "79e4b74a295b6eb74a8b585e3a39d29e70c1dbd1", ["LICENSE.txt"]),
+    "swift-transformers": ("https://github.com/huggingface/swift-transformers", "402a8a1105f52038b0949d9596981fc9e32bed17", ["LICENSE"]),
+    "yyjson": ("https://github.com/ibireme/yyjson", "6447536015f3d600f3d65323b10976103b337ca7", ["LICENSE"]),
 }
 
 # Code that a package compiles into the app from its own folders, under its own licence: (title, path in the checkout,
@@ -81,26 +84,26 @@ NLOHMANN_HEADER = "Source/Cmlx/json/single_include/nlohmann/json.hpp"
 NLOHMANN_LICENSE = "Source/Cmlx/json/LICENSE.MIT"
 
 # Code that a package adapted from a project whose licence is not in the package: (title, file in scripts/third-party,
-# [(a source in the checkout, the phrase by which it names that project)]). The texts were taken from the projects
+# the kind of licence it must read as, [(a source in the checkout, the phrase by which it names that project)]). The texts were taken from the projects
 # (scripts/third-party/README.md). A source that no longer names its project stops the script, so that the notice is
 # looked at again.
 THIRD_PARTY = ROOT / "scripts/third-party"
 MATH = "Source/Cmlx/mlx/mlx/backend/cpu/simd/math.h"
 UPSTREAM = {
     "mlx-swift": [
-        ("NumpyFormat (supervised-lda), in MLX", "supervised-lda-LICENSE", [("Source/Cmlx/mlx/mlx/io/load.cpp", "angeloskath/supervised-lda")]),
-        ("PyTorch, in MLX", "pytorch-LICENSE", [("Source/Cmlx/mlx/mlx/backend/metal/kernels/fp8.h", "pytorch/pytorch"),
+        ("NumpyFormat (supervised-lda), in MLX", "supervised-lda-LICENSE", "MIT", [("Source/Cmlx/mlx/mlx/io/load.cpp", "angeloskath/supervised-lda")]),
+        ("PyTorch, in MLX", "pytorch-LICENSE", "BSD-3-Clause", [("Source/Cmlx/mlx/mlx/backend/metal/kernels/fp8.h", "pytorch/pytorch"),
                                                ("Source/Cmlx/mlx/mlx/backend/metal/kernels/utils.h", "pytorch/pytorch"),
                                                (MATH, "pytorch/pytorch")]),
-        ("NumPy, in MLX", "numpy-LICENSE.txt", [("Source/Cmlx/mlx/mlx/einsum.cpp", "numpy/numpy")]),
-        ("opt_einsum, in MLX", "opt_einsum-LICENSE", [("Source/Cmlx/mlx/mlx/einsum.cpp", "opt_einsum")]),
-        ("fastermath, in MLX", "fastermath-NOTICE", [(MATH, "akohlmey/fastermath")]),
-        ("NEON math (Julien Pommier), in MLX", "neon_mathfun-NOTICE", [(MATH, "simd_utils")]),
-        ("erf and erfinv, in MLX", "erf-NOTICE", [("Source/Cmlx/mlx/mlx/backend/metal/kernels/erf.h", "stackoverflow.com/questions/35148198"),
+        ("NumPy, in MLX", "numpy-LICENSE.txt", "BSD-3-Clause", [("Source/Cmlx/mlx/mlx/einsum.cpp", "numpy/numpy")]),
+        ("opt_einsum, in MLX", "opt_einsum-LICENSE", "MIT", [("Source/Cmlx/mlx/mlx/einsum.cpp", "opt_einsum")]),
+        ("fastermath, in MLX", "fastermath-NOTICE", "BSD-3-Clause", [(MATH, "akohlmey/fastermath")]),
+        ("NEON math (Julien Pommier), in MLX", "neon_mathfun-NOTICE", "Zlib", [(MATH, "simd_utils")]),
+        ("erf and erfinv, in MLX", "erf-NOTICE", "CC-BY-SA", [("Source/Cmlx/mlx/mlx/backend/metal/kernels/erf.h", "stackoverflow.com/questions/35148198"),
                                                  (MATH, "erfinv")]),
     ],
     "mlx-swift-lm": [
-        ("mlx-vlm, in mlx-swift-lm", "mlx-vlm-LICENSE", [("Libraries/MLXLMCommon/InterpolationUtils.swift", "Blaizzy/mlx-vlm"),
+        ("mlx-vlm, in mlx-swift-lm", "mlx-vlm-LICENSE", "MIT", [("Libraries/MLXLMCommon/InterpolationUtils.swift", "Blaizzy/mlx-vlm"),
                                                          ("Libraries/MLXLMCommon/MTPSpeculativeTokenIterator.swift", "mlx-vlm")]),
     ],
 }
@@ -202,11 +205,20 @@ def main():
     if not pins:
         stop(f"{RESOLVED.name} pins no packages")
     names = {pin["location"].removesuffix(".git").rsplit("/", 1)[-1] for pin in pins}
-    if len(names) != len(pins):
+    if len(names) != len(pins) or len({pin["identity"] for pin in pins}) != len(pins):
         stop(f"{RESOLVED.name} pins a package twice")
     if names != set(EXPECTED):
         stop(f"the pinned packages changed (new: {sorted(names - set(EXPECTED))}, gone: {sorted(set(EXPECTED) - names)}): "
              "check their licences and update EXPECTED and EMBEDDED")
+    for pin in pins:
+        url = pin["location"].removesuffix(".git")
+        name = url.rsplit("/", 1)[-1]
+        reviewed_url, reviewed_revision, _ = EXPECTED[name]
+        if url != reviewed_url:
+            stop(f"{name} comes from {url}, reviewed from {reviewed_url}")
+        if pin["state"]["revision"] != reviewed_revision:
+            stop(f"{name} is pinned at {pin['state']['revision'][:12]}, its licences were reviewed at {reviewed_revision[:12]}: "
+                 "review the new revision for code of others, then update EXPECTED")
     packages = []
     for pin in sorted(pins, key=lambda p: p["identity"]):
         url = pin["location"].removesuffix(".git")
@@ -227,11 +239,16 @@ def main():
                 stop(f"{name}: a submodule is not at the revision the package records: {line.strip()}")
         found = sorted(f.name for f in checkout.iterdir()
                        if f.is_file() and f.name.upper().startswith(("LICENSE", "LICENCE", "NOTICE", "COPYING")))
-        if found != EXPECTED[name]:
-            stop(f"{name}: the licence files are {found}, expected {EXPECTED[name]}: check them and update EXPECTED")
+        if found != EXPECTED[name][2]:
+            stop(f"{name}: the licence files are {found}, expected {EXPECTED[name][2]}: check them and update EXPECTED")
         texts = []
         for file_name in found:
             text = read(checkout / file_name)
+            if file_name.upper().startswith("NOTICE"):
+                if "opyright" not in text:
+                    stop(f"{name}: {file_name} names no copyright holder")
+            elif kind(text) == "notice":
+                stop(f"{name}: {file_name} reads as no licence known here: check it")
             check_whole(text, f"{name}: {file_name}")
             texts.append({"title": f"{name}, {file_name}", "kind": "notice" if file_name.upper().startswith("NOTICE") else kind(text), "text": text})
         if not any(t["kind"] != "notice" for t in texts):
@@ -257,11 +274,13 @@ def main():
             check_whole(licence, f"{name}: JSON for Modern C++")
             texts.append({"title": "JSON for Modern C++ (nlohmann), in MLX", "kind": kind(licence),
                           "text": "\n".join(f"Copyright (c) {a}" for a in authors) + "\n\n" + licence})
-        for title, file_name, sources in UPSTREAM.get(name, []):
+        for title, file_name, licence_kind, sources in UPSTREAM.get(name, []):
             for relative, phrase in sources:
                 if phrase not in read(checkout / relative):
                     stop(f"{relative} no longer names “{phrase}”: check whether the notice {file_name} is still needed")
             text = read(THIRD_PARTY / file_name)
+            if kind(text) != licence_kind:
+                stop(f"{file_name} reads as {kind(text)}, not {licence_kind}")
             check_whole(text, f"{name}: {title}")
             texts.append({"title": title, "kind": kind(text), "text": text})
         packages.append({"name": name, "version": pin["state"].get("version") or revision[:12], "url": url, "texts": texts})

@@ -8,8 +8,10 @@
 #   DictKI/Resources/licenses.json        the licence texts of the libraries; this script writes it
 # Everything in DictKI/Resources ships, so the script refuses anything else there, and a set that is not the committed
 # revision of an A1 set (scripts/make-catalog.py checks that, with the private repository mounted). The A1 sets must be
-# all there, as private/demo-set/order.txt lists them, and pass the app's own trainer check (dicteval). The archived app
-# is then compared with what was checked, by sha256: never with the folder, which could have changed meanwhile.
+# all there, as private/demo-set/order.txt lists them at the same commit, and pass the app's own trainer check
+# (dicteval). The archived app is then compared with what was checked, by sha256: never with the folder, which could
+# have changed meanwhile. This script is the only way to make the archive for the App Store: Product > Archive in Xcode
+# would skip the licence texts and every check.
 #
 # Usage: scripts/archive-for-app-store.sh [--no-open]
 set -euo pipefail
@@ -40,10 +42,15 @@ sets=($RES/demo.*.wortschatz(N))
 (( ${#sets} > 0 )) || fail "no built-in sets in $RES (scripts/build-wortschatz.py --sets private/demo-set)"
 layout=$(mktemp -d)
 trap 'rm -rf "$layout"' EXIT
-/usr/bin/python3 -I scripts/make-catalog.py --out "$layout/out" >/dev/null ||
+# One commit of the private repository answers for the sets: their revisions and the list of them, as committed there.
+DEMO_COMMIT=$(git -C private rev-parse HEAD) || fail "the private repository is not mounted at private/"
+for f in order.txt namespace.txt; do
+  git -C private show "$DEMO_COMMIT:demo-set/$f" >"$layout/$f" || fail "demo-set/$f is not committed in the private repository"
+done
+/usr/bin/python3 -I scripts/make-catalog.py --demo-commit "$DEMO_COMMIT" --out "$layout/out" >/dev/null ||
   fail "the built-in sets are not the committed revisions of the A1 sets (see the message above)"
-# The checked sets, "<sha256> <file name>" a line, and the whole of them: every set private/demo-set/order.txt names.
-/usr/bin/python3 -I - "$layout/out/public/catalog.json" private/demo-set/order.txt private/demo-set/namespace.txt \
+# The checked sets, "<sha256> <file name>" a line, and the whole of them: every set order.txt names at that commit.
+/usr/bin/python3 -I - "$layout/out/public/catalog.json" "$layout/order.txt" "$layout/namespace.txt" \
     >"$layout/sets.txt" <<'PY' || fail "the built-in sets are not the whole A1 inventory (see the message above)"
 import json, sys
 catalog = json.load(open(sys.argv[1], encoding="utf-8"))["sets"]
@@ -52,7 +59,7 @@ namespace = words(sys.argv[3])[0]
 wanted = {f"{namespace}.{name}" for name in words(sys.argv[2])}
 found = {s["id"] for s in catalog}
 if found != wanted:
-    sys.exit(f"archive: built-in sets {sorted(found)}, but private/demo-set/order.txt wants {sorted(wanted)}")
+    sys.exit(f"archive: built-in sets {sorted(found)}, but demo-set/order.txt, as committed, wants {sorted(wanted)}")
 if any(s.get("level") != "A1" for s in catalog):
     sys.exit("archive: a built-in set is not at level A1")
 for s in sorted(catalog, key=lambda s: s["id"]):
@@ -61,9 +68,14 @@ PY
 DICTEVAL=DictCore/.xcbuild/Build/Products/Release/dicteval
 (cd DictCore && xcodebuild -scheme dicteval -configuration Release -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath .xcbuild -skipMacroValidation -skipPackagePluginValidation build >"$layout/dicteval.log" 2>&1) ||
-  { grep -m 20 -E "error:" "$layout/dicteval.log" || true; fail "dicteval did not build"; }
-"$DICTEVAL" --check-trainer $RES >"$layout/trainer.log" 2>&1 ||
-  { tail -20 "$layout/trainer.log"; fail "the built-in sets fail the trainer check"; }
+  { grep -m 20 -E "error:" "$layout/dicteval.log" || tail -20 "$layout/dicteval.log"; fail "dicteval did not build"; }
+# The checked copies, not the folder: they are what the comparison at the end holds the archive to.
+"$DICTEVAL" --check-trainer "$layout/out/public/sets" >"$layout/trainer.log" 2>&1 ||
+  { grep -v "^ok " "$layout/trainer.log" | tail -20; fail "the built-in sets fail the trainer check"; }
+# The privacy manifest as committed: the archive must carry that one.
+git diff --quiet HEAD -- DictKI/PrivacyInfo.xcprivacy || fail "DictKI/PrivacyInfo.xcprivacy has changes that are not committed"
+reviewed=$(git show HEAD:DictKI/PrivacyInfo.xcprivacy | plutil -convert json -o - -- -) ||
+  fail "DictKI/PrivacyInfo.xcprivacy is not a plist"
 
 # 2. The licence texts, from the very checkouts the archive is built from.
 xcodebuild -resolvePackageDependencies -project DictKI.xcodeproj -scheme DictKI -derivedDataPath .xcbuild-archive \
@@ -94,6 +106,11 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist" }
 version=$(plist CFBundleShortVersionString)
 build=$(plist CFBundleVersion)
 [[ -n $version && -n $build ]] || fail "the archived app has no version"
+# The archive's own description, which Organizer and App Store Connect read.
+aplist() { /usr/libexec/PlistBuddy -c "Print :ApplicationProperties:$1" "$ARCHIVE/Info.plist" }
+[[ "$(aplist CFBundleIdentifier)" == $BUNDLE_ID && "$(aplist ApplicationPath)" == Applications/DictKI.app &&
+   "$(aplist CFBundleShortVersionString)" == $version && "$(aplist CFBundleVersion)" == $build ]] ||
+  fail "the archive's Info.plist does not describe the archived app"
 codesign --verify --deep --strict "$APP" 2>"$layout/codesign.log" || { cat "$layout/codesign.log"; fail "the archived app's signature does not verify"; }
 sha() { shasum -a 256 "$1" | cut -d' ' -f1 }
 [[ -f "$APP/dict.sqlite" && "$(sha "$APP/dict.sqlite")" == $RELEASED_DB ]] || fail "the archived dictionary is not the released one"
@@ -102,10 +119,9 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1 }
 archived=$(cd "$APP" && find . -name '*.wortschatz' -print0 | xargs -0 -n1 shasum -a 256 | sed 's#  \./# #' | sort -k2)
 [[ "$archived" == "$(sort -k2 "$layout/sets.txt")" ]] || {
   print -u2 "archived:\n$archived\nchecked:\n$(cat "$layout/sets.txt")"; fail "the archived sets are not the sets that were checked"; }
-# The same content as the reviewed manifest, whatever plist format the copy took.
-reviewed=$(plutil -convert json -o - DictKI/PrivacyInfo.xcprivacy) || fail "DictKI/PrivacyInfo.xcprivacy is not a plist"
+# The same content as the committed manifest, whatever plist format the copy took.
 shipped=$(plutil -convert json -o - "$APP/PrivacyInfo.xcprivacy" 2>/dev/null) || fail "the archived app has no readable privacy manifest"
-[[ $shipped == $reviewed ]] || fail "the archived privacy manifest is not DictKI/PrivacyInfo.xcprivacy"
+[[ $shipped == $reviewed ]] || fail "the archived privacy manifest is not DictKI/PrivacyInfo.xcprivacy as committed"
 
 print "archive: $ARCHIVE, version $version ($build), $(du -sh "$APP" | cut -f1)"
 (( OPEN )) && open "$ARCHIVE"
