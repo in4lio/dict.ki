@@ -4,6 +4,9 @@ import SwiftUI
 struct SettingsScreen: View {
     /// The privacy policy, on the app's page beside the catalog of word sets. The App Store page links to it too.
     static let privacyPolicy = URL(string: "https://mobiusprompt.com/dict.ki/privacy.html")!
+    /// The legal notice, on the same page: it has the addresses to write to. "Licences and sources" sends a rights
+    /// holder there who asks for the removal of a quotation.
+    static let impressum = URL(string: "https://mobiusprompt.com/dict.ki/impressum.html")!
     /// The last row of the page, for `-autosettingsabout`.
     private static let lastRow = "settings.last"
 
