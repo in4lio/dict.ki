@@ -218,6 +218,11 @@ final class AppModel {
     /// which stays what the files say, so a failed download keeps its Download button (the second review,
     /// 19 December 2026). The next download or deletion of the model clears it.
     private(set) var modelNotes: [ModelChoice: String] = [:]
+    /// The open models whose last download failed, until the model is downloaded again or deleted. The row of such a
+    /// model offers to delete what is left of it, however little (`ModelProvider.offersToDeleteLeftovers`): the files
+    /// may be why it fails. Kept apart from `modelNotes`, the line that says why: the offer must not go with the line
+    /// (the third review of 26 December 2026).
+    private(set) var failedDownloads: Set<ModelChoice> = []
     /// The open models the learner agreed to delete for each download, from the start of the download until they are
     /// deleted or the agreement lapses. Downloading one of them, keeping it in a later question about another download,
     /// or deleting it takes it off every list, and choosing another model drops the lists. Each deletion reads the
@@ -505,6 +510,7 @@ final class AppModel {
             pendingDownloads[choice] = nil
             chosenBefore[choice] = nil
             loadFailures[choice] = nil
+            failedDownloads.remove(choice)
             agreedDeletions[choice] = nil
             downloadAnswers[choice] = nil
             revokeDeletions(of: [choice])
@@ -693,7 +699,10 @@ final class AppModel {
             }
             pendingDownloads[choice] = nil
             agreedDeletions[choice] = nil
-            if let why { modelNotes[choice] = why.message(.download, lang) }
+            if let why {
+                modelNotes[choice] = why.message(.download, lang)
+                failedDownloads.insert(choice)
+            }
             return
         }
         downloads.insert(choice)
@@ -990,6 +999,7 @@ final class AppModel {
         statuses[choice] = .downloading(0)
         loadFailures[choice] = nil
         modelNotes[choice] = nil
+        failedDownloads.remove(choice)
         chosenBefore[choice] = nil
         // Downloading a model, or keeping it in the question, means the learner wants it.
         revokeDeletions(of: Set(kept + [choice]))
@@ -1101,6 +1111,10 @@ final class AppModel {
         guard stillChosen(), pendingDownloads[choice]?.choose == true else {
             pendingDownloads[choice] = nil
             agreedDeletions[choice] = nil
+            // The model in use became ready only now, and the load at launch found nothing to load: it is loaded, as
+            // a tap on its row would. Nothing is chosen and nothing deleted for it (the third review of 26 December
+            // 2026: a record that may not choose left such a model ready and unable to answer until the next launch).
+            if modelChoice == choice { loadChosenIfNeeded() }
             return
         }
         chosenBefore[choice] = previous
@@ -1112,6 +1126,7 @@ final class AppModel {
     /// the row. The model stays registered as downloading until its row is set, so that a retry cannot begin in between
     /// and lose its own state (the third review, 19 December 2026).
     private func downloadFailed(_ choice: ModelChoice, _ why: String) async {
+        failedDownloads.insert(choice)
         await downloadEnded(choice, note: why)
     }
 

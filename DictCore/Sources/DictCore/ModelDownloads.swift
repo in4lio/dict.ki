@@ -713,11 +713,13 @@ extension ModelDownloads: URLSessionDownloadDelegate {
     /// The system says where a download goes on (`resumed`), and that is asked whenever it shows a loss. One whose
     /// pause the system does not take may begin at zero without saying so: then the bytes written tell, once, and
     /// only while nothing was asked before. A report that shows no loss asks nothing and uses nothing up. What the
-    /// download has by now counts, not only what the report says: a report can come late.
-    private func endedForRoom(_ task: URLSessionDownloadTask, at bytes: Int64, resumed: Bool) -> Bool {
+    /// download has by now counts, not only what the report says: a report can come late. `counted` stands for the
+    /// bytes the system says the task has received; only the self-check passes it, since a task that never ran has
+    /// none.
+    private func endedForRoom(_ task: URLSessionDownloadTask, at bytes: Int64, resumed: Bool, counted: Int64? = nil) -> Bool {
         guard let ticket = Self.ticket(of: task), let credited = ticket.credited, bytes < credited else { return false }
         let first = lock.withLock { roomChecked.insert(task.taskIdentifier).inserted }
-        guard resumed || first, let short = shortOfSpace(ticket.job, from: max(bytes, task.countOfBytesReceived)),
+        guard resumed || first, let short = shortOfSpace(ticket.job, from: max(bytes, counted ?? task.countOfBytesReceived)),
               refuse(task, ticket, short) else { return false }
         ModelLog.note("weights \(ticket.job.repo): went on with \(bytes) bytes, not the \(credited) kept, and the rest does not fit: ended")
         return true
@@ -1299,6 +1301,21 @@ extension ModelDownloads {
         now = await underWay()
         expect(cancelled(task) && now.isEmpty && check.takeFailure(repo: manifest.repo) != nil,
                "nor is the question used up for the bytes written: one that went on from all its pause and then begins anew is ended at those bytes")
+
+        // The bytes the system counts for the task stand beside the report, and the larger number is taken (the
+        // third review of 26 December 2026 doubts that the count says what is kept of the file; shown here as it is,
+        // not changed). The made-up tasks never ran and count nothing, so the count is passed.
+        (job, task) = resumed()
+        let fitted = check.endedForRoom(task, at: 0, resumed: true, counted: 1_450)
+        now = await underWay()
+        expect(!fitted && now == [job] && !cancelled(task),
+               "a report of the start for a download that counts 1,450 bytes received asks for the rest from there: 550 bytes into 600, it goes on")
+        retire()
+        (job, task) = resumed()
+        let short = check.endedForRoom(task, at: 0, resumed: true, counted: 1_300)
+        now = await underWay()
+        expect(short && cancelled(task) && now.isEmpty && check.takeFailure(repo: manifest.repo) != nil,
+               "and with 1,300 bytes counted, 700 bytes into 600, it is ended")
 
         // The same for a caller that waits for the download.
         (job, task) = resumed()

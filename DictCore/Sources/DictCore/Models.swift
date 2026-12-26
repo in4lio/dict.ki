@@ -409,17 +409,7 @@ public final class ModelProvider: @unchecked Sendable {
         guard let manifest = choice.manifest, !Self.isSimulator, let repo = HuggingFace.Repo.ID(rawValue: manifest.repo) else { return }
         let hub = HuggingFace.HubClient.default
         ModelLog.note("fetch \(choice.rawValue): the small files")
-        if let folder = manifest.folder() { manifest.removeBrokenSmallFiles(in: folder) }
-        let snapshot = try await hub.downloadSnapshot(of: repo, revision: manifest.commit, matching: Self.smallFilePatterns) { p in
-            progress(Self.smallFilesShare * p.fractionCompleted)
-        }
-        try Task.checkCancellation()
-        let lacking = manifest.smallFiles.filter { !manifest.holds($0, in: snapshot) }
-        // Without a connection the library ends without an error when part of the files was there before.
-        guard snapshot.lastPathComponent == manifest.commit, lacking.isEmpty else {
-            ModelLog.note("fetch \(choice.rawValue): the small files are not complete, lacking \(lacking.map(\.name))")
-            throw Incomplete()
-        }
+        let snapshot = try await Self.fetchSmallFiles(manifest, repo: repo, through: hub) { progress(Self.smallFilesShare * $0) }
         let jobs = try await Self.weightsToFetch(manifest, in: snapshot, smallFilesOnly: smallFilesOnly) {
             // The list of the repository gives the name the library stores each file under.
             try await hub.listFiles(in: repo, revision: manifest.commit, recursive: true)
@@ -430,6 +420,26 @@ public final class ModelProvider: @unchecked Sendable {
             ModelLog.note("fetch \(choice.rawValue): ended, and the snapshot lacks \(manifest.lacking(in: snapshot).map(\.name))")
             throw Incomplete()
         }
+    }
+
+    /// The first part of `fetch`: the small files of a commit, through the library, into the snapshot folder of the
+    /// commit, which it returns. `Incomplete` when that folder still lacks one of them afterwards. `hub` is the
+    /// library's client and `cacheRoot` nil but in the self-check, which passes a client answered from memory over a
+    /// made-up folder, so that the library's own steps run there without the network.
+    public static func fetchSmallFiles(_ manifest: SnapshotManifest, repo: HuggingFace.Repo.ID, through hub: HuggingFace.HubClient,
+                                       cacheRoot: URL? = nil, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
+        if let folder = manifest.folder(in: cacheRoot) { manifest.removeBrokenSmallFiles(in: folder) }
+        let snapshot = try await hub.downloadSnapshot(of: repo, revision: manifest.commit, matching: smallFilePatterns) { p in
+            progress(p.fractionCompleted)
+        }
+        try Task.checkCancellation()
+        let lacking = manifest.smallFiles.filter { !manifest.holds($0, in: snapshot) }
+        // Without a connection the library ends without an error when part of the files was there before.
+        guard snapshot.lastPathComponent == manifest.commit, lacking.isEmpty else {
+            ModelLog.note("fetch \(manifest.repo): the small files are not complete, lacking \(lacking.map(\.name))")
+            throw Incomplete()
+        }
+        return snapshot
     }
 
     /// A download ended and the snapshot still lacks files of its list. The app says so in its own words
@@ -785,6 +795,16 @@ public final class ModelProvider: @unchecked Sendable {
             total += Int64(values.totalFileAllocatedSize ?? 0)
         }
         return total
+    }
+
+    /// Whether the row of a model that is not downloaded offers to delete the files left of it: `bytes` that no
+    /// download goes on from. Without a failure, from a megabyte. After a download that failed, whatever is left,
+    /// however little: a small file cut short under its right name in `blobs/` fails every download before the
+    /// weights begin, since the library links it again each time, and what such a model keeps on the phone is under
+    /// a megabyte, so its row had Download alone and no way out (the third review of 26 December 2026). Deleting
+    /// clears the model's folders (`removeStorage`), and the next download fetches every file anew.
+    public static func offersToDeleteLeftovers(_ bytes: Int64, afterFailure: Bool) -> Bool {
+        bytes > (afterFailure ? 0 : 1_000_000)
     }
 
     /// Deletes the folders of one model and returns the bytes that were freed. A copy of the model in the folder of

@@ -58,11 +58,14 @@ public struct SnapshotManifest: Sendable, Equatable {
     /// never what `blobs/` holds: the library links a file into the folder once it has downloaded in full, and files
     /// copied back to a phone by a tool that makes no links are real files there, with a blob beside them that may be
     /// empty or gone (met on a phone on 26 December 2026).
-    public func holds(_ file: File, in folder: URL) -> Bool {
-        let values = try? folder.appendingPathComponent(file.name).resolvingSymlinksInPath()
-            .resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+    public func holds(_ file: File, in folder: URL) -> Bool { isFile(file, at: folder.appendingPathComponent(file.name)) }
+
+    /// The same of what lies at `url`, whatever its name: a file made beside its place is asked before it is put
+    /// there (`ModelStorage`).
+    func isFile(_ file: File, at url: URL) -> Bool {
+        let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values?.isRegularFile == true, let size = values?.fileSize, Int64(size) == file.size else { return false }
-        return file.name != Self.indexName || Self.indexedWeights(in: folder) == Set(weights.map(\.name))
+        return file.name != Self.indexName || Self.indexedWeights(at: url) == Set(weights.map(\.name))
     }
 
     /// Whether the snapshot in `folder` can be loaded as it is, with nothing to download: it holds every file of the
@@ -90,11 +93,14 @@ public struct SnapshotManifest: Sendable, Equatable {
 
     /// The weight files the index of a snapshot folder names; nil when there is no index, or it does not parse as the
     /// loader reads it, or it names nothing.
-    static func indexedWeights(in folder: URL) -> Set<String>? {
+    static func indexedWeights(in folder: URL) -> Set<String>? { indexedWeights(at: folder.appendingPathComponent(indexName)) }
+
+    /// The same of an index at `url`.
+    static func indexedWeights(at url: URL) -> Set<String>? {
         struct Index: Decodable {
             let weight_map: [String: String]
         }
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent(indexName)),
+        guard let data = try? Data(contentsOf: url),
               let index = try? JSONDecoder().decode(Index.self, from: data), !index.weight_map.isEmpty else { return nil }
         return Set(index.weight_map.values)
     }
@@ -104,7 +110,10 @@ public struct SnapshotManifest: Sendable, Equatable {
     /// folder for downloaded, so such a file would never be fetched again and the model would stay incomplete for ever.
     /// The entry alone goes, a link or a real file. What a link led to stays where it is: a wrong link may lead to a
     /// good file, the weights too, and the first form of this, which removed it, could delete them (the second review
-    /// of 26 December 2026). Called before the small files are fetched; whole files stay.
+    /// of 26 December 2026). Called before the small files are fetched; whole files stay. A file cut short that lies
+    /// in `blobs/` under its right name is linked again by the library as it is, and no download gets past it: the
+    /// way out is to delete what is left of the model, which its row offers after the download has failed
+    /// (`ModelProvider.offersToDeleteLeftovers`).
     public func removeBrokenSmallFiles(in folder: URL) {
         for file in smallFiles where !holds(file, in: folder) {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(file.name))
