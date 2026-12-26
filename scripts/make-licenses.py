@@ -56,6 +56,7 @@ EXPECTED = {
 # how the text is taken, a phrase the text must hold, and a line to add, if any). "file" takes the whole file; "head"
 # takes the first comment of a source file that holds the phrase, which is where these sources keep their licence;
 # "copyright" takes only the copyright lines of that comment, for a header that names its licence nowhere.
+APACHE_ABOVE = "The full text of the Apache License, Version 2.0 is above, under metal-cpp."
 EMBEDDED = {
     "mlx-swift": [
         ("MLX", "Source/Cmlx/mlx/LICENSE", "file", "Apple Inc."),
@@ -66,7 +67,8 @@ EMBEDDED = {
         ("SmallVector (V8), in MLX", "Source/Cmlx/mlx/mlx/small_vector.h", "head", "the V8 project authors"),
         ("ThreadPool, in MLX", "Source/Cmlx/mlx/mlx/threadpool.h", "head", "Jakob Progsch"),
         ("expm1f, in MLX", "Source/Cmlx/mlx/mlx/backend/metal/kernels/expm1f.h", "head", "Norbert Juffa"),
-        ("cexpf (Thrust), in MLX", "Source/Cmlx/mlx/mlx/backend/metal/kernels/cexpf.h", "head", "NVIDIA Corporation"),
+        ("cexpf (Thrust), in MLX", "Source/Cmlx/mlx/mlx/backend/metal/kernels/cexpf.h", "head", "NVIDIA Corporation",
+         APACHE_ABOVE),
     ],
     "mlx-swift-lm": [
         ("XGrammar", "Libraries/MLXCXGrammar/xgrammar/LICENSE", "file", "Apache License"),
@@ -82,13 +84,21 @@ EMBEDDED = {
 # in (Hedley, the UTF-8 decoder, Grisu2, Abseil). The text is that list and the licence.
 NLOHMANN_HEADER = "Source/Cmlx/json/single_include/nlohmann/json.hpp"
 NLOHMANN_LICENSE = "Source/Cmlx/json/LICENSE.MIT"
+# The piece from Google Abseil keeps Abseil's licence, which the header names.
+NLOHMANN_ABSEIL = "which is part of Google Abseil (https://github.com/abseil/abseil-cpp), licensed under the Apache License 2.0."
+NLOHMANN_ABSEIL_NOTE = ("The code JSON for Modern C++ takes from Google Abseil (absl/utility/utility.h) is under the Apache License, "
+                        "Version 2.0, whose full text is above, under metal-cpp.")
 
 # Code that a package adapted from a project whose licence is not in the package: (title, file in scripts/third-party,
-# the kind of licence it must read as, [(a source in the checkout, the phrase by which it names that project)]). The texts were taken from the projects
+# the kind of licence it must read as, [(a source in the checkout, the phrase by which it names that project)], and a
+# line to add, if any). The texts were taken from the projects
 # (scripts/third-party/README.md). A source that no longer names its project stops the script, so that the notice is
 # looked at again.
 THIRD_PARTY = ROOT / "scripts/third-party"
 MATH = "Source/Cmlx/mlx/mlx/backend/cpu/simd/math.h"
+# MLX says that fastermath and the NEON math took their algorithms and constants from Cephes.
+CEPHES = ("The algorithms and constants of this code come from the Cephes Math Library by Stephen L. Moshier "
+          "(https://www.netlib.org/cephes/), which its author lets anyone use freely, without support or guarantee.")
 UPSTREAM = {
     "mlx-swift": [
         ("NumpyFormat (supervised-lda), in MLX", "supervised-lda-LICENSE", "MIT", [("Source/Cmlx/mlx/mlx/io/load.cpp", "angeloskath/supervised-lda")]),
@@ -97,8 +107,8 @@ UPSTREAM = {
                                                (MATH, "pytorch/pytorch")]),
         ("NumPy, in MLX", "numpy-LICENSE.txt", "BSD-3-Clause", [("Source/Cmlx/mlx/mlx/einsum.cpp", "numpy/numpy")]),
         ("opt_einsum, in MLX", "opt_einsum-LICENSE", "MIT", [("Source/Cmlx/mlx/mlx/einsum.cpp", "opt_einsum")]),
-        ("fastermath, in MLX", "fastermath-NOTICE", "BSD-3-Clause", [(MATH, "akohlmey/fastermath")]),
-        ("NEON math (Julien Pommier), in MLX", "neon_mathfun-NOTICE", "Zlib", [(MATH, "simd_utils")]),
+        ("fastermath, in MLX", "fastermath-NOTICE", "BSD-3-Clause", [(MATH, "akohlmey/fastermath"), (MATH, "Cephes")], CEPHES),
+        ("NEON math (Julien Pommier), in MLX", "neon_mathfun-NOTICE", "Zlib", [(MATH, "simd_utils"), (MATH, "Cephes")], CEPHES),
     ],
     "mlx-swift-lm": [
         ("mlx-vlm, in mlx-swift-lm", "mlx-vlm-LICENSE", "MIT", [("Libraries/MLXLMCommon/InterpolationUtils.swift", "Blaizzy/mlx-vlm"),
@@ -272,9 +282,12 @@ def main():
             if kind(licence) != "MIT":
                 stop(f"{NLOHMANN_LICENSE} no longer reads as the MIT licence")
             check_whole(licence, f"{name}: JSON for Modern C++")
+            if NLOHMANN_ABSEIL not in header:
+                stop(f"{NLOHMANN_HEADER} no longer says that its Abseil code is under Apache 2.0: check its licence")
             texts.append({"title": "JSON for Modern C++ (nlohmann), in MLX", "kind": kind(licence),
-                          "text": "\n".join(f"Copyright (c) {a}" for a in authors) + "\n\n" + licence})
-        for title, file_name, licence_kind, sources in UPSTREAM.get(name, []):
+                          "text": "\n".join(f"Copyright (c) {a}" for a in authors) + "\n\n" + licence
+                                  + "\n\n" + NLOHMANN_ABSEIL_NOTE})
+        for title, file_name, licence_kind, sources, *note in UPSTREAM.get(name, []):
             for relative, phrase in sources:
                 if phrase not in read(checkout / relative):
                     stop(f"{relative} no longer names “{phrase}”: check whether the notice {file_name} is still needed")
@@ -282,7 +295,7 @@ def main():
             if kind(text) != licence_kind:
                 stop(f"{file_name} reads as {kind(text)}, not {licence_kind}")
             check_whole(text, f"{name}: {title}")
-            texts.append({"title": title, "kind": kind(text), "text": text})
+            texts.append({"title": title, "kind": licence_kind, "text": text + ("\n\n" + note[0] if note else "")})
         packages.append({"name": name, "version": pin["state"].get("version") or revision[:12], "url": url, "texts": texts})
 
     OUT.parent.mkdir(parents=True, exist_ok=True)

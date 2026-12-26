@@ -1259,10 +1259,15 @@ final class AppModel {
                 @MainActor func addWords(_ translation: String?) {
                     let rows: [DictRow]
                     if german {
+                        // The meaning comes from the entry's gloss, so the gloss says whether a model prepared it.
                         rows = WordSenses.words(in: text, translation: translation, db: engine.db, lang: lang)
-                            .map { DictRow(label: $0.entry.headword, value: $0.meaning, gender: $0.entry.gender) }
+                            .map { DictRow(label: $0.entry.headword, value: $0.meaning, ai: engine.db.displayGloss($0.entry, lang)?.ai ?? false,
+                                           gender: $0.entry.gender) }
                     } else {
-                        rows = hits.map { DictRow(label: $0.entry.headword, value: engine.db.displayGloss($0.entry, lang)?.text ?? "—", gender: $0.entry.gender) }
+                        rows = hits.map {
+                            let gloss = engine.db.displayGloss($0.entry, lang)
+                            return DictRow(label: $0.entry.headword, value: gloss?.text ?? "—", ai: gloss?.ai ?? false, gender: $0.entry.gender)
+                        }
                     }
                     if !rows.isEmpty { blocks.append(Block(kind: .words(rows), timing: timing)) }
                 }

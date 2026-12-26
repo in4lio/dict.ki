@@ -10,7 +10,8 @@ enum SourceStyle {
 }
 
 /// Header line of a block: the source icon and, when there is one, the section title.
-/// The icon alone names the source (book = dictionary, sparkles = model).
+/// The book names the dictionary. A model block also says "Model" in words: the EU AI Act (art. 50) asks that people
+/// know when an AI answers them, and an icon alone may not say it (second review, 26 December 2026).
 struct SourceHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -19,9 +20,13 @@ struct SourceHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: style.icon)
-                .accessibilityLabel(style == .dictionary ? model.t("Словарь", "Dictionary") : model.t("Модель", "Model"))
-            if let title { Text(title) }
+            if style == .model {
+                Image(systemName: style.icon).accessibilityHidden(true)
+                Text([model.t("Модель", "Model"), title].compactMap { $0 }.joined(separator: " · "))
+            } else {
+                Image(systemName: style.icon).accessibilityLabel(model.t("Словарь", "Dictionary"))
+                if let title { Text(title) }
+            }
             Spacer(minLength: 0)
         }
         .font(.caption.weight(.semibold))
@@ -133,6 +138,7 @@ struct CardView: View {
                                 VStack(alignment: .leading, spacing: 6) { formCells }
                             }
                         }
+                        SourcesLink(entry: entry)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -152,6 +158,7 @@ struct CardView: View {
                         Text(labelledForms.map { ($0.label.map { $0 + " " } ?? "") + $0.value }.joined(separator: " · "))
                             .font(.subheadline).foregroundStyle(theme.secondaryInk).textSelection(.enabled)
                     }
+                    SourcesLink(entry: entry)
                 }
                 .modifier(FavoriteSwipe(entry: entry))
             }
@@ -164,7 +171,10 @@ struct CardView: View {
                         Button { model.switchTo(other, from: entry, others: homonyms) } label: {
                             // A small copy of the card: translation first, key forms in grey under it.
                             VStack(alignment: .leading, spacing: 2) {
-                                variantTitle(other).font(.subheadline).multilineTextAlignment(.leading).lineLimit(2)
+                                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                    variantTitle(other).font(.subheadline).multilineTextAlignment(.leading).lineLimit(2)
+                                    if model.engine?.db.displayGloss(other, model.lang)?.ai == true { PreparedMark() }
+                                }
                                 if let forms = other.keyForms {
                                     Text(forms).font(.footnote).foregroundStyle(theme.secondaryInk).multilineTextAlignment(.leading)
                                 }
@@ -294,8 +304,11 @@ struct ChooserView: View {
                                 // Why this word is offered: the input resembles, or is, one of its forms.
                                 Text(model.t("форма: \(form)", "form: \(form)")).font(.caption).foregroundStyle(theme.secondaryInk)
                             }
-                            if let g = model.engine?.db.displayGloss(c.entry, model.lang)?.text {
-                                Text(g).font(.subheadline).foregroundStyle(theme.secondaryInk).lineLimit(2).multilineTextAlignment(.leading)
+                            if let g = model.engine?.db.displayGloss(c.entry, model.lang) {
+                                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                    Text(g.text).font(.subheadline).foregroundStyle(theme.secondaryInk).lineLimit(2).multilineTextAlignment(.leading)
+                                    if g.ai { PreparedMark() }
+                                }
                             }
                         }
                         Spacer(minLength: 8)
@@ -337,8 +350,11 @@ struct WordsView: View {
             ForEach(rows) { row in
                 GridRow {
                     theme.worded(row.label ?? "", gender: row.gender).font(.body.weight(.semibold))
-                    Text(row.value).font(.body).foregroundStyle(theme.secondaryInk)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(row.value).font(.body).foregroundStyle(theme.secondaryInk)
+                        if row.ai { PreparedMark() }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -400,6 +416,35 @@ struct RowsView: View {
 
 /// Marks dictionary content that a large language model prepared when the dictionary was built
 /// (a translation, a gloss, a government pattern). The same sparkles as the model block, small.
+/// The one link to where an entry comes from: our web page lists the Wiktionary pages the entry is made of and the
+/// source of every quotation among its examples. The owner chose a link over a list on the card (26 December 2026):
+/// the web cites by links, and the card stays readable. After "#" go the dictionary's release and the entry's id:
+/// ids change with every release, and the server learns only which file of about a thousand entries the page loads,
+/// never the word.
+struct SourcesLink: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let entry: Entry
+
+    static let page = "https://mobiusprompt.com/dict.ki/sources/"
+
+    var body: some View {
+        if let release = model.engine?.db.release, let url = URL(string: Self.page + "#\(release)/\(entry.id)") {
+            Link(destination: url) {
+                HStack(spacing: 3) {
+                    Text(model.t("Источники", "Sources"))
+                    Image(systemName: "arrow.up.right").imageScale(.small).accessibilityHidden(true)
+                }
+                .font(.footnote)
+            }
+            .tint(theme.tint)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityHint(model.t("Открывает страницу в браузере", "Opens a page in the browser"))
+            .accessibilityIdentifier("sourcesLink")
+        }
+    }
+}
+
 struct PreparedMark: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme

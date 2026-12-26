@@ -6,6 +6,7 @@
 #   DictKI/Resources/dict.sqlite          the dictionary: the database of the release dictionary-2026-12-11
 #   DictKI/Resources/demo.*.wortschatz    the built-in A1 sets (scripts/build-wortschatz.py --sets private/demo-set)
 #   DictKI/Resources/licenses.json        the licence texts of the libraries; this script writes it
+# and, on the website, the sources index of that database's release, which the link "Sources" of every card opens.
 # Everything in DictKI/Resources ships, so the script refuses anything else there, and a set that is not the committed
 # revision of an A1 set (scripts/make-catalog.py checks that, with the private repository mounted). The A1 sets must be
 # all there, as private/demo-set/order.txt lists them at the same commit, and pass the app's own trainer check
@@ -38,6 +39,34 @@ done
 [[ "$(shasum -a 256 $RES/dict.sqlite | cut -d' ' -f1)" == $RELEASED_DB ]] ||
   fail "$RES/dict.sqlite is not the database of the release dictionary-2026-12-11: publish it as a new release, then update RELEASED_DB here and LicensesScreen.databaseRelease"
 [[ "$(sqlite3 -readonly $RES/dict.sqlite 'PRAGMA quick_check;')" == ok ]] || fail "$RES/dict.sqlite fails SQLite's check"
+# The link "Sources" of every card opens the index of this database's release on the website: it must be up there, and
+# be the index of this very database (dict-build/sources_release.py, then the server's deploy-sources.sh). The release
+# is in meta; only the first database lacks it, and that one is pinned above (DictionaryDB.firstRelease).
+RELEASE=$(sqlite3 -readonly $RES/dict.sqlite "SELECT value FROM meta WHERE key = 'release'")
+[[ -n $RELEASE ]] || RELEASE=2026-12-11
+[[ $RELEASE =~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[0-9]{1,2})?$' ]] || fail "meta.release of $RES/dict.sqlite is not a release name: $RELEASE"
+SOURCES=https://mobiusprompt.com/dict.ki/sources
+sources=$(mktemp -d)
+curl -fsS --max-time 30 -o $sources/manifest.json "$SOURCES/$RELEASE/manifest.json" ||
+  { rm -rf $sources; fail "the sources of release $RELEASE are not on the website ($SOURCES/$RELEASE/manifest.json)"; }
+curl -fsS --max-time 30 -o $sources/000.json "$SOURCES/$RELEASE/000.json" &&
+  curl -fsS --max-time 30 -o $sources/page.html "$SOURCES/" &&
+  curl -fsS --max-time 30 -o $sources/sources.js "$SOURCES/sources.js" ||
+  { rm -rf $sources; fail "the sources page or the first file of release $RELEASE does not load from $SOURCES/"; }
+/usr/bin/python3 -I - $sources "$RELEASE" "$RELEASED_DB" <<'PY' || { rm -rf $sources; fail "the sources on the website are not those of this database (see above)"; }
+import hashlib, json, sys
+folder, release, db = sys.argv[1:]
+manifest = json.load(open(f"{folder}/manifest.json", encoding="utf-8"))
+problems = []
+if manifest.get("release") != release: problems.append(f"the manifest names release {manifest.get('release')}")
+if manifest.get("db_sha256") != db: problems.append("the manifest names another database")
+chunk = open(f"{folder}/000.json", "rb").read()
+if hashlib.sha256(chunk).hexdigest() != (manifest.get("files") or {}).get("000.json"): problems.append("000.json is not the file the manifest names")
+if "sources.js" not in open(f"{folder}/page.html", encoding="utf-8").read(): problems.append("the page does not load its script")
+for p in problems: print("archive: sources:", p, file=sys.stderr)
+sys.exit(1 if problems else 0)
+PY
+rm -rf $sources
 sets=($RES/demo.*.wortschatz(N))
 (( ${#sets} > 0 )) || fail "no built-in sets in $RES (scripts/build-wortschatz.py --sets private/demo-set)"
 layout=$(mktemp -d)

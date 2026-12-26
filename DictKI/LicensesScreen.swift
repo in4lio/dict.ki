@@ -1,3 +1,4 @@
+import DictCore
 import SwiftUI
 
 /// Licences and sources: where the dictionary comes from and under which licence it is shared, the built-in word sets,
@@ -9,31 +10,41 @@ struct LicensesScreen: View {
     @Environment(\.theme) private var theme
     private let packages = PackageLicense.load()
 
-    /// The release of the public repository that holds the dictionary database under CC BY-SA 4.0.
-    static let databaseRelease = "https://github.com/in4lio/dict.ki/releases/tag/dictionary-2026-12-11"
+    /// The release of the public repository that holds the dictionary database under CC BY-SA 4.0, with its sources
+    /// index beside it: the release of the database the app has.
+    /// The release of the public repository that holds the built-in A1 sets, as the app ships them.
+    static let setsRelease = "https://github.com/in4lio/dict.ki/releases/tag/word-sets-a1-2026-12-26"
+
+    private var databaseRelease: String {
+        "https://github.com/in4lio/dict.ki/releases/tag/dictionary-" + (model.engine?.db.release ?? DictionaryDB.firstRelease)
+    }
 
     var body: some View {
         List {
             Section(model.t("Словарь", "Dictionary")) {
-                Text(model.t("Словарь собран из немецкого, английского и русского Викисловаря (выгрузки kaikki.org, сделанные Wiktextract) и частотного списка FrequencyWords, который составил Hermit Dave. Статьи Викисловаря написали его участники. Статья словаря составлена из статей Викисловаря с тем же заголовком на одном, двух или трёх языках, например de.wiktionary.org/wiki/Arbeit. Формы и варианты написания бывают взяты и со страниц этих форм. В истории правок каждой страницы перечислены её авторы. Статьи отобраны и объединены, а часть переводов и пояснений подготовили языковые модели: такие тексты помечены. Словарь распространяется под лицензией CC BY-SA 4.0, как есть, без гарантий. Сверх неё мы ничем не ограничиваем его использование, а базу можно скачать и отдельно от приложения.",
-                             "The dictionary is built from the German, English and Russian Wiktionary (kaikki.org extracts made with Wiktextract) and Hermit Dave's FrequencyWords frequency list. Wiktionary's entries were written by its contributors. Each entry of the dictionary is made from the Wiktionary entries of the same title in one, two or all three languages, such as de.wiktionary.org/wiki/Arbeit. Some forms and spellings come from the pages of those forms. The history of each page lists its authors. Entries are selected and combined, and some translations and notes were prepared by language models, which are marked. The dictionary is licensed under CC BY-SA 4.0, as is, without warranty. We impose no further restrictions on its reuse, and the database can also be downloaded apart from the app."))
+                Text(model.t("Словарь собран из немецкого, английского и русского Викисловаря (выгрузки kaikki.org, сделанные Wiktextract) и частотного списка FrequencyWords, который Hermit Dave составил по субтитрам OpenSubtitles 2018 из корпуса OPUS. Статьи Викисловаря написали его участники. Статья словаря составлена из статей Викисловаря с тем же заголовком на одном, двух или трёх языках, например de.wiktionary.org/wiki/Arbeit. Формы и варианты написания бывают взяты и со страниц этих форм. В истории правок каждой страницы перечислены её авторы. Статьи отобраны и объединены, а часть переводов и пояснений подготовили языковые модели: такие тексты помечены. Многие примеры — цитаты из книг и газет, права на них остаются у авторов. Ссылка «Источники» в каждой статье ведёт на нашу страницу со списком страниц Викисловаря и источником каждой цитаты. Словарь распространяется под лицензией CC BY-SA 4.0, как есть, без гарантий. Сверх неё мы ничем не ограничиваем его использование, а базу можно скачать и отдельно от приложения.",
+                             "The dictionary is built from the German, English and Russian Wiktionary (kaikki.org extracts made with Wiktextract) and the FrequencyWords list that Hermit Dave made from the OpenSubtitles 2018 subtitles of the OPUS corpus. Wiktionary's entries were written by its contributors. Each entry of the dictionary is made from the Wiktionary entries of the same title in one, two or all three languages, such as de.wiktionary.org/wiki/Arbeit. Some forms and spellings come from the pages of those forms. The history of each page lists its authors. Entries are selected and combined, and some translations and notes were prepared by language models, which are marked. Many examples are quotations from books and newspapers, and their authors keep their rights. The link “Sources” on each entry opens our page with the Wiktionary pages it is made of and the source of every quotation. The dictionary is licensed under CC BY-SA 4.0, as is, without warranty. We impose no further restrictions on its reuse, and the database can also be downloaded apart from the app."))
                 link(model.t("Лицензия CC BY-SA 4.0", "The CC BY-SA 4.0 licence"), "https://creativecommons.org/licenses/by-sa/4.0/")
                 link(model.t("Викисловарь", "Wiktionary"), "https://www.wiktionary.org")
                 link("kaikki.org · Wiktextract", "https://kaikki.org")
                 link("FrequencyWords", "https://github.com/hermitdave/FrequencyWords")
-                link(model.t("Скачать базу словаря", "Download the dictionary database"), Self.databaseRelease)
+                link(model.t("Скачать базу словаря", "Download the dictionary database"), databaseRelease)
+                Text(model.t("Wiktionary — товарный знак Wikimedia Foundation. dict.ki не связан с Wikimedia Foundation и не одобрен ею.",
+                             "Wiktionary is a trademark of the Wikimedia Foundation. dict.ki is not affiliated with or endorsed by the Wikimedia Foundation."))
+                    .font(.footnote).foregroundStyle(theme.secondaryInk)
             }
             .listRowBackground(theme.surface)
 
             Section(model.t("Наборы слов", "Word sets")) {
-                Text(model.t("Встроенные наборы A1 написаны для dict.ki и распространяются под лицензией CC BY-SA 4.0, тоже без ограничений сверх неё. Наборы из файла, из каталога и по ссылке — на условиях тех, кто их составил.",
-                             "The built-in A1 sets were written for dict.ki and are licensed under CC BY-SA 4.0, with no further restrictions either. Sets from a file, the catalog or a link come under the terms of those who made them."))
+                Text(model.t("Во встроенных наборах A1 слова подобраны, предложения и переводы написаны для dict.ki с помощью языковых моделей, а формы слов, варианты написания и неверные ответы взяты из словаря, то есть из Викисловаря и FrequencyWords. Наборы распространяются под лицензией CC BY-SA 4.0, тоже без ограничений сверх неё. Наборы из файла, из каталога и по ссылке — на условиях тех, кто их составил.",
+                             "In the built-in A1 sets the words were chosen and the sentences and translations written for dict.ki with the help of language models, while word forms, spellings and wrong answers come from the dictionary, that is from Wiktionary and FrequencyWords. The sets are licensed under CC BY-SA 4.0, with no further restrictions either. Sets from a file, the catalog or a link come under the terms of those who made them."))
+                link(model.t("Скачать наборы A1", "Download the A1 sets"), Self.setsRelease)
             }
             .listRowBackground(theme.surface)
 
             Section(model.t("Модели", "Models")) {
-                Text(model.t("Открытая модель скачивается с Hugging Face, когда вы её выбираете: это её версия для MLX от сообщества mlx-community. Она действует на условиях издателя модели. Модель Apple — часть системы.",
-                             "An open model is downloaded from Hugging Face when you choose it, as its MLX version by the mlx-community. It comes under the terms of the model's publisher. The Apple model is part of the system."))
+                Text(model.t("Открытая модель скачивается с Hugging Face, когда вы просите её скачать: это её версия для MLX от сообщества mlx-community (gemma-4-e2b-it-4bit, gemma-4-e4b-it-4bit, Qwen3-4B-4bit, Qwen3.5-2B-4bit). Она действует на условиях издателя модели. Модель Apple — часть системы.",
+                             "An open model is downloaded from Hugging Face when you ask for it, as its MLX version by the mlx-community (gemma-4-e2b-it-4bit, gemma-4-e4b-it-4bit, Qwen3-4B-4bit, Qwen3.5-2B-4bit). It comes under the terms of the model's publisher. The Apple model is part of the system."))
                 link("Gemma 4 E2B · Google · Apache 2.0", "https://huggingface.co/google/gemma-4-E2B-it")
                 link("Gemma 4 E4B · Google · Apache 2.0", "https://huggingface.co/google/gemma-4-E4B-it")
                 link("Qwen 3 4B · Alibaba Cloud · Apache 2.0", "https://huggingface.co/Qwen/Qwen3-4B")

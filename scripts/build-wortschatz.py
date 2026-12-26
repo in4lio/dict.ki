@@ -64,6 +64,8 @@ For the irregular verbs the first form of each tense is the answer. Other er/sie
 dictionary rule out wrong options, including the other auxiliary when the verb takes both. In the folder of sets,
 tense.txt can say "present" to alternate Präsens with Perfekt. "past" or no file keeps Präteritum and Perfekt.
 level.txt can name the level of the folder's sets, A1 to C2. The app shows it as a heading above them.
+licence.txt can give the licence of the folder's sets in three lines, "name: ...", "url: ..." and "text: ..." (the
+attribution). Each file of a set then carries it, so that a set keeps its licence when it travels on its own.
 For Präsens the build tries du, ich, ihr and wir in that order. Only unfilled places go to look-alikes.
 
 For the tile exercise, prepared/phrases.tsv adds an English prompt to a short pair. Each line holds the exact short
@@ -874,6 +876,27 @@ def read_level(folder):
     if level not in LEVELS:
         sys.exit('%s: expected one level of %s' % (os.path.relpath(path, REPO), ', '.join(LEVELS)))
     return level
+
+
+def read_licence(folder):
+    """The licence of the sets of a folder from its licence.txt, {"name", "url", "text"}, or None without that file."""
+    path = os.path.join(folder, 'licence.txt')
+    try:
+        with open(path, encoding='utf-8') as source:
+            lines = [line.strip() for line in source if line.strip() and not line.lstrip().startswith('#')]
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeError) as error:
+        sys.exit('%s: cannot read the licence: %s' % (os.path.relpath(path, REPO), error))
+    licence = {}
+    for line in lines:
+        key, colon, value = line.partition(':')
+        if not colon or key.strip() not in ('name', 'url', 'text') or key.strip() in licence or not value.strip():
+            sys.exit('%s: expected the lines "name: ...", "url: ..." and "text: ...", each once' % os.path.relpath(path, REPO))
+        licence[key.strip()] = value.strip()
+    if len(licence) != 3 or not licence['url'].startswith('https://'):
+        sys.exit('%s: expected the lines "name: ...", "url: https://..." and "text: ..."' % os.path.relpath(path, REPO))
+    return licence
 
 
 def set_id(namespace, name):
@@ -2631,6 +2654,10 @@ def main():
         print('%d files checked: %s' % (len(files), 'no problems' if not mine and not absent else '%d problems' % (len(mine) + len(absent))))
         sys.exit(1 if mine or absent else 0)
     app, documents = write_app_file(groups, dictionary, namespace, tense, level)
+    licence = read_licence(SETS)
+    if licence:
+        for document in documents:
+            document['licence'] = licence
     built = {d['id'] for d in documents}
     waiting = sorted(name for name in (os.path.basename(p)[len('wortschatz_'):-len('.md')] for p in set_sources(SETS))
                      if set_id(namespace, name) not in built)

@@ -70,8 +70,11 @@ struct FavoriteLine: View {
         let entry = model.entry(for: favorite)
         VStack(alignment: .leading, spacing: 2) {
             theme.worded(favorite.headword, gender: entry?.gender).font(.body.weight(.semibold))
-            if let entry, let gloss = model.engine?.db.displayGloss(entry, model.lang)?.text {
-                Text(gloss).font(.subheadline).foregroundStyle(theme.secondaryInk).lineLimit(2)
+            if let entry, let gloss = model.engine?.db.displayGloss(entry, model.lang) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(gloss.text).font(.subheadline).foregroundStyle(theme.secondaryInk).lineLimit(2)
+                    if gloss.ai { PreparedMark() }
+                }
             }
         }
         .multilineTextAlignment(.leading)
