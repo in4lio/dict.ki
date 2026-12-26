@@ -1,0 +1,167 @@
+#!/usr/bin/python3 -I
+"""Package a checked sources index, or redact a copy of a published sources archive."""
+import argparse
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+import re
+import sqlite3
+import sys
+import tempfile
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sources_index import (CHUNKS, SOURCE_FOOTER, check_sources, file_sha256, json_bytes, read_removed,
+                           readonly, release_name, write_member)
+
+# The one database shipped before meta.release, pinned in scripts/archive-for-app-store.sh.
+SHIPPED = ('2026-12-11', 'eb2bed1e774cf39b709eb6cddf69e063d0848e9b41949e6fb0dfb07cf2c98508')
+FILES = CHUNKS + ('README.txt',)
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def package(archive, release, db_path, sources):
+    digest = file_sha256(db_path)
+    with closing(readonly(db_path)) as db:
+        row = db.execute("SELECT value FROM meta WHERE key = 'release'").fetchone()
+    if row is None:
+        if (release, digest) != SHIPPED:
+            raise ValueError('missing meta.release: only the pinned database with --release 2026-12-11 is accepted')
+    else:
+        if release is not None and release != row[0]:
+            raise ValueError('requested release does not match meta.release')
+        release = release_name(row[0])
+
+    files = {}
+
+    def add(name, data):
+        files[name] = sha256(data)
+        write_member(archive, release + '/' + name, data)
+
+    counts = check_sources(db_path, sources, on_chunk=add)
+    if file_sha256(db_path) != digest:
+        raise ValueError('database changed during verification')
+    readme = '%s\nRelease: %s\nDatabase SHA-256: %s\n' % (SOURCE_FOOTER, release, digest)
+    add('README.txt', readme.encode('utf-8'))
+    return dict(format=1, release=release, chunks=len(CHUNKS), db_sha256=digest, counts=counts,
+                files=files, redactions=[])
+
+
+def read_manifest(old):
+    names = old.namelist()
+    if not names:
+        raise ValueError('empty archive')
+    release = release_name(names[0].split('/')[0])
+    expected = [release + '/' + name for name in FILES + ('manifest.json',)]
+    if sorted(names) != expected:
+        raise ValueError('unexpected, duplicate or missing archive members')
+    manifest = json.loads(old.read(release + '/manifest.json'))
+    if (manifest['format'] != 1 or manifest['release'] != release or manifest['chunks'] != len(CHUNKS)
+            or sorted(manifest['files']) != list(FILES)):
+        raise ValueError('invalid release manifest')
+    hashes = manifest['redactions']
+    if hashes != sorted(set(hashes)) or any(not re.fullmatch('[0-9a-f]{64}', h) for h in hashes):
+        raise ValueError('invalid previous redactions')
+    return manifest
+
+
+def redact_chunk(raw, requested, previous, matched, seen):
+    data = json.loads(raw)
+    if data['v'] != 1:
+        raise ValueError('unknown chunk version')
+    changed = False
+    for record in data['e'].values():
+        for key in ('x', 'gv'):
+            for item in record.get(key, ()):
+                if key == 'gv' and set(item) == {'pt'}:
+                    continue
+                h = item['h']
+                if not re.fullmatch('[0-9a-f]{16}', h):
+                    raise ValueError('invalid sentence hash')
+                if h in previous:
+                    if item != {'removed': 1, 'h': h}:
+                        raise ValueError('incomplete previous redaction')
+                    seen.add(h)
+                elif 'removed' in item:
+                    raise ValueError('unlisted previous redaction')
+                elif h in requested:
+                    item.clear()
+                    item.update(removed=1, h=h)
+                    matched.add(requested[h])
+                    changed = True
+    return json_bytes(data) if changed else raw
+
+
+def redact(archive, old_path, removed_path):
+    removed = read_removed(removed_path)
+    with zipfile.ZipFile(old_path) as old:
+        manifest = read_manifest(old)
+        prefix = manifest['release'] + '/'
+        prior = set(manifest['redactions'])
+        # The public index carries only the first 16 digits. Keep full hashes in the audit trail.
+        previous = {h[:16] for h in prior}
+        requested = {h[:16]: h for h in removed - prior}
+        if len(set(requested) | previous) != len(removed | prior):
+            raise ValueError('ambiguous sentence hash prefix')
+        if not requested:
+            raise ValueError('nothing new to redact')
+        matched, seen = set(), set()
+        for name in FILES:
+            raw = old.read(prefix + name)
+            if sha256(raw) != manifest['files'][name]:
+                raise ValueError('manifest hash mismatch for ' + name)
+            if name in CHUNKS:
+                raw = redact_chunk(raw, requested, previous, matched, seen)
+            manifest['files'][name] = sha256(raw)
+            write_member(archive, prefix + name, raw)
+        if previous != seen:
+            raise ValueError('previous redactions missing from archive')
+        if not matched:
+            raise ValueError('nothing new to redact')
+        manifest['redactions'] = sorted(prior | matched)
+        return manifest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--release', type=release_name, metavar='YYYY-MM-DD[.N]')
+    mode.add_argument('--redact', type=Path, metavar='REMOVED.tsv')
+    parser.add_argument('--db', type=Path)
+    parser.add_argument('--sources', type=Path)
+    parser.add_argument('--from', dest='existing', type=Path, metavar='ZIP')
+    parser.add_argument('--out', type=Path, required=True)
+    args = parser.parse_args()
+    if args.redact:
+        if not args.existing or args.db or args.sources:
+            parser.error('--redact requires --from and --out only')
+    elif args.existing or not args.db or not args.sources:
+        parser.error('packaging requires --db and --sources')
+    for path in (args.existing, args.redact, args.db):
+        if path and path.resolve() == args.out.resolve():
+            parser.error('--out must differ from the input files')
+
+    try:
+        # A failed check must never leave a partial release at the destination.
+        with tempfile.TemporaryDirectory(dir=args.out.parent) as stage:
+            tmp = Path(stage) / 'release.zip'
+            with zipfile.ZipFile(tmp, 'w') as archive:
+                if args.redact:
+                    manifest = redact(archive, args.existing, args.redact)
+                else:
+                    manifest = package(archive, args.release, args.db, args.sources)
+                data = json_bytes(manifest)
+                write_member(archive, manifest['release'] + '/manifest.json', data)
+            tmp.replace(args.out)
+        print('Archive SHA-256:', file_sha256(args.out))
+        print('Manifest SHA-256:', sha256(data))
+    except (OSError, sqlite3.Error, zipfile.BadZipFile, ValueError, KeyError, TypeError) as exc:
+        parser.exit(1, 'sources_release: %s\n' % exc)
+
+
+if __name__ == '__main__':
+    main()

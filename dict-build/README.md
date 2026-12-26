@@ -1,0 +1,50 @@
+# Building the dictionary and sources index
+
+Run these commands from the repository root with the local dumps under `dict-build/raw/`.
+A development build uses the available sources and writes no release keys.
+
+```sh
+/usr/bin/python3 -I dict-build/build_dict.py
+/usr/bin/python3 -I dict-build/build_dict.py --check
+/usr/bin/python3 -I dict-build/build_dict.py --check-sources
+```
+
+For a release, choose a calendar date, with an optional positive number for another build that day.
+The build requires all four inputs, all three apply steps and a successful comparison of the index
+with the final database. Keep `out/inputs.json` with the release notes. It records the Git revision,
+dump sizes and hashes, the files under `ai/`, the editorial and removal lists, and any private quotation
+files used. The apply step prefers `private/dict-build/ai/*-quotes.tsv` and falls back to ignored copies
+under `dict-build/ai/`.
+
+```sh
+release=2026-12-26.2
+/usr/bin/python3 -I dict-build/build_dict.py --release "$release"
+/usr/bin/python3 -I dict-build/sources_release.py --release "$release" \
+    --db dict-build/out/dict.sqlite --sources dict-build/out/sources \
+    --out "dict-build/out/dict-sources-$release.zip"
+```
+
+Package against the exact database the app ships. The packager checks the entry IDs, headwords,
+parts of speech, patterns, row counts, model flags and sentence hashes. For the original release,
+pass `--release 2026-12-11` and the pinned shipped database. This is the only supported database
+without `meta.release`. Record both printed SHA-256 values.
+
+## Takedown
+
+1. Add a row to `dict-build/removed.tsv` with the full SHA-256 of the exact German database text
+   encoded as UTF-8, the date (`YYYY-MM-DD`) and a short reason, separated by tabs. Keep sentence
+   text out of this public file. Build a new release without the sentence.
+2. For every affected published release, start from its **latest** sources ZIP and publish the
+   redacted copy under the same release name. The tool matches the 16 hex digits in each item's
+   `h`, preserves positions and previous removals, and records the full matched hashes in the manifest.
+   It refuses to write a copy when no new item matches.
+
+   ```sh
+   /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \
+       --from dict-build/out/dict-sources-2026-12-11.zip \
+       --out dict-build/out/dict-sources-2026-12-11-redacted.zip
+   ```
+
+3. Have the release maintainer replace the database archive for each affected release on GitHub too.
+   Redacting the sources ZIP leaves its original database digest unchanged. Ship an app update with
+   the new database. An installed app keeps the sentence until it updates.

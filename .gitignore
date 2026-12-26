@@ -19,6 +19,8 @@ dict-build/out/
 dict-build/raw/dewiktionary-de/
 dict-build/raw/enwiktionary-de/
 dict-build/raw/ruwiktionary-de/
+# Quotation translations are staged here only until moved to the private repository.
+dict-build/ai/*-quotes.tsv
 
 # The private companion repository, and what is built from it or linked to it. No file of a word set is public:
 # the demo sets the app ships with are built from private/demo-set into the app's resources, and any other set
