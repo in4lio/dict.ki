@@ -40,8 +40,9 @@ if [[ $BUILD == 1 ]]; then
   LOG=.xcbuild-app/build.log
   if ! xcodebuild -project DictKI.xcodeproj -scheme DictKI -configuration Release \
       -destination 'generic/platform=iOS' -derivedDataPath .xcbuild-app \
-      -skipMacroValidation -skipPackagePluginValidation -allowProvisioningUpdates $TEAM build >"$LOG" 2>&1; then
-    grep -E "error:" "$LOG" | head -20
+      -disableAutomaticPackageResolution -skipMacroValidation -skipPackagePluginValidation -allowProvisioningUpdates \
+      $TEAM build >"$LOG" 2>&1; then
+    grep -m 20 -E "error:" "$LOG" || true
     echo "The build failed: $LOG"; exit 1
   fi
   echo "** BUILD SUCCEEDED **"

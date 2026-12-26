@@ -15,8 +15,8 @@ struct LicensesScreen: View {
     var body: some View {
         List {
             Section(model.t("Словарь", "Dictionary")) {
-                Text(model.t("Словарь собран из немецкого, английского и русского Викисловаря (выгрузки kaikki.org, сделанные Wiktextract) и частотного списка FrequencyWords, который составил Hermit Dave. Статьи Викисловаря написали его участники: каждая статья словаря взята со страниц с тем же названием, например de.wiktionary.org/wiki/Arbeit, и в истории правок этих страниц перечислены их авторы. Статьи отобраны и объединены, а часть переводов и пояснений подготовили языковые модели: такие тексты помечены. Словарь распространяется под лицензией CC BY-SA 4.0, как есть, без гарантий. Условия App Store на него не распространяются.",
-                             "The dictionary is built from the German, English and Russian Wiktionary (kaikki.org extracts made with Wiktextract) and Hermit Dave's FrequencyWords frequency list. Wiktionary's entries were written by its contributors: each entry of the dictionary comes from the pages of the same title, such as de.wiktionary.org/wiki/Arbeit, whose history lists their authors. Entries are selected and combined, and some translations and notes were prepared by language models, which are marked. The dictionary is licensed under CC BY-SA 4.0, as is, without warranty. The App Store terms do not apply to it."))
+                Text(model.t("Словарь собран из немецкого, английского и русского Викисловаря (выгрузки kaikki.org, сделанные Wiktextract) и частотного списка FrequencyWords, который составил Hermit Dave. Статьи Викисловаря написали его участники. Статья словаря составлена из статей Викисловаря с тем же заголовком на одном, двух или трёх языках, например de.wiktionary.org/wiki/Arbeit. Формы и варианты написания бывают взяты и со страниц этих форм. В истории правок каждой страницы перечислены её авторы. Статьи отобраны и объединены, а часть переводов и пояснений подготовили языковые модели: такие тексты помечены. Словарь распространяется под лицензией CC BY-SA 4.0, как есть, без гарантий. Условия App Store на него не распространяются.",
+                             "The dictionary is built from the German, English and Russian Wiktionary (kaikki.org extracts made with Wiktextract) and Hermit Dave's FrequencyWords frequency list. Wiktionary's entries were written by its contributors. Each entry of the dictionary is made from the Wiktionary entries of the same title in one, two or all three languages, such as de.wiktionary.org/wiki/Arbeit. Some forms and spellings come from the pages of those forms. The history of each page lists its authors. Entries are selected and combined, and some translations and notes were prepared by language models, which are marked. The dictionary is licensed under CC BY-SA 4.0, as is, without warranty. The App Store terms do not apply to it."))
                 link(model.t("Лицензия CC BY-SA 4.0", "The CC BY-SA 4.0 licence"), "https://creativecommons.org/licenses/by-sa/4.0/")
                 link(model.t("Викисловарь", "Wiktionary"), "https://www.wiktionary.org")
                 link("kaikki.org · Wiktextract", "https://kaikki.org")
@@ -129,8 +129,15 @@ struct PackageLicense: Decodable, Identifiable {
 
     static func load() -> [PackageLicense] {
         struct File: Decodable { let packages: [PackageLicense] }
-        guard let url = Bundle.main.url(forResource: "licenses", withExtension: "json"),
-              let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data) else { return [] }
-        return file.packages
+        guard let url = Bundle.main.url(forResource: "licenses", withExtension: "json") else {
+            print("licenses.json is not in the app: scripts/make-licenses.py")
+            return []
+        }
+        do {
+            return try JSONDecoder().decode(File.self, from: Data(contentsOf: url)).packages
+        } catch {
+            print("licenses.json does not read: \(error)")
+            return []
+        }
     }
 }
