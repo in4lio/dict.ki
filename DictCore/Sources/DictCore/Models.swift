@@ -104,6 +104,13 @@ public enum ModelChoice: String, CaseIterable, Sendable, Codable, Identifiable {
         guard case .id(_, let revision)? = mlxConfiguration?.id else { return nil }
         return revision
     }
+
+    /// The repository of each open model with its commit. What the app keeps of a model is held to it: the snapshot
+    /// that makes a model ready (`ModelProvider.isStoredInFull`), the copy that wins when two folders of models join
+    /// (`ModelStorage`), the downloads that are gone on with (`ModelDownloads`).
+    public static let pinnedCommits: [String: String] = allCases.reduce(into: [:]) { pins, choice in
+        if case .id(let repo, let commit)? = choice.mlxConfiguration?.id { pins[repo] = commit }
+    }
 }
 
 public enum ModelStatus: Sendable, Equatable {
@@ -139,6 +146,44 @@ public enum ModelReason {
     /// The reason in the language of the interface. A reason the app wrote itself is already in it, and stays.
     public static func text(_ why: String, _ lang: ExplainLang) -> String {
         lang == .en ? english[why] ?? why : why
+    }
+}
+
+/// How a model's answer failed, as the feed says it: Apple's model declined the question, or the model could not
+/// answer. The system's own text of the error tells a learner nothing to act on and is English whatever the interface;
+/// it goes to the model log.
+public enum AnswerFailure: Equatable, Sendable {
+    /// Apple's model declined: its safety filter stopped the question or the answer.
+    case declined
+    /// Any other failure.
+    case failed
+
+    /// `choice` is the model that was asked, which the app notes when the answer begins: the model chosen in Settings
+    /// can be another by the time the failure arrives.
+    public init(_ error: Error, from choice: ModelChoice) {
+        self = choice == .apple && Self.isDeclined(error) ? .declined : .failed
+    }
+
+    /// Whether an error of Apple's model says that it declined: the two errors the system has for that on iOS 27. An
+    /// error of the filter's own domain, `com.apple.SensitiveContentAnalysisML`, does not: the filter failed (in the
+    /// simulator, which lacks the filter's model, every question ends in its error 15), and that is no answer to the
+    /// question. Until 26 December 2026 it read as a refusal (the review of that day).
+    public static func isDeclined(_ error: Error) -> Bool {
+        guard let error = error as? LanguageModelError else { return false }
+        switch error {
+        case .guardrailViolation, .refusal: return true
+        default: return false
+        }
+    }
+
+    /// What the block of the answer shows. A refusal takes the place of what the model had written: the filter
+    /// stopped that text, and it must not stay on the screen with the refusal under it. Any other failure goes under
+    /// the part of the answer that came.
+    public func shown(partial: String, message: String) -> String {
+        switch self {
+        case .declined: return message
+        case .failed: return partial + (partial.isEmpty ? "" : "\n") + message
+        }
     }
 }
 
@@ -186,11 +231,24 @@ public final class ModelProvider: @unchecked Sendable {
     /// itself, as the macro answers then: no `config.json` lies there, so the model counts as not downloaded.
     public static func snapshotFolder(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> URL {
         let cache = cacheRoot.map { HuggingFace.HubCache(cacheDirectory: $0) } ?? HuggingFace.HubCache.default
-        guard let repo = HuggingFace.Repo.ID(rawValue: id),
-              let folder = try? cache.snapshotPath(repo: repo, kind: .model, commitHash: commit) else {
-            return cache.cacheDirectory
-        }
-        return folder
+        return snapshot(forModelID: id, commit: commit, in: cache) ?? cache.cacheDirectory
+    }
+
+    /// `snapshotFolder`, or nil where it answers the download folder itself: the checks of what a snapshot holds must
+    /// not read that folder for one.
+    private static func snapshot(forModelID id: String, commit: String, in cache: HuggingFace.HubCache) -> URL? {
+        guard let repo = HuggingFace.Repo.ID(rawValue: id) else { return nil }
+        return try? cache.snapshotPath(repo: repo, kind: .model, commitHash: commit)
+    }
+
+    private static func snapshot(forModelID id: String, commit: String, cacheRoot: URL?) -> URL? {
+        snapshot(forModelID: id, commit: commit, in: cacheRoot.map { HuggingFace.HubCache(cacheDirectory: $0) } ?? HuggingFace.HubCache.default)
+    }
+
+    /// The repository and the commit of an open model.
+    private func pin(of choice: ModelChoice) -> (repo: String, commit: String)? {
+        guard case .id(let repo, let commit)? = choice.mlxConfiguration?.id else { return nil }
+        return (repo, commit)
     }
 
     /// Whether this device can run Apple Intelligence at all. It may still be switched off or be loading.
@@ -264,7 +322,8 @@ public final class ModelProvider: @unchecked Sendable {
         let generation: Int? = lock.withLock { loaded.contains(choice) ? nil : unloads[choice, default: 0] }
         guard let generation else { return .wasLoaded }
         try Self.checkMemory(for: choice)
-        if !Self.weightsStored(forModelID: m.modelID) { try Self.checkSpace(for: choice, stored: storedBytes(of: choice)) }
+        // The library's own download, which loading falls back on, goes on from no pause of the app's downloads.
+        if !weightsStored(choice) { try Self.checkSpace(for: choice, fetched: bytesInPlace(of: choice)) }
         try await m.preload()
         return lock.withLock {
             guard unloads[choice, default: 0] == generation else { return .unloadedMeanwhile }
@@ -282,8 +341,9 @@ public final class ModelProvider: @unchecked Sendable {
         await unloadAll()
         try Self.checkMemory(for: choice)
         try await makingRoom?()
-        // What a stopped download kept of the weights is on the phone already: the download goes on from it.
-        try Self.checkSpace(for: choice, stored: storedBytes(of: choice) + pausedBytes(of: choice))
+        // What is in place, and what a stopped download kept of the weights, is on the phone already: the download
+        // goes on from it.
+        try Self.checkSpace(for: choice, fetched: resumableBytes(of: choice))
     }
 
     /// Downloads the files of an open model without loading it into memory, after `checkDownload`; the model is loaded
@@ -312,7 +372,8 @@ public final class ModelProvider: @unchecked Sendable {
     }
 
     /// The rest of a download that the system went on with while the app was not running: its weights, joined where
-    /// they are under way. Needs no network for the small files, which came before the weights.
+    /// they are under way. Needs no network for the small files, which came before the weights. Only a download of
+    /// the model's commit is under way for the app: one of another commit is retired, not joined (`ModelDownloads`).
     public func fetchUnderWay(_ choice: ModelChoice, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let id = repoID(of: choice) else { return }
         let jobs = await ModelDownloads.shared.jobsUnderWay(repo: id)
@@ -354,22 +415,32 @@ public final class ModelProvider: @unchecked Sendable {
         return id
     }
 
-    /// The bytes of a model's weights that stopped downloads have and can go on from (`ModelDownloads`).
+    /// The bytes of a model's weights that stopped downloads of its commit have and can go on from (`ModelDownloads`).
     public func pausedBytes(of choice: ModelChoice) -> Int64 {
         repoID(of: choice).map { ModelDownloads.shared.pausedBytes(repo: $0) } ?? 0
     }
 
-    /// How many bytes the download of an open model lacks on this phone: what is still to fetch, less the free
-    /// space. 0 when it fits, and where the system does not say (macOS, the simulator).
-    public static func spaceShortfall(for choice: ModelChoice, stored: Int64) -> Int64 {
-        guard let free = freeSpaceBytes else { return 0 }
-        return spaceShortfall(downloadGB: choice.downloadGB, stored: stored, free: free)
+    /// The bytes a download of an open model goes on from: the files in place in the snapshot of its commit
+    /// (`bytesInPlace`) and what stopped downloads kept of its weights (`pausedBytes`). The space a download needs is
+    /// counted from them. The storage the model takes (`storedBytes`) is another number: the files of another commit
+    /// take room, and deleting the model frees it, but they spare a download nothing. Until 26 December 2026 the
+    /// space check counted them as fetched (the review of that day).
+    public func resumableBytes(of choice: ModelChoice) -> Int64 {
+        bytesInPlace(of: choice) + pausedBytes(of: choice)
     }
 
-    /// The arithmetic of `spaceShortfall(for:stored:)`, apart so that the self-check can test it.
-    public static func spaceShortfall(downloadGB: Double?, stored: Int64, free: Int64) -> Int64 {
+    /// How many bytes the download of an open model lacks on this phone: what is still to fetch, less the free
+    /// space. `fetched` are the bytes the download goes on from (`resumableBytes`). 0 when it fits, and where the
+    /// system does not say (macOS, the simulator).
+    public static func spaceShortfall(for choice: ModelChoice, fetched: Int64) -> Int64 {
+        guard let free = freeSpaceBytes else { return 0 }
+        return spaceShortfall(downloadGB: choice.downloadGB, fetched: fetched, free: free)
+    }
+
+    /// The arithmetic of `spaceShortfall(for:fetched:)`, apart so that the self-check can test it.
+    public static func spaceShortfall(downloadGB: Double?, fetched: Int64, free: Int64) -> Int64 {
         guard let gb = downloadGB else { return 0 }
-        return max(0, Int64(gb * 1_000_000_000) - stored - free)
+        return max(0, Int64(gb * 1_000_000_000) - fetched - free)
     }
 
     /// Free space for the app's files, in bytes; nil where the system does not say. A full phone says 0.
@@ -425,10 +496,10 @@ public final class ModelProvider: @unchecked Sendable {
     }
 
     /// A download that cannot fit on the phone is refused before it starts, not after gigabytes of it.
-    static func checkSpace(for choice: ModelChoice, stored: Int64) throws {
+    static func checkSpace(for choice: ModelChoice, fetched: Int64) throws {
         guard let gb = choice.downloadGB, let free = freeSpaceBytes,
-              spaceShortfall(downloadGB: gb, stored: stored, free: free) > 0 else { return }
-        throw NotEnoughSpace(neededGB: gb - Double(stored) / 1_000_000_000, freeGB: Double(free) / 1_000_000_000)
+              spaceShortfall(downloadGB: gb, fetched: fetched, free: free) > 0 else { return }
+        throw NotEnoughSpace(neededGB: gb - Double(fetched) / 1_000_000_000, freeGB: Double(free) / 1_000_000_000)
     }
 
     public struct NotEnoughMemory: LocalizedError {
@@ -505,39 +576,70 @@ public final class ModelProvider: @unchecked Sendable {
 
     // MARK: Downloaded files
 
-    /// Bytes the downloaded files of an open model take on this device; 0 when nothing is stored.
+    /// Bytes the downloaded files of an open model take on this device, whatever commit they belong to: what deleting
+    /// the model frees. 0 when nothing is stored.
     public func storedBytes(of choice: ModelChoice) -> Int64 {
         guard let m = mlx(choice) else { return 0 }
         return Self.storedBytes(forModelID: m.modelID)
     }
 
-    /// Whether the files of an open model are on the device in full. The library offers no such check, so the size
-    /// decides: on 15 December 2026 the four models took 97–99% of `downloadGB` on the Mac.
+    /// Whether an open model can be loaded as it is, with nothing to download: the snapshot of its commit holds its
+    /// weights in full, its configuration and its tokenizer (`isStoredInFull(forModelID:commit:)`).
     public func isStoredInFull(_ choice: ModelChoice) -> Bool {
-        guard let gb = choice.downloadGB else { return false }
-        return Double(storedBytes(of: choice)) >= gb * 0.9 * 1_000_000_000
+        guard let pin = pin(of: choice) else { return false }
+        return Self.isStoredInFull(forModelID: pin.repo, commit: pin.commit)
     }
 
-    /// Whether the weights of an open model are on the device in full (`weightsStored(forModelID:)`).
+    /// Whether the snapshot of one commit of a model can be loaded as it is (`snapshotWhole`). The app loads the
+    /// snapshot of the model's commit and no other, so that snapshot alone decides. Until 26 December 2026 the size of
+    /// the whole repository did (90% of `downloadGB`): a phone with another commit in full and a few files of the
+    /// model's own said "ready", and loading would have downloaded the rest in silence (the review of that day).
+    public static func isStoredInFull(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> Bool {
+        snapshot(forModelID: id, commit: commit, cacheRoot: cacheRoot).map(snapshotWhole) ?? false
+    }
+
+    /// Whether the weights of an open model are on the device in full (`weightsStored(forModelID:commit:)`).
     public func weightsStored(_ choice: ModelChoice) -> Bool {
-        guard let m = mlx(choice) else { return false }
-        return Self.weightsStored(forModelID: m.modelID)
+        guard let pin = pin(of: choice) else { return false }
+        return Self.weightsStored(forModelID: pin.repo, commit: pin.commit)
     }
 
-    /// Whether a snapshot folder of the model holds every file that its `model.safetensors.index.json` names, or
-    /// `model.safetensors` when there is no index. The library links a file into that folder only once it has
+    /// Whether the snapshot folder of one commit of a model holds every file that its `model.safetensors.index.json`
+    /// names, or `model.safetensors` when there is no index. The library links a file into that folder only once it has
     /// downloaded in full, so the bytes of a file cut short do not count, wherever they lie: the size alone took a
-    /// resumed download for complete (the fifth review, 19 December 2026). The four models name one file each.
-    public static func weightsStored(forModelID id: String, cacheRoot: URL? = nil) -> Bool {
-        guard let repo = HuggingFace.Repo.ID(rawValue: id) else { return false }
-        let cache = cacheRoot.map { HuggingFace.HubCache(cacheDirectory: $0) } ?? HuggingFace.HubCache.default
-        let snapshots = cache.repoDirectory(repo: repo, kind: .model).appendingPathComponent("snapshots")
-        guard let folders = try? FileManager.default.contentsOfDirectory(at: snapshots, includingPropertiesForKeys: nil) else { return false }
-        return folders.contains { weightsWhole(in: $0) }
+    /// resumed download for complete (the fifth review, 19 December 2026). The four models name one file each. The
+    /// weights of another commit do not count: loading does not take them (the review of 26 December 2026).
+    public static func weightsStored(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> Bool {
+        snapshot(forModelID: id, commit: commit, cacheRoot: cacheRoot).map(weightsWhole) ?? false
+    }
+
+    /// The bytes of an open model's files that are in place for its commit (`bytesInPlace(forModelID:commit:)`).
+    public func bytesInPlace(of choice: ModelChoice) -> Int64 {
+        guard let pin = pin(of: choice) else { return 0 }
+        return Self.bytesInPlace(forModelID: pin.repo, commit: pin.commit)
+    }
+
+    /// The bytes of the files that the snapshot folder of one commit of a model leads to: what a download of that
+    /// commit finds in place and does not fetch again. A link whose file is not there yet counts nothing.
+    public static func bytesInPlace(forModelID id: String, commit: String, cacheRoot: URL? = nil) -> Int64 {
+        guard let folder = snapshot(forModelID: id, commit: commit, cacheRoot: cacheRoot),
+              let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in files {
+            let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            if values?.isRegularFile == true { total += Int64(values?.fileSize ?? 0) }
+        }
+        return total
+    }
+
+    /// Whether one snapshot folder can be loaded as it is: it holds its weights in full (`weightsWhole`), its
+    /// configuration and its tokenizer.
+    static func snapshotWhole(_ folder: URL) -> Bool {
+        weightsWhole(in: folder) && ["config.json", "tokenizer.json"].allSatisfy { isFile(folder.appendingPathComponent($0)) }
     }
 
     /// Whether one snapshot folder holds every file that its `model.safetensors.index.json` names, or
-    /// `model.safetensors` when there is no index (`weightsStored(forModelID:)`).
+    /// `model.safetensors` when there is no index (`weightsStored(forModelID:commit:)`).
     static func weightsWhole(in folder: URL) -> Bool {
         var names: Set<String> = ["model.safetensors"]
         if let data = try? Data(contentsOf: folder.appendingPathComponent("model.safetensors.index.json")),
@@ -548,7 +650,9 @@ public final class ModelProvider: @unchecked Sendable {
         return names.allSatisfy { isFile(folder.appendingPathComponent($0)) }
     }
 
-    /// Whether a link or file leads to a regular file that is not empty.
+    /// Whether a link or file leads to a regular file that is not empty. What the snapshot folder leads to decides,
+    /// never what `blobs/` holds: files copied back to a phone by a tool that makes no links are real files in the
+    /// snapshot folder, and the blob beside them may be empty or gone (met on a phone on 26 December 2026).
     static func isFile(_ url: URL) -> Bool {
         let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0

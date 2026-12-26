@@ -198,9 +198,12 @@ struct ModelRow: View {
 
     var body: some View {
         let status = model.statuses[choice]
-        // What a download that stopped left: files, and the part of the weights the system kept to go on from.
+        // What is on the phone of the model: its files, and the part of the weights the system kept of a download that
+        // stopped. Deleting the model or cancelling its download frees it.
         let partial = model.haveBytes(choice)
         let unfinished = status == .needsDownload && choice.isMLX && partial > 1_000_000
+        // What Continue goes on from. Less than `partial` when files of another commit of the model are on the phone.
+        let resumable = model.resumableBytes[choice] ?? 0
         let name = choice.displayName
         HStack(spacing: 12) {
             Image(systemName: model.modelChoice == choice ? "largecircle.fill.circle" : "circle")
@@ -210,11 +213,11 @@ struct ModelRow: View {
                     Text(choice == .none ? model.t("Без модели", "No model") : name)
                     if status == .ready { ModelTick() }
                 }
-                let text = unfinished ? unfinishedText(partial) : detail(status)
+                let text = unfinished ? unfinishedText(resumable) : detail(status)
                 if !text.isEmpty { Text(text).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if unfinished, let gb = choice.downloadGB {
                     // Grey and still: the download does not run.
-                    ProgressView(value: min(Double(partial) / (gb * 1_000_000_000), 1)).tint(theme.secondaryInk)
+                    ProgressView(value: min(Double(resumable) / (gb * 1_000_000_000), 1)).tint(theme.secondaryInk)
                 }
                 if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(theme.secondaryInk) }
                 if let note = choice.note { Text(model.lang == .ru ? note.ru : note.en).font(.caption).foregroundStyle(theme.secondaryInk) }
@@ -272,7 +275,7 @@ struct ModelRow: View {
         }
     }
 
-    /// The line of a model whose download stopped: how much of it is on the phone.
+    /// The line of a model whose download stopped: how much of it is on the phone to go on from.
     private func unfinishedText(_ partial: Int64) -> String {
         let size = choice.downloadGB.map { String(format: model.t("%.1f ГБ", "%.1f GB"), $0) } ?? ""
         return model.t("Скачано не до конца: \(sizeText(partial, model)) из \(size)", "Not downloaded in full: \(sizeText(partial, model)) of \(size)")
@@ -384,7 +387,7 @@ struct DownloadQuestion {
     @MainActor static func ask(_ model: AppModel, _ choice: ModelChoice, continuing: Bool = false) -> DownloadQuestion? {
         let others = model.replaceableModels(for: choice)
         let freeable = others.reduce(Int64(0)) { $0 + (model.storedBytes[$1] ?? 0) }
-        let lacking = ModelProvider.spaceShortfall(for: choice, stored: model.haveBytes(choice))
+        let lacking = ModelProvider.spaceShortfall(for: choice, fetched: model.resumableBytes[choice] ?? 0)
         if others.isEmpty || lacking > freeable {
             model.download(choice)
             return nil

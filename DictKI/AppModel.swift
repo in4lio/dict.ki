@@ -132,7 +132,8 @@ final class AppModel {
     var engine: DictEngine?
     var loadError: String?
     var statuses: [ModelChoice: ModelStatus] = [:]
-    /// Bytes the downloaded files of each open model take on this device.
+    /// Bytes the downloaded files of each open model take on this device, whatever commit they belong to: what deleting
+    /// the model frees.
     var storedBytes: [ModelChoice: Int64] = [:]
     var input = ""
     var question = ""
@@ -244,8 +245,13 @@ final class AppModel {
     /// The open models being deleted now. They cannot be chosen, downloaded or offered in a question meanwhile.
     private(set) var deleting: Set<ModelChoice> = []
     /// The part of each model's weights that a stopped download kept and the next one goes on from (`ModelDownloads`),
-    /// in bytes. With `storedBytes` it makes what the row of a model not downloaded in full shows.
+    /// in bytes. With `storedBytes` it makes what is on the phone of a model (`haveBytes`).
     private(set) var pausedBytes: [ModelChoice: Int64] = [:]
+    /// The bytes the next download of each model goes on from: its files in place for its commit and the part of its
+    /// weights a stopped download kept (`ModelProvider.resumableBytes`). The row of a model not downloaded in full
+    /// shows them, and the space a download needs is counted from them, not from `storedBytes`: the files of another
+    /// commit take room but spare the download nothing (the review of 26 December 2026).
+    private(set) var resumableBytes: [ModelChoice: Int64] = [:]
     /// A download the app began, kept on the phone until what it began is settled. The system downloads the weights on
     /// while the app is not running; when the app starts again, the download is finished as in one run
     /// (`resumeDownloads`): the model is chosen, unless another one was, and the models agreed for it are deleted once
@@ -454,17 +460,21 @@ final class AppModel {
     }
 
     private func refreshStorage() async {
-        let (stored, paused) = await Task.detached(priority: .utility) { () -> ([ModelChoice: Int64], [ModelChoice: Int64]) in
-            var stored: [ModelChoice: Int64] = [:]
-            var paused: [ModelChoice: Int64] = [:]
+        typealias Bytes = [ModelChoice: Int64]
+        let (stored, paused, resumable) = await Task.detached(priority: .utility) { () -> (Bytes, Bytes, Bytes) in
+            var stored: Bytes = [:]
+            var paused: Bytes = [:]
+            var resumable: Bytes = [:]
             for choice in ModelChoice.allCases where choice.isMLX {
                 stored[choice] = ModelProvider.shared.storedBytes(of: choice)
                 paused[choice] = ModelProvider.shared.pausedBytes(of: choice)
+                resumable[choice] = ModelProvider.shared.resumableBytes(of: choice)
             }
-            return (stored, paused)
+            return (stored, paused, resumable)
         }.value
         storedBytes = stored
         pausedBytes = paused
+        resumableBytes = resumable
     }
 
     /// Deletes the downloaded files of an open model. The choice in Settings stays; the model then shows as not
@@ -533,8 +543,8 @@ final class AppModel {
         }
     }
 
-    /// The bytes of a model on the phone, with what a stopped download kept of its weights: the next download goes on
-    /// from it, so it counts against the space the download needs.
+    /// The bytes of a model on the phone, with what a stopped download kept of its weights: what deleting the model or
+    /// cancelling its download frees. What the next download goes on from is `resumableBytes`.
     func haveBytes(_ choice: ModelChoice) -> Int64 { (storedBytes[choice] ?? 0) + (pausedBytes[choice] ?? 0) }
 
     /// The other open models whose files are on the phone, best first: downloading `choice` offers to delete them
@@ -953,10 +963,8 @@ final class AppModel {
             let calledOff = ModelTaskError(self.t("удаление отменено: с тех пор выбрана или скачивается другая модель.",
                                                   "the deletion was called off: another model was chosen or is downloading since."))
             // Read now: a pause saved since the row was counted makes the download smaller (the fourth review).
-            let have = await Task.detached(priority: .userInitiated) {
-                ModelProvider.shared.storedBytes(of: choice) + ModelProvider.shared.pausedBytes(of: choice)
-            }.value
-            let lacking = ModelProvider.spaceShortfall(for: choice, stored: have)
+            let have = await Task.detached(priority: .userInitiated) { ModelProvider.shared.resumableBytes(of: choice) }.value
+            let lacking = ModelProvider.spaceShortfall(for: choice, fetched: have)
             guard lacking > 0 else { return }
             guard self.choiceSerial == choiceAtStart else { throw calledOff }
             let others = agreed()
@@ -1618,6 +1626,10 @@ final class AppModel {
         let id = block.id
         blocks.append(block)
         busy = true
+        // The model that is asked. Choosing another one stops this answer, but a failure of it that is on its way
+        // still arrives, and the record and the message are about the model that failed, not the one chosen since
+        // (the review of 26 December 2026).
+        let asked = modelChoice
         streamTask = Task {
             let t0 = Date(); var first: Double?; var text = ""
             var answer: String?
@@ -1632,11 +1644,16 @@ final class AppModel {
                     answer = text
                 } catch is CancellationError {
                 } catch {
-                    // The system's own text of the error is English whatever the interface, and tells a learner nothing
-                    // to act on: the feed says what happened, the model log keeps the error.
-                    ModelLog.note("answer \(modelChoice.rawValue): failed, \(type(of: error)): \(error.localizedDescription)")
-                    text += (text.isEmpty ? "" : "\n") + modelFailure(error)
-                    chatSession = nil
+                    // A failure of an answer that was stopped is not shown: the answer stays as far as it got, as after
+                    // any stop, and the dialogue is left alone, which may be one with the model chosen since.
+                    if !Task.isCancelled {
+                        // The system's own text of the error is English whatever the interface, and tells a learner
+                        // nothing to act on: the feed says what happened, the model log keeps the error.
+                        ModelLog.note("answer \(asked.rawValue): failed, \(type(of: error)): \(error.localizedDescription)")
+                        let failure = AnswerFailure(error, from: asked)
+                        text = failure.shown(partial: text, message: failureMessage(failure))
+                        chatSession = nil
+                    }
                 }
             }
             let total = Date().timeIntervalSince(t0)
@@ -1644,7 +1661,7 @@ final class AppModel {
             let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let finished = answer != nil && !Task.isCancelled && !empty
             if stream == nil, !Task.isCancelled {
-                update(id) { $0.kind = .notice(loadFailures[modelChoice] ?? t("Модель не готова.", "The model is not ready.")) }
+                update(id) { $0.kind = .notice(loadFailures[asked] ?? t("Модель не готова.", "The model is not ready.")) }
             } else if empty, answer != nil, !Task.isCancelled {
                 // The model ended its answer without a word: an empty block would stay in the feed, and Undo after
                 // Clear would bring it back.
@@ -1666,23 +1683,12 @@ final class AppModel {
     }
 
     /// What the feed says when a model's answer fails: that Apple's model declined the question, or that the model
-    /// could not answer.
-    private func modelFailure(_ error: Error) -> String {
-        modelChoice == .apple && Self.isDeclined(error)
-            ? t("Модель Apple не стала отвечать на этот вопрос.", "Apple's model declined to answer this question.")
-            : t("Модель не смогла ответить.", "The model could not answer.")
-    }
-
-    /// Whether Apple's model declined a question: its safety filter stopped the question or the answer. In the
-    /// simulator, which lacks the filter's own model, every question fails so, with an error of the filter's domain.
-    nonisolated static func isDeclined(_ error: Error) -> Bool {
-        if let error = error as? LanguageModelError {
-            switch error {
-            case .guardrailViolation, .refusal: return true
-            default: return false
-            }
+    /// could not answer (`AnswerFailure`, which tells the two apart).
+    private func failureMessage(_ failure: AnswerFailure) -> String {
+        switch failure {
+        case .declined: return t("Модель Apple не стала отвечать на этот вопрос.", "Apple's model declined to answer this question.")
+        case .failed: return t("Модель не смогла ответить.", "The model could not answer.")
         }
-        return (error as NSError).domain == "com.apple.SensitiveContentAnalysisML"
     }
 
     private func update(_ id: UUID, _ change: (inout Block) -> Void) {

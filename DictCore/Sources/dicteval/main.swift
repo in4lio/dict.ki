@@ -12,21 +12,25 @@ import HuggingFace
 //        dicteval --model-status
 let args = Array(CommandLine.arguments.dropFirst())
 
-// What the app would show for each open model on this machine: the size of its files and the status.
+// What the app would show for each open model on this machine: the size of its files, how much of them is in place
+// for the commit the app loads, and the status.
 if args.first == "--model-status" {
     for choice in ModelChoice.allCases where choice.isMLX {
         let stored = Double(ModelProvider.shared.storedBytes(of: choice)) / 1_000_000_000
-        let share = stored / (choice.downloadGB ?? 1) * 100
+        let inPlace = Double(ModelProvider.shared.bytesInPlace(of: choice)) / 1_000_000_000
+        let share = inPlace / (choice.downloadGB ?? 1) * 100
         let weights = ModelProvider.shared.weightsStored(choice) ? "all weights there" : "weights missing"
-        print(String(format: "%@: %.2f GB stored, %.0f%% of the known size, %@, status: ", choice.rawValue, stored, share, weights),
+        print(String(format: "%@: %.2f GB stored, %.2f GB in place at commit %@ (%.0f%% of the known size), %@, status: ", choice.rawValue,
+                     stored, inPlace, String((choice.commit ?? "?").prefix(8)), share, weights),
               await ModelProvider.shared.status(of: choice))
     }
     exit(0)
 }
 
 // Self-check of deleting a downloaded model, on a made-up download folder in the temporary directory, and of the space
-// a download lacks, the memory estimate and the removal of downloads left over in the temporary folder. It touches no
-// real model.
+// a download lacks, the memory estimate and the removal of downloads left over in the temporary folder; of what makes
+// a model ready, which copy of a model stays when the folders of models join, and what becomes of downloads of another
+// commit than the app loads; and of how a failed answer reads. It touches no real model.
 // Usage: dicteval --check-model-delete
 if args.first == "--check-model-delete" {
     let fm = FileManager.default
@@ -89,20 +93,20 @@ if args.first == "--check-model-delete" {
     try put("models--test--whole/blobs/w2", bytes: 2_000)
     try link("whole", "model-2.safetensors", to: "w2")
     try put("models--test--half/blobs/w2.incomplete", bytes: 9_000)
-    expect(ModelProvider.weightsStored(forModelID: "test/whole", cacheRoot: root), "every file the index names is there: the weights are complete")
-    expect(!ModelProvider.weightsStored(forModelID: "test/half", cacheRoot: root), "a file the index names is missing: the weights are not complete")
+    expect(ModelProvider.weightsStored(forModelID: "test/whole", commit: "abc", cacheRoot: root), "every file the index names is there: the weights are complete")
+    expect(!ModelProvider.weightsStored(forModelID: "test/half", commit: "abc", cacheRoot: root), "a file the index names is missing: the weights are not complete")
     try write("models--test--cut/snapshots/abc/config.json", "{}")
     try put("models--test--cut/blobs/w.incomplete", bytes: 9_000)
-    expect(!ModelProvider.weightsStored(forModelID: "test/cut", cacheRoot: root), "a download cut short has no weights, whatever its bytes")
+    expect(!ModelProvider.weightsStored(forModelID: "test/cut", commit: "abc", cacheRoot: root), "a download cut short has no weights, whatever its bytes")
     try put("models--test--single/blobs/w", bytes: 2_000)
     try link("single", "model.safetensors", to: "w")
-    expect(ModelProvider.weightsStored(forModelID: "test/single", cacheRoot: root), "without an index, model.safetensors is the weights")
+    expect(ModelProvider.weightsStored(forModelID: "test/single", commit: "abc", cacheRoot: root), "without an index, model.safetensors is the weights")
     try link("dangling", "model.safetensors", to: "gone")
-    expect(!ModelProvider.weightsStored(forModelID: "test/dangling", cacheRoot: root), "a link to a missing file is no weights")
+    expect(!ModelProvider.weightsStored(forModelID: "test/dangling", commit: "abc", cacheRoot: root), "a link to a missing file is no weights")
     try put("models--test--empty/blobs/w", bytes: 0)
     try link("empty", "model.safetensors", to: "w")
-    expect(!ModelProvider.weightsStored(forModelID: "test/empty", cacheRoot: root), "an empty file is no weights")
-    expect(!ModelProvider.weightsStored(forModelID: id, cacheRoot: root), "a deleted model has no weights")
+    expect(!ModelProvider.weightsStored(forModelID: "test/empty", commit: "abc", cacheRoot: root), "an empty file is no weights")
+    expect(!ModelProvider.weightsStored(forModelID: id, commit: "abc", cacheRoot: root), "a deleted model has no weights")
 
     // A file of the weights downloaded by the system goes into the library's download folder as the library itself
     // stores a file: under its etag in blobs/, linked from the snapshot folder of its commit.
@@ -118,7 +122,7 @@ if args.first == "--check-model-delete" {
            == "../../blobs/\(etag)", "the snapshot folder links to it as the library does")
     expect(!fm.fileExists(atPath: root.appendingPathComponent("incoming/weights").path), "it was moved, not copied")
     expect(downloads.isPlaced(job), "then it is in place")
-    expect(ModelProvider.weightsStored(forModelID: "test/placed", cacheRoot: root), "and the weights of the model are complete")
+    expect(ModelProvider.weightsStored(forModelID: "test/placed", commit: commit, cacheRoot: root), "and the weights of the model are complete")
     let bigger = ModelDownloads.Job(repo: "test/placed", commit: commit, path: "model.safetensors", etag: etag, size: 4_000)
     expect(!downloads.isPlaced(bigger), "a file of another size is not the file")
     try put("incoming/again", bytes: 3_000)
@@ -158,12 +162,55 @@ if args.first == "--check-model-delete" {
            && ModelProvider.snapshotFolder(forModelID: "not a model name", commit: commit, cacheRoot: root) == root,
            "a commit that is a path, or an identifier that is no repository, finds no folder")
 
+    // What makes a model ready is the snapshot of its commit alone: its weights, its configuration and its tokenizer.
+    // Here a model has another commit in full, as an earlier pin or the branch "main" of an older build would have
+    // left it, and of its own commit only the first small file: the size of the repository says nothing of that.
+    let pinned = String(repeating: "b2", count: 20)
+    func snapshotFile(_ model: String, _ commit: String, _ name: String, blob: String, bytes: Int) throws {
+        try put("models--test--\(model)/blobs/\(blob)", bytes: bytes)
+        let folder = root.appendingPathComponent("models--test--\(model)/snapshots/\(commit)")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: folder.appendingPathComponent(name).path, withDestinationPath: "../../blobs/\(blob)")
+    }
+    for (name, blob, bytes) in [("model.safetensors", "wa", 3_000), ("config.json", "ca", 10), ("tokenizer.json", "ta", 20)] {
+        try snapshotFile("two", commit, name, blob: blob, bytes: bytes)
+    }
+    try write("models--test--two/refs/main", commit)
+    try snapshotFile("two", pinned, "config.json", blob: "cb", bytes: 10)
+    expect(ModelProvider.isStoredInFull(forModelID: "test/two", commit: commit, cacheRoot: root), "a snapshot with its weights, configuration and tokenizer is a model in full")
+    expect(!ModelProvider.isStoredInFull(forModelID: "test/two", commit: pinned, cacheRoot: root),
+           "another commit in full does not make the model ready: its own snapshot is not whole")
+    expect(!ModelProvider.weightsStored(forModelID: "test/two", commit: pinned, cacheRoot: root), "nor are the weights of another commit the model's")
+    let taken = ModelProvider.storedBytes(forModelID: "test/two", cacheRoot: root)
+    let inPlace = ModelProvider.bytesInPlace(forModelID: "test/two", commit: pinned, cacheRoot: root)
+    expect(inPlace == 10 && taken >= 3_040, "a download goes on from the files of its commit, \(inPlace) bytes, not from all the model takes, \(taken) bytes")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, fetched: inPlace, free: 0) == 5_200_000_000 - 10,
+           "so the room a download needs is counted without the other commit's files")
+    try snapshotFile("two", pinned, "model.safetensors", blob: "wb", bytes: 3_000)
+    expect(ModelProvider.weightsStored(forModelID: "test/two", commit: pinned, cacheRoot: root)
+           && !ModelProvider.isStoredInFull(forModelID: "test/two", commit: pinned, cacheRoot: root), "weights without their tokenizer are not a model in full")
+    try snapshotFile("two", pinned, "tokenizer.json", blob: "tb", bytes: 20)
+    expect(ModelProvider.isStoredInFull(forModelID: "test/two", commit: pinned, cacheRoot: root)
+           && (try? String(contentsOf: root.appendingPathComponent("models--test--two/refs/main"), encoding: .utf8)) == commit,
+           "once its own snapshot is whole the model is ready, though the branch still names the other commit")
+    expect(ModelProvider.bytesInPlace(forModelID: "test/two", commit: pinned, cacheRoot: root) == 3_030, "then all its bytes are in place")
+    try fm.removeItem(at: root.appendingPathComponent("models--test--two/blobs/wb"))
+    expect(!ModelProvider.isStoredInFull(forModelID: "test/two", commit: pinned, cacheRoot: root)
+           && ModelProvider.bytesInPlace(forModelID: "test/two", commit: pinned, cacheRoot: root) == 30,
+           "a link whose file is gone is neither weights nor bytes in place")
+    expect(!ModelProvider.isStoredInFull(forModelID: "test/two", commit: "../x", cacheRoot: root)
+           && ModelProvider.bytesInPlace(forModelID: "test/two", commit: "../x", cacheRoot: root) == 0
+           && ModelProvider.bytesInPlace(forModelID: "not a model name", commit: pinned, cacheRoot: root) == 0,
+           "a commit that is a path, or an identifier that is no repository, has nothing in place")
+    try ModelProvider.removeStorage(forModelID: "test/two", cacheRoot: root)
+    expect(!fm.fileExists(atPath: root.appendingPathComponent("models--test--two").path), "deleting the model deletes every commit of it")
+
     // The space a download lacks, which decides whether Download offers to delete the other models first.
     let gb: Int64 = 1_000_000_000
-    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 0, free: 6 * gb) == 0, "a download that fits lacks nothing")
-    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 0, free: 2 * gb) == 3_200_000_000, "a download lacks what is to fetch less the free space")
-    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, stored: 4 * gb, free: 2 * gb) == 0, "the files already there count")
-    expect(ModelProvider.spaceShortfall(downloadGB: nil, stored: 0, free: 0) == 0, "a model that is not downloaded lacks nothing")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, fetched: 0, free: 6 * gb) == 0, "a download that fits lacks nothing")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, fetched: 0, free: 2 * gb) == 3_200_000_000, "a download lacks what is to fetch less the free space")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, fetched: 4 * gb, free: 2 * gb) == 0, "the bytes the download goes on from count")
+    expect(ModelProvider.spaceShortfall(downloadGB: nil, fetched: 0, free: 0) == 0, "a model that is not downloaded lacks nothing")
 
     // The memory estimate counts the files and the memory in the same decimal gigabytes. Gemma 4 E4B answered 42
     // questions on an iPhone 17 Pro, which gives the app 6.0 binary gigabytes; the estimate must let it load there.
@@ -332,6 +379,185 @@ if args.first == "--check-model-delete" {
     try fm.createDirectory(at: caches, withIntermediateDirectories: true)
     expect(ModelStorage.settle(old: caches, new: support) == support && !there(caches) && !there(caches.deletingLastPathComponent()),
            "with no models anywhere the library takes the app's folder, and an empty folder in the caches goes")
+
+    // An open model of the app is whole where the snapshot of its pinned commit is, whether a branch names that commit
+    // or not: a download by commit writes no `refs/main`. A copy of another commit is not a model the app can load.
+    guard let openRepo = ModelProvider.shared.repoID(of: .gemma4_e4b), let openCommit = ModelChoice.gemma4_e4b.commit else {
+        print("FAIL no open model"); exit(1)
+    }
+    let openFolder = "models--" + openRepo.replacingOccurrences(of: "/", with: "--")
+    let stale = String(repeating: "0d", count: 20)
+    // One copy of the open model: the snapshot of `commit` with its configuration, its weights of so many bytes unless
+    // nil, and its tokenizer unless left out; `refs/main` names `ref` when one is given.
+    func plantOpen(_ hub: URL, commit: String, ref: String? = nil, weights: Int? = 1_000, tokenizer: Bool = true) throws {
+        let folder = hub.appendingPathComponent(openFolder)
+        for sub in ["blobs", "snapshots/\(commit)"] {
+            try fm.createDirectory(at: folder.appendingPathComponent(sub), withIntermediateDirectories: true)
+        }
+        if let ref {
+            try fm.createDirectory(at: folder.appendingPathComponent("refs"), withIntermediateDirectories: true)
+            try Data(ref.utf8).write(to: folder.appendingPathComponent("refs/main"))
+        }
+        var files = [("config.json", 10)]
+        if let weights { files.append(("model.safetensors", weights)) }
+        if tokenizer { files.append(("tokenizer.json", 20)) }
+        for (file, bytes) in files {
+            let blob = "\(commit.prefix(4))-\(file)"
+            try Data(count: bytes).write(to: folder.appendingPathComponent("blobs/\(blob)"))
+            try fm.createSymbolicLink(atPath: folder.appendingPathComponent("snapshots/\(commit)/\(file)").path,
+                                      withDestinationPath: "../../blobs/\(blob)")
+        }
+    }
+    // The bytes of the weights that the pinned snapshot of the open model leads to in `hub`, when that snapshot is one
+    // the app can load.
+    func openWeights(in hub: URL) -> Int? {
+        guard ModelProvider.isStoredInFull(forModelID: openRepo, commit: openCommit, cacheRoot: hub) else { return nil }
+        return try? hub.appendingPathComponent("\(openFolder)/snapshots/\(openCommit)/model.safetensors").resolvingSymlinksInPath()
+            .resourceValues(forKeys: [.fileSizeKey]).fileSize
+    }
+    func hasRef(_ hub: URL) -> Bool { there(hub.appendingPathComponent("\(openFolder)/refs/main")) }
+
+    (caches, support) = hubs(10)
+    try plantOpen(caches, commit: openCommit)
+    try plantOpen(support, commit: stale, ref: stale)
+    expect(ModelStorage.settle(old: caches, new: support) == support && openWeights(in: support) == 1_000 && !hasRef(support),
+           "a whole copy at the pinned commit, which no branch names, takes the place of a copy of another commit that a branch names")
+    expect(!there(support.appendingPathComponent("\(openFolder)/snapshots/\(stale)")) && !there(caches), "and the caches keep nothing")
+
+    (caches, support) = hubs(11)
+    try plantOpen(caches, commit: stale, ref: stale)
+    try plantOpen(support, commit: openCommit, weights: 2_000)
+    expect(ModelStorage.settle(old: caches, new: support) == support && openWeights(in: support) == 2_000 && !there(caches),
+           "the app's folder keeps its whole pinned copy without a branch, and the copy of another commit in the caches goes")
+
+    (caches, support) = hubs(12)
+    try plantOpen(caches, commit: openCommit)
+    try plantOpen(support, commit: openCommit, weights: nil)
+    expect(ModelStorage.settle(old: caches, new: support) == support && openWeights(in: support) == 1_000 && !there(caches),
+           "a pinned copy cut short gives way to the whole one from the caches: no usable copy is left behind there")
+
+    (caches, support) = hubs(13)
+    try plantOpen(caches, commit: openCommit, weights: 1_000)
+    try plantOpen(support, commit: openCommit, weights: 2_000)
+    expect(ModelStorage.settle(old: caches, new: support) == support && openWeights(in: support) == 2_000 && !there(caches),
+           "of two whole pinned copies the app's folder keeps its own")
+
+    (caches, support) = hubs(14)
+    try plantOpen(caches, commit: openCommit, weights: nil)
+    try plantOpen(support, commit: stale, ref: stale)
+    expect(ModelStorage.settle(old: caches, new: support) == support && openWeights(in: support) == nil
+           && there(caches.appendingPathComponent("\(openFolder)/snapshots/\(openCommit)/config.json"))
+           && there(support.appendingPathComponent("\(openFolder)/snapshots/\(stale)/model.safetensors")),
+           "a copy of another commit is not whole for the app: beside a pinned copy cut short, both stay as they are")
+
+    (caches, support) = hubs(15)
+    try plantOpen(caches, commit: openCommit)
+    try plant(support, "y", blobs: [("w2", 500)], links: [("model.safetensors", "w2")])
+    expect(ModelStorage.settle(old: caches, new: support) == support && openWeights(in: support) == 1_000 && !there(caches),
+           "a pinned model only the caches have joins the app's folder")
+
+    (caches, support) = hubs(16)
+    try plantOpen(caches, commit: openCommit, tokenizer: false)
+    try plantOpen(support, commit: openCommit, weights: nil)
+    expect(ModelStorage.settle(old: caches, new: support) == support && openWeights(in: support) == nil
+           && there(caches.appendingPathComponent("\(openFolder)/snapshots/\(openCommit)/model.safetensors")),
+           "pinned weights without their tokenizer are no whole copy either")
+
+    // A model whose files were copied back to a phone by a tool that makes no links (met on a phone on 26 December
+    // 2026): the snapshot of the pinned commit holds real files, the blob of the weights beside it was emptied so that
+    // the weights are not stored twice, and `refs/main` names the pinned commit. That is a model in full, whatever is
+    // in `blobs/`: nothing is downloaded for it, and no other copy takes its place.
+    let weightsEtag = String(repeating: "5e", count: 32)
+    let copiedIndex = #"{"metadata": {}, "weight_map": {"a": "model.safetensors"}}"#
+    let copiedBytes = 10 + 20 + copiedIndex.utf8.count + 5_000
+    func plantCopied(_ hub: URL) throws {
+        let folder = hub.appendingPathComponent(openFolder)
+        let snapshot = folder.appendingPathComponent("snapshots/\(openCommit)")
+        for sub in ["blobs", "snapshots/\(openCommit)", "refs"] {
+            try fm.createDirectory(at: folder.appendingPathComponent(sub), withIntermediateDirectories: true)
+        }
+        try Data(openCommit.utf8).write(to: folder.appendingPathComponent("refs/main"))
+        try Data(count: 10).write(to: snapshot.appendingPathComponent("config.json"))
+        try Data(count: 20).write(to: snapshot.appendingPathComponent("tokenizer.json"))
+        try Data(copiedIndex.utf8).write(to: snapshot.appendingPathComponent("model.safetensors.index.json"))
+        try Data(count: 5_000).write(to: snapshot.appendingPathComponent("model.safetensors"))
+        try Data().write(to: folder.appendingPathComponent("blobs/\(weightsEtag)"))
+    }
+    // Whether the weights in the pinned snapshot are still the copied ones: a real file of their size, not a link.
+    func copiedWeights(in hub: URL) -> Bool {
+        let weights = hub.appendingPathComponent("\(openFolder)/snapshots/\(openCommit)/model.safetensors")
+        let attributes = try? fm.attributesOfItem(atPath: weights.path)
+        return attributes?[.type] as? FileAttributeType == .typeRegular && (attributes?[.size] as? NSNumber)?.intValue == 5_000
+    }
+    let phone = root.appendingPathComponent("phone/Support/huggingface/hub")
+    try plantCopied(phone)
+    expect(ModelProvider.isStoredInFull(forModelID: openRepo, commit: openCommit, cacheRoot: phone)
+           && ModelProvider.weightsStored(forModelID: openRepo, commit: openCommit, cacheRoot: phone),
+           "a pinned snapshot of real files, not links, is a model in full, though the blob of its weights is empty")
+    let copiedInPlace = ModelProvider.bytesInPlace(forModelID: openRepo, commit: openCommit, cacheRoot: phone)
+    let copiedTaken = ModelProvider.storedBytes(forModelID: openRepo, cacheRoot: phone)
+    expect(copiedInPlace == copiedBytes, "its real files are the bytes in place: \(copiedInPlace)")
+    expect(copiedTaken >= Int64(copiedBytes), "and they count in what the model takes: \(copiedTaken) bytes")
+    expect(ModelProvider.spaceShortfall(downloadGB: 5.2, fetched: copiedInPlace, free: 0) == 5_200_000_000 - Int64(copiedBytes),
+           "so the space check counts them as fetched")
+    let copiedJob = ModelDownloads.Job(repo: openRepo, commit: openCommit, path: "model.safetensors", etag: weightsEtag, size: 5_000)
+    let phoneDownloads = ModelDownloads.forCheck(cacheRoot: phone, pauseFolder: root.appendingPathComponent("phone/pauses"),
+                                                 pins: ModelChoice.pinnedCommits)
+    expect(phoneDownloads.isPlaced(copiedJob), "the weights are in place for a download too: none begins for them")
+    try fm.removeItem(at: phone.appendingPathComponent("\(openFolder)/blobs/\(weightsEtag)"))
+    expect(ModelProvider.isStoredInFull(forModelID: openRepo, commit: openCommit, cacheRoot: phone) && phoneDownloads.isPlaced(copiedJob)
+           && ModelProvider.bytesInPlace(forModelID: openRepo, commit: openCommit, cacheRoot: phone) == copiedBytes,
+           "nor does a missing blob change any of that")
+
+    (caches, support) = hubs(17)
+    try plantCopied(support)
+    try plantOpen(caches, commit: stale, ref: stale)
+    expect(ModelStorage.settle(old: caches, new: support) == support && copiedWeights(in: support) && openWeights(in: support) == 5_000
+           && !there(caches), "the copied model stays in the app's folder when the caches hold a whole copy of another commit, which goes")
+
+    (caches, support) = hubs(18)
+    try plantCopied(support)
+    try plantOpen(caches, commit: openCommit, ref: openCommit)
+    expect(ModelStorage.settle(old: caches, new: support) == support && copiedWeights(in: support) && openWeights(in: support) == 5_000
+           && !there(caches), "and when they hold a whole copy of the pinned commit with its links: the app's folder keeps its own")
+
+    (caches, support) = hubs(19)
+    try plantCopied(caches)
+    expect(ModelStorage.settle(old: caches, new: support) == support && copiedWeights(in: support) && openWeights(in: support) == 5_000
+           && !there(caches), "a copied model in the caches moves to the app's folder as it is")
+
+    (caches, support) = hubs(20)
+    try plantCopied(caches)
+    try plantOpen(support, commit: openCommit, weights: nil)
+    expect(ModelStorage.settle(old: caches, new: support) == support && copiedWeights(in: support) && !there(caches),
+           "and takes the place of a pinned copy cut short there")
+
+    // The folders are settled before the library is told where its folder is, and the library reads that once. So
+    // nothing above may have asked the library for its folder, the names of the pinned models' folders least of all.
+    let chosen = root.appendingPathComponent("chosen/huggingface/hub")
+    setenv("HF_HUB_CACHE", chosen.path, 1)
+    expect(HuggingFace.HubCache.default.cacheDirectory.standardizedFileURL.path == chosen.standardizedFileURL.path,
+           "settling the folders does not ask the library for its folder: it takes the one named afterwards")
+
+    // Downloads under way and paused are the model's only at its pinned commit.
+    for result in await ModelDownloads.commitCheck(folder: root.appendingPathComponent("commits")) { expect(result.ok, result.what) }
+
+    // A failed answer: only the two errors by which Apple's model declines read as a refusal, and only from that
+    // model, as it was chosen when the answer began.
+    let declined = LanguageModelError.guardrailViolation(.init(debugDescription: "check"))
+    let refused = LanguageModelError.refusal(.init(explanation: "check", debugDescription: "check"))
+    let filterFailed = NSError(domain: "com.apple.SensitiveContentAnalysisML", code: 15)
+    expect(AnswerFailure(declined, from: .apple) == .declined && AnswerFailure(refused, from: .apple) == .declined,
+           "Apple's model declined: a guardrail violation, or a refusal")
+    expect(AnswerFailure(filterFailed, from: .apple) == .failed, "an error of the safety filter itself is a failure, not a refusal")
+    expect(AnswerFailure(LanguageModelError.timeout(.init(debugDescription: "check")), from: .apple) == .failed
+           && AnswerFailure(CancellationError(), from: .apple) == .failed, "nor is any other error of Apple's model")
+    expect(AnswerFailure(declined, from: .gemma4_e2b) == .failed && AnswerFailure(refused, from: ModelChoice.none) == .failed,
+           "the model that was asked decides: an answer of another model is never \"Apple's model declined\"")
+    expect(AnswerFailure.declined.shown(partial: "Half an ans", message: "Declined.") == "Declined.",
+           "a refusal takes the place of what the model had written")
+    expect(AnswerFailure.failed.shown(partial: "Half an ans", message: "Failed.") == "Half an ans\nFailed."
+           && AnswerFailure.failed.shown(partial: "", message: "Failed.") == "Failed.", "another failure goes under the part of the answer that came")
     print(failures == 0 ? "model delete check: all passed" : "model delete check: \(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
 }

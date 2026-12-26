@@ -113,9 +113,10 @@ public enum ModelStorage {
     /// Joins `old` to `new` when both hold something. A model only `old` has moves. Of a model both have, `new` keeps
     /// a copy that is whole (`whole`), its own or else the one from `old`, and the other copy goes; when neither is
     /// whole, both stay as they are (the second review, 19 December 2026: one revision cut short must not push out
-    /// another that is whole). The lock files and the library's notes on each commit (`.metadata`) join the same way
-    /// one level down: they are named after the model and the commit they belong to. Anything else both hold stays,
-    /// and so does what cannot move, for the next launch. Returns whether `old` is gone.
+    /// another that is whole). Whole is the copy the app can load: for an open model, the one with its commit. The
+    /// lock files and the library's notes on each commit (`.metadata`) join the same way one level down: they are
+    /// named after the model and the commit they belong to. Anything else both hold stays, and so does what cannot
+    /// move, for the next launch. Returns whether `old` is gone.
     static func merge(_ old: URL, into new: URL) -> Bool {
         let fm = FileManager.default
         guard case .names(let names) = list(old) else { return false }
@@ -158,16 +159,32 @@ public enum ModelStorage {
         removeIfEmpty(old)
     }
 
-    /// Whether the folder of a model can be loaded as it is: the snapshot that `refs/main` names holds its weights in
-    /// full, its configuration and its tokenizer (the third review, 19 December 2026). The library loads that snapshot
-    /// and no other.
+    /// Whether the folder of a model can be loaded as it is: the snapshot the app loads holds its weights in full, its
+    /// configuration and its tokenizer (the third review, 19 December 2026). For an open model of the app that is the
+    /// snapshot of its commit (`pinnedFolders`), whether a branch names it or not, and no other: a download by commit
+    /// writes no `refs/main`, and while that file decided, a whole copy without it gave way to a copy of another
+    /// commit that had one, or stayed behind in the caches (the review of 26 December 2026). For any other folder it
+    /// is the snapshot `refs/main` names.
     static func whole(_ repo: URL) -> Bool {
-        guard let data = try? Data(contentsOf: repo.appendingPathComponent("refs").appendingPathComponent("main")),
-              let commit = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !commit.isEmpty, commit.allSatisfy(\.isHexDigit) else { return false }
-        let snapshot = repo.appendingPathComponent("snapshots").appendingPathComponent(commit)
-        return ModelProvider.weightsWhole(in: snapshot)
-            && ["config.json", "tokenizer.json"].allSatisfy { ModelProvider.isFile(snapshot.appendingPathComponent($0)) }
+        let commit: String
+        if let pinned = pinnedFolders[repo.lastPathComponent] {
+            commit = pinned
+        } else {
+            guard let data = try? Data(contentsOf: repo.appendingPathComponent("refs").appendingPathComponent("main")),
+                  let named = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !named.isEmpty, named.allSatisfy(\.isHexDigit) else { return false }
+            commit = named
+        }
+        return ModelProvider.snapshotWhole(repo.appendingPathComponent("snapshots").appendingPathComponent(commit))
+    }
+
+    /// The folder of each open model in the library's folder of models, with the model's commit
+    /// (`ModelChoice.pinnedCommits`). The name is the library's and the same under any root. It is not asked of the
+    /// library's own folder (`HubCache.default`): the folders are settled before the library is told where it is.
+    static let pinnedFolders: [String: String] = ModelChoice.pinnedCommits.reduce(into: [:]) { folders, pin in
+        guard let repo = HuggingFace.Repo.ID(rawValue: pin.key) else { return }
+        let anyRoot = HuggingFace.HubCache(cacheDirectory: URL(fileURLWithPath: "/"))
+        folders[anyRoot.repoDirectory(repo: repo, kind: .model).lastPathComponent] = pin.value
     }
 
     private enum Listing {

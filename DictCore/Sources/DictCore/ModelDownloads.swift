@@ -18,8 +18,13 @@ import HuggingFace
 /// of the task, so the next download always finds what was kept. Deleting a model first fences it off
 /// (`forgottenRepos`: no file of it is put in place, no pause kept), which can be undone; then its downloads are
 /// retired at once, so that no later download of it joins one of them.
+///
+/// A download belongs to a commit of its model's repository (`Job.commit`), and only one of the commit the app loads
+/// (`pins`) is gone on with. A download of another commit, which an earlier build of the app began, is obsolete: it
+/// owns no file, is cancelled when the session's tasks are listed, and its end changes nothing, so that it is never
+/// taken for the download of the model; what was kept of it to go on from is removed (`isCurrent`).
 public final class ModelDownloads: NSObject, @unchecked Sendable {
-    public static let shared = ModelDownloads()
+    public static let shared = ModelDownloads(pins: ModelChoice.pinnedCommits)
     /// The background session's name: the system hands the events of the session to the app under it.
     public static let sessionIdentifier = "com.mobiusprompt.dictki.model-weights"
 
@@ -68,6 +73,9 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     private let configuration: URLSessionConfiguration?
     private let cacheRoot: URL?
     private let pauseFolder: URL
+    /// The commit the app loads of each repository (`ModelChoice.pinnedCommits`). A repository that is not among them
+    /// has no such commit, and every download of it counts: the self-checks download from those.
+    private let pins: [String: String]
     private var session: URLSession?
     /// The download that owns each file. Filled from the session's tasks when it is created (`restore`).
     private var running: [Job: URLSessionDownloadTask] = [:]
@@ -101,18 +109,23 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
 
     /// `configuration` replaces the background session, `cacheRoot` the library's download folder and `pauseFolder`
     /// the folder of the pauses; only the self-checks pass them.
-    init(configuration: URLSessionConfiguration? = nil, cacheRoot: URL? = nil, pauseFolder: URL? = nil) {
+    init(configuration: URLSessionConfiguration? = nil, cacheRoot: URL? = nil, pauseFolder: URL? = nil, pins: [String: String] = [:]) {
         self.configuration = configuration
         self.cacheRoot = cacheRoot
         self.pauseFolder = pauseFolder
             ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("ModelDownloads")
+        self.pins = pins
         super.init()
     }
 
-    /// A downloader for the self-check: an ordinary session, its own download folder and folder of pauses.
-    public static func forCheck(cacheRoot: URL, pauseFolder: URL) -> ModelDownloads {
-        ModelDownloads(configuration: .ephemeral, cacheRoot: cacheRoot, pauseFolder: pauseFolder)
+    /// A downloader for the self-check: an ordinary session, its own download folder and folder of pauses, and the
+    /// commits it holds its repositories to.
+    public static func forCheck(cacheRoot: URL, pauseFolder: URL, pins: [String: String] = [:]) -> ModelDownloads {
+        ModelDownloads(configuration: .ephemeral, cacheRoot: cacheRoot, pauseFolder: pauseFolder, pins: pins)
     }
+
+    /// Whether a file belongs to the commit the app loads of its repository, so that its download counts.
+    private func isCurrent(_ job: Job) -> Bool { pins[job.repo].map { $0 == job.commit } ?? true }
 
     // MARK: The session
 
@@ -163,19 +176,34 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         return made
     }
 
-    /// The downloads the system went on with while the app was not running.
+    /// The downloads the system went on with while the app was not running. One of another commit than the app loads
+    /// is retired here, and the pauses of such downloads go: no caller has seen the downloads yet (`untilRestored`), so
+    /// none of them is joined or gone on with (the review of 26 December 2026: they were matched by repository alone).
     private func restore(_ tasks: [URLSessionTask]) {
+        var obsolete: [URLSessionDownloadTask] = []
         let ready: [CheckedContinuation<Void, Never>] = lock.withLock {
             for case let task as URLSessionDownloadTask in tasks where task.state == .running || task.state == .suspended {
-                guard let ticket = Self.ticket(of: task), running[ticket.job] == nil, !finished.contains(task.taskIdentifier) else { continue }
+                guard let ticket = Self.ticket(of: task), !finished.contains(task.taskIdentifier) else { continue }
+                guard isCurrent(ticket.job) else {
+                    finished.insert(task.taskIdentifier)
+                    obsolete.append(task)
+                    ModelLog.note("weights \(ticket.job.repo): a download of another commit under way, retired")
+                    continue
+                }
+                guard running[ticket.job] == nil else { continue }
                 running[ticket.job] = task
                 received[ticket.job] = max(received[ticket.job] ?? 0, task.countOfBytesReceived)
                 ModelLog.note("weights \(ticket.job.repo): found a download under way, \(task.countOfBytesReceived) bytes")
+            }
+            for pause in pauses() where !isCurrent(pause.job) {
+                removePause(of: pause.job)
+                ModelLog.note("weights \(pause.job.repo): the pause of another commit goes, \(pause.received) bytes")
             }
             restored = true
             defer { restoredWaiters = [] }
             return restoredWaiters
         }
+        obsolete.forEach { $0.cancel() }
         ready.forEach { $0.resume() }
     }
 
@@ -199,6 +227,7 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     /// stops the download, and what the system has of it is kept as a pause.
     public func download(_ job: Job, progress: @escaping @Sendable (Int64) -> Void) async throws {
         try Self.validate(job)
+        guard isCurrent(job) else { throw Failure("not the commit the app loads: \(job.commit)") }
         if isPlaced(job) { return }
         await untilRestored()
         try Task.checkCancellation()
@@ -254,7 +283,8 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
         }
     }
 
-    /// The files of a model downloading now, also those the system went on with while the app was not running.
+    /// The files of a model downloading now, also those the system went on with while the app was not running. They
+    /// are files of the commit the app loads: a download of another commit is never under way here (`isCurrent`).
     public func jobsUnderWay(repo: String) async -> [Job] {
         await untilRestored()
         return lock.withLock { running.keys.filter { $0.repo == repo }.sorted { $0.path < $1.path } }
@@ -271,16 +301,17 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
     /// running. Read once.
     public func takeFailure(repo: String) -> String? { lock.withLock { failures.removeValue(forKey: repo) } }
 
-    /// The bytes of a model's weights that stopped downloads have and can go on from.
+    /// The bytes of a model's weights that stopped downloads have and can go on from. What was kept of a download of
+    /// another commit does not count: no download goes on from it, and it is removed when the downloads are listed.
     public func pausedBytes(repo: String) -> Int64 {
-        pauses().filter { $0.job.repo == repo }.reduce(0) { $0 + $1.received }
+        pauses().filter { $0.job.repo == repo && isCurrent($0.job) }.reduce(0) { $0 + $1.received }
     }
 
     /// Whether anything of the model weights is downloading or paused: then the leftovers of the temporary folder stay,
-    /// in case the system keeps a part there.
+    /// in case the system keeps a part there. What an obsolete download left there is a leftover, and goes.
     public func hasWork() async -> Bool {
         await untilRestored()
-        return !lock.withLock({ running.isEmpty }) || !pauses().isEmpty
+        return !lock.withLock({ running.isEmpty }) || pauses().contains { isCurrent($0.job) }
     }
 
     /// Stops the downloads of a model's files and keeps what the system has of them as pauses, to go on from them.
@@ -529,13 +560,14 @@ public final class ModelDownloads: NSObject, @unchecked Sendable {
 
 extension ModelDownloads: URLSessionDownloadDelegate {
     /// Under the lock: whether `task` is the download of its file. A task that reports before `restore` has listed it
-    /// becomes the download of its file when the file has none, the model is not fenced off and the task has not
-    /// ended before.
+    /// becomes the download of its file when the file has none, the model is not fenced off, the task has not ended
+    /// before and the file is of the commit the app loads: a download of another commit owns nothing, so its file is
+    /// not put in place and its end is no one's (`isCurrent`).
     private func owns(_ task: URLSessionTask, _ ticket: Ticket) -> Bool {
         let id = task.taskIdentifier
         if let owner = running[ticket.job] { return owner.taskIdentifier == id }
-        guard !finished.contains(id), !forgottenRepos.contains(ticket.job.repo), let download = task as? URLSessionDownloadTask
-        else { return false }
+        guard !finished.contains(id), !forgottenRepos.contains(ticket.job.repo), isCurrent(ticket.job),
+              let download = task as? URLSessionDownloadTask else { return false }
         running[ticket.job] = download
         ModelLog.note("weights \(ticket.job.repo): a download reported before it was listed, taken up")
         return true
@@ -713,6 +745,96 @@ public enum ModelLog {
 }
 
 extension ModelDownloads {
+    /// A check of what becomes of downloads of another commit than the app loads, for `dicteval --check-model-delete`:
+    /// in a made-up download folder under `folder`, with downloads that are made and never started, so it needs no
+    /// network. Each line says a rule and whether it holds.
+    public static func commitCheck(folder: URL) async -> [(ok: Bool, what: String)] {
+        var results: [(ok: Bool, what: String)] = []
+        func expect(_ ok: Bool, _ what: String) { results.append((ok, what)) }
+        final class Told: @unchecked Sendable {
+            private let lock = NSLock()
+            private var repos: [String] = []
+            var all: [String] { lock.withLock { repos } }
+            func add(_ repo: String) { lock.withLock { repos.append(repo) } }
+        }
+        let fm = FileManager.default
+        let pauseFolder = folder.appendingPathComponent("pauses")
+        let pinned = String(repeating: "c1", count: 20)
+        let other = String(repeating: "d2", count: 20)
+        let check = ModelDownloads(configuration: .ephemeral, cacheRoot: folder.appendingPathComponent("hub"), pauseFolder: pauseFolder,
+                                   pins: ["test/pinned": pinned])
+        let told = Told()
+        check.onUnattended { told.add($0) }
+        func job(_ repo: String, _ commit: String, etag: String) -> Job {
+            Job(repo: repo, commit: commit, path: "model.safetensors", etag: String(repeating: etag, count: 32), size: 2_000)
+        }
+        let current = job("test/pinned", pinned, etag: "0a")
+        let obsolete = job("test/pinned", other, etag: "0b")
+        let unpinned = job("test/unpinned", other, etag: "0c")
+
+        // What stopped downloads kept, as an earlier run would have left it.
+        check.savePause(current, received: 500, data: Data([1]))
+        check.savePause(obsolete, received: 700, data: Data([1]))
+        check.savePause(unpinned, received: 300, data: Data([1]))
+        expect(check.pausedBytes(repo: "test/pinned") == 500, "what a stopped download of another commit kept is nothing to go on from")
+        expect(check.pausedBytes(repo: "test/unpinned") == 300, "a repository the app pins to no commit keeps what any download of it left")
+
+        // Downloads as an earlier run would have left them with the system: made, and never started here.
+        await check.untilRestored()
+        let session = check.currentSession()
+        func task(_ job: Job) -> URLSessionDownloadTask {
+            let task = session.downloadTask(with: URLRequest(url: URL(fileURLWithPath: "/dev/null")))
+            task.taskDescription = describe(Ticket(job: job, resumed: false))
+            return task
+        }
+        func arrived(_ name: String) -> URL {
+            let url = folder.appendingPathComponent(name)
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? Data(count: 2_000).write(to: url)
+            return url
+        }
+        let (mine, stale, free) = (task(current), task(obsolete), task(unpinned))
+        check.restore([stale, mine, free])
+        expect(await check.jobsUnderWay(repo: "test/pinned") == [current], "of the downloads under way, only the one of the pinned commit is the model's")
+        expect(stale.state == .canceling || stale.state == .completed, "the download of another commit is cancelled")
+        expect(await check.jobsUnderWay(repo: "test/unpinned") == [unpinned], "a download of a repository without a pinned commit goes on")
+        expect(!fm.fileExists(atPath: check.pauseFile(obsolete).path) && fm.fileExists(atPath: check.pauseFile(current).path)
+               && check.pausedBytes(repo: "test/pinned") == 500, "what the obsolete download kept is removed, and the pause of the pinned commit stays")
+        // The leftovers of the temporary folder stay while a download may still need its part there (`hasWork`).
+        func hasWork(after pause: Job) async -> Bool {
+            let idle = ModelDownloads(configuration: .ephemeral, cacheRoot: folder.appendingPathComponent("hub"),
+                                      pauseFolder: folder.appendingPathComponent("pauses-\(pause.commit.prefix(2))"), pins: ["test/pinned": pinned])
+            idle.savePause(pause, received: 100, data: Data([1]))
+            defer { idle.currentSession().invalidateAndCancel() }
+            return await idle.hasWork()
+        }
+        let (obsoleteWork, currentWork) = (await hasWork(after: obsolete), await hasWork(after: current))
+        expect(!obsoleteWork && currentWork, "what an obsolete download kept is no work to go on with, a pause of the pinned commit is")
+
+        // A download of another commit that ended while the app was not running reports before it is listed. It is
+        // of a third commit, so that no download listed above stands for its file.
+        let ended = job("test/pinned", String(repeating: "e3", count: 20), etag: "0d")
+        let late = task(ended)
+        check.urlSession(session, downloadTask: late, didFinishDownloadingTo: arrived("late"))
+        check.urlSession(session, task: late, didCompleteWithError: nil)
+        expect(!check.isPlaced(ended) && !check.isPlaced(current), "the file of an obsolete download that ended is put nowhere")
+        expect(told.all.isEmpty && check.takeFailure(repo: "test/pinned") == nil, "and its end is not the end of the model's download")
+        expect(await check.jobsUnderWay(repo: "test/pinned") == [current], "which goes on as before")
+
+        // The download of the pinned commit ends the same way, and is taken.
+        check.urlSession(session, downloadTask: mine, didFinishDownloadingTo: arrived("mine"))
+        check.urlSession(session, task: mine, didCompleteWithError: nil)
+        expect(check.isPlaced(current), "the file of the pinned commit's download is put in place")
+        expect(told.all == ["test/pinned"], "and the app is told that the download ended")
+        expect(await check.jobsUnderWay(repo: "test/pinned").isEmpty, "then nothing of the model is under way")
+
+        var refused = false
+        do { try await check.download(obsolete) { _ in } } catch { refused = error.localizedDescription.hasPrefix("not the commit the app loads") }
+        expect(refused && !check.isPlaced(obsolete), "a download of another commit is not begun")
+        session.invalidateAndCancel()
+        return results
+    }
+
     /// A check of the system's background downloads, for the simulator (`-checkweights` of the app): a small file of a
     /// model's repository downloaded whole; then a large one stopped, gone on with from what the system kept, and
     /// forgotten. Into a download folder of its own: it touches no model of the app. The lines of the report, the last
