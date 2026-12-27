@@ -122,6 +122,8 @@ to their histories, where the authors are listed, open the browser.
   is made when a finger first lands on the text: a text view made with every row cost four times a row's time and
   would be felt in a long feed. The two break their lines alike, which was checked on a few thousand example
   sentences at several widths and text sizes.
+- The ways into Sources are tried as a finger takes them, in a simulator: `scripts/ui-tests.sh` runs the tests of
+  `UITests/`. They are a project of their own that drives the installed app, so the app's project has no test target.
 
 ## 4. Which word with the same spelling opens first
 
