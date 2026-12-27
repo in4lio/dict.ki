@@ -9,6 +9,8 @@ build/
 DerivedData/
 xcuserdata/
 *.xcuserstate
+# What a run of the tests leaves: it can hold screenshots and the state of the app.
+*.xcresult
 
 # Large data that GitHub does not accept (see README, "Getting the dictionary")
 DictKI/Resources/dict.sqlite

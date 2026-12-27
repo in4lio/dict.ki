@@ -226,6 +226,20 @@ enum SourcesCheck {
         expect(entry != nil && (try? reader?.record(of: entry!))?.word == "warten" && unknown,
                "an entry gets its own record, an unknown number none")
 
+        // An entry that is taken out of a release leaves its number free, so that the others keep theirs. Nothing
+        // counts on the numbers running on: the entries beside the free one keep their records, it has none, the
+        // dictionary counts its rows and not its highest number, and the whole check passes.
+        let gapped = dictionary("gapped.sqlite", [("UPDATE entry SET id = 4 WHERE id = 3", [])])
+        let gappedSources = sources("gapped-sources.sqlite", of: gapped, chunks: [chunk(["1": verb]), chunk(["2": phrase, "4": noun])])
+        let gappedWhole = check(gappedSources, gapped)
+        let gappedDB = try? DictionaryDB(path: gapped), gappedReader = open(gappedSources, gapped)
+        let beside = [1, 2, 4].map { id in gappedDB?.entry(id: id).flatMap { entry in try? gappedReader?.record(of: entry) }?.word }
+        let free = gappedDB?.entry(id: 3) == nil && (gappedReader.map { reader in (try? reader.record(entryID: 3) == nil) ?? false } ?? false)
+        expect(gappedWhole.count == 9 && gappedWhole.allSatisfy(\.ok) && beside == ["warten", "auf etwas warten", "Bahnhof"] && free
+               && gappedDB?.entryCount() == 3,
+               "a number free between two entries is harmless: the entries beside it keep their records, it has none"
+               + (gappedWhole.first { !$0.ok }.map { ": " + $0.what } ?? ""))
+
         // A dictionary built before a model wrote into the prepositions has no column for it: no row is a model's.
         let older = dictionary("older.sqlite", [("ALTER TABLE government DROP COLUMN ai", [])])
         expect(check(sources("older-sources.sqlite", of: older), older).allSatisfy(\.ok),
@@ -401,6 +415,9 @@ enum SourcesCheck {
         }
         let linked = best.filter { !$0.value.untranslated }.mapValues(\.id)
         let entryCount = pending.count
+        // The numbers of a release need not run on: an entry taken out leaves its number free.
+        let highest = pending.keys.max() ?? 0
+        let numbered = highest == entryCount ? "" : ", numbered up to \(highest)"
 
         var problems = Problems()
         var seen = (examples: 0, government: 0)
@@ -475,7 +492,7 @@ enum SourcesCheck {
         if seen.government != governmentRows { problems.add(.government, "the dictionary has rows of prepositions of no entry") }
 
         expect(problems.none(.chunks), "every chunk unpacks to the file the manifest names, and every record reads: \(info.chunkCount) chunks" + problems.first(.chunks))
-        expect(problems.none(.entries), "every entry of the dictionary has its record, under its word and part of speech: \(entryCount)" + problems.first(.entries))
+        expect(problems.none(.entries), "every entry of the dictionary has its record, under its word and part of speech: \(entryCount)\(numbered)" + problems.first(.entries))
         expect(problems.none(.examples), "the examples are the dictionary's, by order, hash and opening: \(seen.examples)" + problems.first(.examples))
         expect(problems.none(.government), "the rows of prepositions and cases are the dictionary's, by order, pattern, hash and who wrote them: \(seen.government)"
                + problems.first(.government))
