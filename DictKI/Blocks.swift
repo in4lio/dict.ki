@@ -442,7 +442,7 @@ struct RowsView: View {
 }
 
 /// The way from a card to where its entry comes from: the sheet "Sources" lists the Wiktionary pages the entry is
-/// made of and, for a quotation among its examples, the source where the Wiktionary data has one. The owner chose it
+/// made of and, for a quotation among its examples, the source where the index has one. The owner chose it
 /// over a list on the card (26 December 2026): the card stays readable. It is shown only when the app carries the
 /// sources of this very dictionary (`AppModel.sources`).
 struct SourcesLink: View {

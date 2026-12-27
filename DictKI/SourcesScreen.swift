@@ -229,7 +229,7 @@ private struct SourcesPage: View {
                          "Language models prepared some examples, translations and notes for the dictionary. Rights to quoted works remain with their respective holders."))
             // The one place that tells of the way through the selection menu.
             note(model.t("В карточке выделите слово в примере и выберите «Источники» в меню: список откроется на этом примере.",
-                         "In a card, select a word of an example and choose Sources in the menu: the list opens at that example."))
+                         "On a dictionary card, select a word in an example and choose Sources from the menu. The list opens at that example."))
         }
         .padding(.horizontal, 12).padding(.top, 4)
     }
@@ -431,7 +431,7 @@ private struct ExpressionLine: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(expression.text).textSelection(.enabled)
                 // Every expression is taken from a page of the entry: the build has no other place to find one.
-                Text(model.t("Со страниц Викисловаря, из которых составлена статья", "From the Wiktionary pages this entry is made of"))
+                Text(model.t("Со страниц Викисловаря, из которых составлена статья", "From the Wiktionary pages used for this entry"))
                     .font(.footnote).foregroundStyle(theme.secondaryInk)
                 if expression.modelTranslation {
                     ModelLine(text: model.t("Перевод подготовлен языковой моделью", "Translation prepared by a language model"))
@@ -514,9 +514,10 @@ private struct SourceItemView: View {
             note(model.t("Удалено по просьбе правообладателя", "Removed at the request of the rights holder"))
         } else if item.model {
             // A row of prepositions and cases that a model wrote is the model's whole: the builder takes its pattern
-            // and its sentence from the same line of the model's answer (dict-build/apply_ai_data.py).
+            // and its sentence from the same line of the model's answer (dict-build/apply_ai_data.py). Many of these
+            // patterns have no preposition ("+ Akkusativ") and some no case ("zu + Infinitiv"): the line names neither.
             ModelLine(text: section == .government
-                      ? model.t("Предлог, падеж и пример подобраны языковой моделью", "Preposition, case and example prepared by a language model")
+                      ? model.t("Конструкция и пример подготовлены языковой моделью", "Pattern and example prepared by a language model")
                       : model.t("Написано языковой моделью", "Written by a language model"))
         } else {
             // One place and one label for the source, also where there is none: a reader running down the list sees
@@ -528,7 +529,9 @@ private struct SourceItemView: View {
                 // The end of the sentence often names an author, but nobody has decided that it does: not "Source".
                 line(model.t("Конец примера", "Ends with"), "… " + end)
             } else {
-                line(source, model.t("не указан в данных Викисловаря", "not given in the Wiktionary data"), quiet: true)
+                // The line speaks of this index and not of Wiktionary: a page can cite a source that the build
+                // could not carry over.
+                line(source, model.t("не указан в этом выпуске", "not listed in this index"), quiet: true)
             }
             let from = item.sites.map { Wiktionary.name($0, model.lang) }
                 + [item.sense.map { model.t("Значение", "Meaning") + ": " + Meaning.short($0) }].compactMap { $0 }

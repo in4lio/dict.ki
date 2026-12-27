@@ -81,8 +81,10 @@ sparkle mark inside the dictionary block, and the answers of the model on the ph
 **Sources, decided on 26 December.** Most examples are quotations that Wiktionary cites with a reference, and
 CC BY-SA asks to credit the pages used. The card carries one button, "Sources", and no list, so the card stays
 readable (the owner). The build writes, beside the database, an index of where every entry comes from: its Wiktionary
-pages and, for every example and government example, the Wiktionary, the sense and the reference, where the
-Wiktionary data has one. Some quotations have no reference in that data. The screen says so and invents none. Entry ids
+pages and, for every example and government example, the Wiktionary, the sense and the reference, where the build
+could take one from the Wiktionary page. Some quotations have no reference in the index: the page gives none, or
+gives one that the build could not carry over. The screen then says that this index lists none. It claims nothing
+about Wiktionary and invents nothing. Expressions have no references of their own. Entry ids
 change with every release, so each release of the dictionary (`meta.release`, the GitHub release
 `dictionary-<release>`) has its own index, published beside the database. A manifest names the database it belongs to
 and the hash of every file.
