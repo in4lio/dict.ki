@@ -4,8 +4,10 @@
 
     /usr/bin/python3 -I build_dict.py            # build out/dict.sqlite from raw/
     /usr/bin/python3 -I build_dict.py --release YYYY-MM-DD  # require all inputs and verify the index
+    /usr/bin/python3 -I build_dict.py --as-of YYYY-MM-DD    # the sources of a published release again
     /usr/bin/python3 -I build_dict.py --check    # run the acceptance checks on out/dict.sqlite
     /usr/bin/python3 -I build_dict.py --check-sources  # compare out/sources with the database
+    Each takes --out DIR for another folder than out/.
 
 Standard library only.  Everything under raw/ is read strictly as data (JSON lines / text).
 """
@@ -31,11 +33,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'out', 'dict.sqlite')
 SOURCE_DIR = os.path.join(HERE, 'out', 'sources')
 sys.path.insert(0, HERE)  # trusted sibling modules under python -I
-from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, WIKITEXT_REFERENCES, check_removal_tails,
-                           check_sources, file_sha256, government_query, index_reference, joined_sense, json_bytes,
-                           opening, private_list, quote_path, read_recovered_references, read_reference_fixes,
-                           read_removed, read_wikitext_references, readonly, release_name, sentence_end,
-                           sentence_hash, short_sense, write_member)
+from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, WIKITEXT_DUMP, WIKITEXT_REFERENCES,
+                           check_removal_tails, check_sources, file_sha256, government_query, index_reference,
+                           joined_sense, json_bytes, opening, private_list, quote_path, read_not_examples,
+                           read_recovered_references, read_reference_fixes, read_removed, read_wikitext_references,
+                           readonly, release_name, sentence_end, sentence_hash, short_sense, write_member)
 
 SOURCES = [
     {'key': 'dewikt', 'name': 'German Wiktionary (de.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
@@ -57,9 +59,33 @@ SOURCES = [
      'licence': 'CC BY-SA 4.0 (content, per repository README); MIT (code)'},
 ]
 
+# The day each input was retrieved, by the SHA-256 of the file. The time of a file says only when this copy was
+# written: a second download of the frequency list, the same bytes, moved it to 16 December. A release needs each
+# of its inputs in the list; a development build of another file takes the file's time.
+RETRIEVED = os.path.join(HERE, 'retrieved.tsv')
+
+
+def read_retrieved():
+    """{SHA-256 of an input: the day it was retrieved} from retrieved.tsv."""
+    days = {}
+    with open(RETRIEVED, encoding='utf-8') as f:
+        if f.readline().rstrip('\n') != 'sha256\tdate\tfile':
+            raise ValueError('retrieved.tsv: expected sha256, date and file columns')
+        for n, line in enumerate(f, 2):
+            fields = line.rstrip('\n').split('\t')
+            if len(fields) != 3 or not re.fullmatch('[0-9a-f]{64}', fields[0]):
+                raise ValueError('retrieved.tsv:%d: expected a full SHA-256, a day and the file' % n)
+            day = datetime.date.fromisoformat(fields[1]).isoformat()
+            if days.setdefault(fields[0], day) != day:
+                raise ValueError('retrieved.tsv:%d: this file has another day above' % n)
+    return days
+
+
 # Read by whoever takes the database alone (CC BY-SA 4.0 §3(a)): the sources, the licence with its address, what was
 # changed, the warranty, and where the authors of each entry are named. The second review (26 December 2026) found the
 # first text short of these; it reaches the next release, as the database of 2026-12-11 stays as it was published.
+# It promises no reference: the index gives the ones that were recovered, and says that some are incomplete or
+# missing (the tenth review). NOTICE.md says the same of the app.
 ATTRIBUTION = (
     'Dictionary data is derived from Wiktionary (de.wiktionary.org, en.wiktionary.org, ru.wiktionary.org), written by '
     'its contributors, extracted with Wiktextract and published at kaikki.org, and used under the Creative Commons '
@@ -67,11 +93,15 @@ ATTRIBUTION = (
     'Word frequencies come from FrequencyWords by Hermit Dave (github.com/hermitdave/FrequencyWords), '
     'built from OpenSubtitles 2018 of the OPUS corpus (opus.nlpl.eu), CC BY-SA 4.0. '
     'dict.ki selected and combined the entries, ranked them by frequency, and had language models write some glosses, '
-    'translations, prepositions and cases and the order of homonyms. Quotations among the examples remain subject to '
-    'the rights of their authors. The Wiktionary pages of each entry and the reference of each quotation are listed '
-    'in the sources index of this release, under the id of the entry: the archive at meta.sources_url, published '
-    'with this database and shown in the app as the sources of an entry. This database is an adaptation of those '
-    'works and is shared under CC BY-SA 4.0, as is and without warranty. Wiktionary is a trademark of the Wikimedia '
+    'translations, prepositions and cases and the order of homonyms. Many examples are quotations from books, '
+    'newspapers and other works cited by Wiktionary contributors. Rights in these quotations remain with their '
+    'respective rights holders. The sources index of this release lists, under the id of each entry, the Wiktionary '
+    'pages used for the entry. For usage examples, it identifies the contributing Wiktionary and the relevant sense, '
+    'together with recovered bibliographic references where available. Some examples have incomplete or missing '
+    'source information. Expressions may link to another dictionary entry and do not have individual bibliographic '
+    'references. The index is the archive at meta.sources_url, published alongside this database; the app includes '
+    'it for offline use. This database is an adaptation of those works. dict.ki shares it under CC BY-SA 4.0, to the '
+    'extent that it holds the rights, as is and without warranty. Wiktionary is a trademark of the Wikimedia '
     'Foundation; dict.ki is not affiliated with it.'
 )
 
@@ -1143,7 +1173,107 @@ def extract_de(o, lemma, pos, removed):
     return {'word': o['word'], 'senses': senses, 'tr': tr, 'expr': expr, 'prov': prov, 'derived': derived}
 
 
-def extract_en(o, lemma, pos, removed):
+# What the English Wiktionary shows where a quotation has no translation yet. The extract gives it as the
+# translation; it is a request to the editors and says nothing about the sentence.
+_TRANSLATION_REQUEST = re.compile(
+    r'\s*\(please add an English translation of this (?:quotation|quote|usage example)\)\s*')
+
+
+def own_translation(text):
+    """The translation of an example without Wiktionary's request for one; None when nothing else is left. The
+    candidate keeps what the extract gave, so the choice and the order of the examples do not change."""
+    return _TRANSLATION_REQUEST.sub(' ', text).strip() or None if text else text
+
+
+# A request of Wiktionary's editors that the extract leaves in a text: for a translation, for the German text itself,
+# for the title of the work. "(please add the primary text of this usage example)" stands where the sentence is not.
+_REQUEST = re.compile(r'\((?:please add [^()]{1,70}|Please provide [^()]{1,40})\)')
+
+# The last release that took an example of the English extract as the extract gives it. `--as-of` builds the sources
+# of such a release as it read them: its index must name the sentences its database shows.
+AS_GIVEN_UNTIL = '2026-12-11'
+
+
+def english_example(e, as_given=False):
+    """An example of the English extract as (sentence, reference, translation, text as given), or None where the
+    record holds no sentence that can be told from the rest.
+
+    The English Wiktionary writes a quotation in lines: the work, the passage, its translation. The extract files
+    them one field too far in two cases, and `roman`, a romanisation that German does not have, is the sign.
+
+    Where the page uses no quotation template, the extract gives the work as the text and the sentence as `roman`,
+    or the work and the sentence as two lines of the text, which `clean` joins. Read as given, the name of a book
+    stands in the dictionary as a German sentence, beside the translation of a sentence that is not there. Here the
+    work is the reference and the sentence the text. Such a record is left out when its lines cannot be told apart:
+    a work alone, or more lines than a work and a sentence (a verse, or the translation written under it).
+
+    Where the record has a reference of its own and `roman` as well, the extract cut the passage: the text is its
+    first lines, its heading, or the words "Translation:" with the English edition, and the last line stands in
+    `roman`. What is German and what is not cannot be told there, so the record is left out.
+
+    A text that holds a request of Wiktionary's editors is left out too: the extract joined the request to the
+    sentence, or the request stands for a sentence that nobody wrote.
+
+    `as_given` reads the record as the release of 2026-12-11 did. The text as given is the line that release
+    showed: a removal may name it (removed.tsv, not-examples.tsv)."""
+    given = clean(e.get('text'))
+    ref = clean(e.get('ref')) or None
+    translation = clean(e.get('translation') or e.get('english'))
+    if as_given:
+        return given, ref, translation, given
+    text, second = given, clean(e.get('roman'))
+    if e.get('type') == 'quotation' and not ref:
+        lines = [line for line in map(clean, (e.get('text') or '').split('\n')) if line]
+        if len(lines) == 1 and second:
+            text, ref = second, lines[0]
+        elif len(lines) == 2 and not second:
+            ref, text = lines
+        else:
+            return None
+    elif ref and second:
+        return None
+    if _REQUEST.search(text):
+        return None
+    return text, ref, translation, given
+
+
+def english_leftovers(path):
+    """The SHA-256 of every line of the English extract that english_example does not take as a sentence: the text
+    as given of a record it reads otherwise or leaves out, and the work of a quotation that stands where the text
+    should. None of them may be a sentence of the database (audit_examples)."""
+    left = set()
+    for o in read_jsonl_gz(path):
+        for s in o.get('senses') or ():
+            for e in s.get('examples') or ():
+                given = clean(e.get('text'))
+                parts = english_example(e)
+                if not given or (parts and parts[0] == given):
+                    continue
+                left.add(sentence_hash(given))
+                if e.get('type') == 'quotation' and not clean(e.get('ref')):
+                    left.add(sentence_hash(clean(e['text'].split('\n')[0])))   # the work: the first line
+    return left
+
+
+def audit_examples(db, left):
+    """Stop when the database shows, as a German sentence, a line that is the work of a quotation (`left`, from
+    english_leftovers), or a text or translation that holds a request of Wiktionary's editors. Whatever extract or
+    rule brought it there: this reads the finished rows."""
+    found = []
+    for table, columns in (('example', ('de', 'en', 'ru')), ('government', ('example_de', 'example_en', 'example_ru')),
+                           ('expression', ('de', 'en', 'ru'))):
+        for row in db.execute('SELECT entry_id, ord, %s FROM %s' % (', '.join(columns), table)):
+            texts = [t for t in row[2:] if t]
+            if table != 'expression' and row[2] and sentence_hash(row[2]) in left:
+                found.append('%s %d #%d: the work of a quotation as its sentence: %s' % (table, *row[:3]))
+            elif any(_REQUEST.search(t) for t in texts):
+                found.append('%s %d #%d: a request of an editor: %s' % (table, *row[:2], ' | '.join(texts)))
+    if found:
+        raise ValueError('%d rows are no sentences, first: %s' % (len(found), found[0][:300]))
+    return len(left)
+
+
+def extract_en(o, lemma, pos, removed, as_given=False):
     senses = []
     for s in o.get('senses') or []:
         T = s.get('tags') or ()
@@ -1154,14 +1284,15 @@ def extract_en(o, lemma, pos, removed):
             continue
         ex = []
         for e in s.get('examples') or []:
-            t = clean(e.get('text'))
-            if removed and sentence_hash(t) in removed:
+            parts = english_example(e, as_given)
+            if not parts:
                 continue
-            tr = clean(e.get('translation') or e.get('english'))
+            t, ref, tr, given = parts
+            if removed and (sentence_hash(t) in removed or sentence_hash(given) in removed):
+                continue
             if 0 < len(t) <= MAX_EX and tr and len(tr) <= MAX_EX and len(ex) < 3:
                 page = o.get('original_title') or o['word']
-                source = Source('en', page, joined_sense(gl), clean(e.get('ref')) or None)
-                ex.append(Candidate(t, source, tr, e.get('type') == 'example'))
+                ex.append(Candidate(t, Source('en', page, joined_sense(gl), ref), tr, e.get('type') == 'example'))
         gov = []
         for it in s.get('info_templates') or []:
             if it.get('name') == '+obj':
@@ -1283,15 +1414,43 @@ def best_homograph(cands, m):
 CHAIN_OK = {'participle past', 'participle present', 'comparative', 'superlative', 'old spelling', 'gerundive'}
 
 
+class _Dropped(object):
+    """The sentences an entry must not show: those taken down everywhere and the lines listed for it alone
+    (not-examples.tsv). It notes each line of the entry's own list that it meets."""
+
+    def __init__(self, removed, own, met):
+        self.removed, self.own, self.met = removed, own, met
+
+    def __contains__(self, h):
+        if h in self.own:
+            self.met.add(h)
+            return True
+        return h in self.removed
+
+
 class Builder(object):
-    def __init__(self, removed):
+    def __init__(self, removed, not_examples=None, as_given=False):
         self.removed = removed
+        self.not_examples = not_examples or {}
+        self.as_given = as_given    # english_example: the English records as the release of 2026-12-11 read them
+        self.met = collections.defaultdict(set)   # (lemma, pos) -> the lines of not-examples.tsv found in a record
         self.entries = []
         self.by_key = collections.defaultdict(list)      # (lemma, pos) -> [Entry]
         self.by_lemma = collections.defaultdict(list)
         self.names = set()
         self.links = []           # (surface, pos or None, target lemma, tag or None)
         self.stats = collections.Counter()
+
+    def dropped(self, lemma, pos):
+        own = self.not_examples.get((lemma, pos))
+        return _Dropped(self.removed, own, self.met[(lemma, pos)]) if own else self.removed
+
+    def check_not_examples(self):
+        """A row that no record of its entry met is mistyped or out of date: the line it means would stay."""
+        stale = sorted((key, h) for key, own in self.not_examples.items() for h in own - self.met[key])
+        if stale:
+            raise ValueError('not-examples.tsv: %d rows match no example of their entry, first %s %s…'
+                             % (len(stale), ' '.join(stale[0][0]), stale[0][1][:16]))
 
     def new_entry(self, lemma, pos):
         e = Entry(lemma, pos)
@@ -1346,7 +1505,7 @@ class Builder(object):
             if not pos or not norm_de(word):
                 self.stats['dewikt other records skipped'] += 1
                 continue
-            d = extract_de(o, word, pos, self.removed)
+            d = extract_de(o, word, pos, self.dropped(word, pos))
             if not d['senses']:
                 self.stats['dewikt lemma records without gloss skipped'] += 1
                 continue
@@ -1379,7 +1538,7 @@ class Builder(object):
             if not pos or not norm_de(word):
                 self.stats['enwikt other records skipped'] += 1
                 continue
-            d = extract_en(o, word, pos, self.removed)
+            d = extract_en(o, word, pos, self.dropped(word, pos), self.as_given)
             if not d['senses']:
                 self.stats['enwikt form-of records'] += 1
                 continue
@@ -1426,7 +1585,7 @@ class Builder(object):
             if ru_is_name(o):
                 self.stats['ruwikt proper names skipped'] += 1
                 continue
-            d = extract_ru(o, word, pos, self.removed)
+            d = extract_ru(o, word, pos, self.dropped(word, pos))
             if not d['senses']:
                 self.stats['ruwikt records without gloss skipped'] += 1
                 continue
@@ -1805,7 +1964,7 @@ def build_examples(e):
             rows[key] = [c.text, None, None, []]
         row = rows[key]
         if c.source.lang == 'en' and not row[1]:
-            row[1] = c.translation
+            row[1] = own_translation(c.translation)
         if c.source.lang == 'ru' and not row[2]:
             row[2] = c.translation
         row[3].append(c.source)
@@ -1971,10 +2130,17 @@ class References:
     def __call__(self, sources, text):
         return index_reference(sources, text, self.fixes, self.recovered, self.wikitext)
 
-    def check_used(self):
+    def check_used(self, as_of=None):
+        """A row that matches nothing is stale, and the build stops. Not a recovered reference whose sentence was
+        taken down: that row stays for the index of the releases that show the sentence. And not in a build of an
+        earlier release (`as_of`): the lists are today's, and a row written for a later release meets nothing
+        there. Such a build says how many rows that is."""
+        down = read_removed()
         for name, rows in (('reference-fixes.tsv', self.fixes), ('recovered-references.tsv', self.recovered)):
-            stale = sorted(set(rows) - rows.used)
-            if stale:
+            stale = sorted(set(rows) - rows.used - (down if rows is self.recovered else set()))
+            if stale and as_of:
+                log('  %s: %d rows meet nothing in the release of %s' % (name, len(stale), as_of))
+            elif stale:
                 raise ValueError('%s: %d rows match nothing, first %s' % (name, len(stale), stale[0]))
 
 
@@ -2045,7 +2211,7 @@ def source_record(e, db, gov_sql, chosen, references, stats):
     return record
 
 
-def write_sources(entries, chosen, out_dir):
+def write_sources(entries, chosen, out_dir, as_of=None):
     stats = dict(entries=len(entries), examples=0, examples_with_ref=0, examples_with_end=0,
                  government_examples=0, government_examples_with_ref=0, government_examples_with_end=0,
                  government_examples_ai=0, sentences_without_source=0, total_bytes=0)
@@ -2067,7 +2233,7 @@ def write_sources(entries, chosen, out_dir):
                        for e in entries[part::SOURCE_PARTS]}
             write(name, json_bytes({'v': 1, 'e': records}))
         write('README.txt', SOURCE_FOOTER.encode('utf-8'))
-    references.check_used()
+    references.check_used(as_of)
     db.close()
     os.replace(out_dir / 'sources.zip.tmp', out_dir / 'sources.zip')
     with (out_dir / 'sources-stats.json').open('w', encoding='utf-8') as f:
@@ -2113,15 +2279,29 @@ def short_tr(txt, n=3):
     return '; '.join(txt.split('; ')[:n])
 
 
+COUNTED = ('entry', 'sense', 'form', 'forms_table', 'example', 'expression', 'government', 'rev', 'fuzzy',
+           'gloss_ai', 'government_none', 'homonym_main', 'frequent_norm')
+
+
+def table_counts(db):
+    """The rows of each table the app reads, of those the database has so far."""
+    have = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    return {t: db.execute('SELECT count(*) FROM %s' % t).fetchone()[0] for t in COUNTED if t in have}
+
+
 def inventory(release):
     root = Path(HERE)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=HERE, text=True).strip()
     dumps = {s['path']: {'sha256': file_sha256(s['abs']), 'size': os.path.getsize(s['abs'])} for s in SOURCES}
-    files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'quotations.tsv', 'reference-lines.tsv',
-                                      'releases.tsv', 'redactions.tsv')]
+    # Not releases.tsv: the build does not read it, and the row of this very release is written after it. As an
+    # input it made the same sources two builds, one before the row and one after.
+    files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'not-examples.tsv', 'quotations.tsv',
+                                      'reference-lines.tsv', 'redactions.tsv', 'retrieved.tsv')]
     files.extend(p for p in map(private_list, ('reference-fixes.tsv', 'recovered-references.tsv')) if p.is_file())
-    if WIKITEXT_REFERENCES.is_file():
-        files.append(WIKITEXT_REFERENCES)
+    # The rules themselves, and the dump the references were read from: a commit names them only when the tree is
+    # clean, and the list of references alone does not say which dump it is of.
+    files.extend(sorted(root.glob('*.py')))
+    files.extend(p for p in (WIKITEXT_REFERENCES, WIKITEXT_DUMP) if p.is_file())
     files.extend(p for p in (root / 'ai').rglob('*') if p.is_file() and '__pycache__' not in p.parts)
     for name in ('examples-quotes.tsv', 'government-quotes.tsv', 'expressions-quotes.tsv'):
         path = quote_path(name)
@@ -2131,11 +2311,11 @@ def inventory(release):
             'files': {str(p.relative_to(root.parent)): file_sha256(p) for p in files}}
 
 
-def build(release=None):
+def build(release=None, as_of=None):
     out_dir = Path(OUT).parent
-    out_dir.mkdir(exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     if not release:
-        build_database(out_dir, None)
+        build_database(out_dir, None, as_of)
         return
     # Failed apply steps and index checks must leave the previous build in place.
     with tempfile.TemporaryDirectory(dir=out_dir) as work:
@@ -2149,13 +2329,16 @@ def build(release=None):
             (stage / name).replace(out_dir / name)
 
 
-def build_database(out_dir, release):
+def build_database(out_dir, release, as_of=None):
+    """`as_of`, the name of a published release, for a development build: the removal lists as that release had
+    them, so that its sources can be built again and packed against its database."""
     t0 = time.time()
     output = str(out_dir / 'dict.sqlite')
     for s in SOURCES:
         s['abs'] = os.path.join(HERE, s['path'])
     src = {s['key']: s for s in SOURCES}
     available = {k: os.path.isfile(s['abs']) for k, s in src.items()}
+    retrieved = read_retrieved()
     if release:
         missing = [s['path'] for s in SOURCES if not available[s['key']]]
         if not WIKITEXT_REFERENCES.is_file():   # the references the extract lost: see wikitext_references.py
@@ -2163,7 +2346,11 @@ def build_database(out_dir, release):
         if missing:
             raise ValueError('missing release inputs: ' + ', '.join(missing))
         inputs = inventory(release)
-    b = Builder(read_removed())
+        undated = [path for path, dump in sorted(inputs['dumps'].items()) if dump['sha256'] not in retrieved]
+        if undated:
+            raise ValueError('retrieved.tsv has no day of retrieval for: ' + ', '.join(undated))
+    removed = read_removed(until=as_of)
+    b = Builder(removed, read_not_examples(until=as_of), bool(as_of) and as_of[:10] <= AS_GIVEN_UNTIL)
     if available['dewikt']:
         log('reading dewiktionary ...')
         b.load_dewikt(src['dewikt']['abs'])
@@ -2173,6 +2360,8 @@ def build_database(out_dir, release):
     if available['ruwikt']:
         log('reading ruwiktionary ...')
         b.load_ruwikt(src['ruwikt']['abs'])
+    if all(available[k] for k in ('dewikt', 'enwikt', 'ruwikt')):
+        b.check_not_examples()
     log('entries:', len(b.entries), '- morphology ...')
     b.finalize_morph()
     log('resolving %d inflected-form links ...' % len(b.links))
@@ -2261,9 +2450,7 @@ def build_database(out_dir, release):
     db.execute("INSERT INTO fuzzy(fuzzy) VALUES('optimize')")
     db.commit()
 
-    counts = {}
-    for t in ('entry', 'sense', 'form', 'forms_table', 'example', 'expression', 'government', 'rev', 'fuzzy'):
-        counts[t] = db.execute('SELECT count(*) FROM %s' % t).fetchone()[0]
+    counts = table_counts(db)
     counts['entry_by_pos'] = dict(db.execute('SELECT pos, count(*) FROM entry GROUP BY pos ORDER BY 2 DESC').fetchall())
     counts['build_stats'] = dict(b.stats)
     counts['forms_table_trimmed_entries'] = trimmed_tables
@@ -2271,8 +2458,9 @@ def build_database(out_dir, release):
     for s in SOURCES:
         if available[s['key']]:
             st = os.stat(s['abs'])
+            digest = inputs['dumps'][s['path']]['sha256'] if release else file_sha256(s['abs'])
             sources.append({'name': s['name'], 'url': s['url'], 'licence': s['licence'],
-                            'retrieved': datetime.date.fromtimestamp(st.st_mtime).isoformat(),
+                            'retrieved': retrieved.get(digest) or datetime.date.fromtimestamp(st.st_mtime).isoformat(),
                             'bytes': st.st_size})
     meta = {'built_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'sources': json.dumps(sources, ensure_ascii=False),
@@ -2304,19 +2492,31 @@ def build_database(out_dir, release):
         if not release and (not step.exists() or
                             (script == 'apply_homonym_order.py' and not step.with_name('homonym-order.tsv').exists())):
             continue
-        subprocess.run([sys.executable, '-I', step, output], check=bool(release))
+        # The model's examples of a preposition or case are taken down by the list of the release that is built.
+        dated = ['--as-of', as_of] if as_of and script == 'apply_ai_data.py' else []
+        subprocess.run([sys.executable, '-I', step, output] + dated, check=bool(release))
+    # The apply steps add rows and tables (the model's patterns and glosses): meta.counts is of the finished database.
+    with closing(sqlite3.connect(output)) as db:
+        counts.update(table_counts(db))
+        db.execute("UPDATE meta SET value = ? WHERE key = 'counts'", (json.dumps(counts, ensure_ascii=False),))
+        db.commit()
+    if available['enwikt'] and not b.as_given:
+        log('audit: the lines of the English extract that are no sentences ...')
+        with closing(readonly(out_dir / 'dict.sqlite')) as db:
+            log('  none of %d is shown, and no request of an editor' % audit_examples(
+                db, english_leftovers(src['enwikt']['abs'])))
     # The model adds government rows after the Wiktionary rows are final.
     log('writing sources ...')
     with closing(readonly(out_dir / 'dict.sqlite')) as db:
         check_removal_tails((t for (t,) in db.execute('SELECT de FROM example UNION ALL SELECT de FROM expression '
                                                       'UNION ALL SELECT example_de FROM government '
-                                                      'WHERE example_de IS NOT NULL')), read_removed())
-    write_sources(entries, chosen, out_dir)
+                                                      'WHERE example_de IS NOT NULL')), removed)
+    write_sources(entries, chosen, out_dir, as_of)
     if release:
         if inventory(release) != inputs:
             raise ValueError('release inputs changed during the build')
         (out_dir / 'inputs.json').write_text(json.dumps(inputs, sort_keys=True, indent=2) + '\n', encoding='utf-8')
-    log('done in %.0f s -> %s (%.1f MB)' % (time.time() - t0, OUT, os.path.getsize(output) / 1e6))
+    log('done in %.0f s -> %s (%.1f MB)' % (time.time() - t0, output, os.path.getsize(output) / 1e6))
 
 
 # ------------------------------------------------------------------ acceptance checks
@@ -2410,10 +2610,15 @@ if __name__ == '__main__':
     mode.add_argument('--release', type=release_name, metavar='YYYY-MM-DD[.N]')
     mode.add_argument('--check', action='store_true')
     mode.add_argument('--check-sources', action='store_true')
+    mode.add_argument('--as-of', type=release_name, metavar='YYYY-MM-DD[.N]',
+                      help='a development build with the removal lists as that release had them')
+    parser.add_argument('--out', type=Path, metavar='DIR', help='the folder to build in and to check, default out/')
     args = parser.parse_args()
+    if args.out:
+        OUT, SOURCE_DIR = str(args.out / 'dict.sqlite'), str(args.out / 'sources')
     if args.check_sources:
         print('Sources PASS', check_sources(OUT, SOURCE_DIR))
     elif args.check:
         check()
     else:
-        build(args.release)
+        build(args.release, args.as_of)

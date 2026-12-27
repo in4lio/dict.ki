@@ -136,6 +136,16 @@ def still_shown(db_path, texts):
         return sorted({(where, text) for where, text in rows if words(text) in removed})
 
 
+def shown_alone(db_path, hashes):
+    """The expressions and headwords of the database that these full hashes name: [(hash, where, text)]. A removal
+    may be of an expression alone. The index has no sentence for it and nothing to take out; the list still takes
+    it out of the dictionary in the next build (build_dict.py, removed.tsv)."""
+    with closing(readonly(db_path)) as db:
+        rows = db.execute("SELECT 'entry ' || entry_id || ', an expression', de FROM expression UNION ALL "
+                          "SELECT 'entry ' || id || ', its headword', lemma FROM entry")
+        return sorted({(sentence_hash(text), where, text) for where, text in rows if sentence_hash(text) in hashes})
+
+
 def redact(archive, old_path, removed, db_path=None, titles_checked=False):
     """removed: the full hashes, read once by the caller. db_path: the release's database, to check the full hash of
     every removal; None only to replay a redaction already checked so (the deploy script). titles_checked: the
@@ -175,12 +185,22 @@ def redact(archive, old_path, removed, db_path=None, titles_checked=False):
         if previous != seen:
             raise ValueError('previous redactions missing from archive')
         unmatched = sorted(requested[k] for k in set(requested) - {h[:16] for h in matched})
+        alone = shown_alone(db_path, set(unmatched)) if db_path and unmatched else []
+        for h, where, text in alone:
+            # Said for each one: the archive that comes out of this run does not take these words anywhere.
+            print('sources_release: removal %s… is no sentence of the index, and the dictionary of this release '
+                  'shows its words: %s: %s. A redaction cannot take them out: an expression leaves the dictionary '
+                  'with the next build, a headword is an entry for a person to decide on' % (h[:16], where, text),
+                  file=sys.stderr)
+        unmatched = sorted(set(unmatched) - {h for h, _, _ in alone})
         if unmatched:
             # A cumulative list holds removals of other releases. A typo in the first 16 digits looks the same.
             print('sources_release: %d removal(s) of the list match no sentence of this release: %s'
                   % (len(unmatched), ', '.join(h[:16] + '…' for h in unmatched)), file=sys.stderr)
         if not matched:
-            raise ValueError('nothing new to redact')
+            raise ValueError('nothing new to redact in the index' + (
+                ': %d removal(s) are of words the dictionary shows outside its examples, see above'
+                % len({h for h, _, _ in alone}) if alone else ''))
         if db_path:
             texts = check_full_hashes(db_path, prior | matched, manifest['db_sha256'])
             # Not an error: the next build takes an expression out with its sentence (removed.tsv), a headword is

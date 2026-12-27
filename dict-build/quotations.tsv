@@ -230,7 +230,7 @@ dae4057410114461fe4451c26713310e9325f0aae5b55532122654a2a43ac9ad	ordinary	-	read
 3db9fbbeae64f56036848972971cb793a248784835de70a399b494994165e393	ordinary	citation	read 2026-12-26: no sign of a quotation
 f402360ec2d90d7f6a6b16e60e45b848d3fe6930b6a242de63b00b2fb61c257f	ordinary	citation	read 2026-12-26: no sign of a quotation
 7013cb7be6e274200524cbea1382ea992934a207796ecc569a05c1d23d8fec13	ordinary	citation	read 2026-12-26: no sign of a quotation
-e98f9dd6195fad21b8a48f7eb8e292aad3ffaebafe4ea9f4f4c94ed6ca01d255	ordinary	quoted	read 2026-12-26: Wiktionary's own sentence
+e98f9dd6195fad21b8a48f7eb8e292aad3ffaebafe4ea9f4f4c94ed6ca01d255	ordinary	named,quoted	read 2026-12-26: Wiktionary's own sentence
 6a1819e49c96ad8d4991474255b7c9e9e55210e26b8f16f0390f9231172e667d	ordinary	-	read 2026-12-26: no sign of a quotation
 3bdd00baa387454a36db0feb64160ef49f3eabc01bd69370bff289a109d5ecd0	ordinary	-	read 2026-12-26: no sign of a quotation
 737c64bf3011ea4fc92b2cb4d4c4c30b1cf594bbd93a3ff892c8602455d0d8b2	ordinary	-	read 2026-12-26: no sign of a quotation
@@ -267,7 +267,7 @@ c7b444c1fff98acf52aefcb66fa23feeb48f1301f1083d0fe8fcd0a03afe8882	ordinary	citati
 430f5047a1f274a8b5dd1de9794f42fafd8b84432edd02a0410154003daf2b87	ordinary	citation	read 2026-12-26: no sign of a quotation
 2730043ef916c9ae35a7c1c38de644dd8fe2b279123e768d36b6d12032044a1b	ordinary	citation	read 2026-12-26: no sign of a quotation
 a9f093248cd043599092ff4feb62fc3c15268c2ddca70c39ab529568b9f59755	ordinary	citation	read 2026-12-26: no sign of a quotation
-36ad4d7185540321f5a038fea95e28956bb81e36c9c428b7c96cb433139fb6bb	ordinary	citation,open,quoted	read 2026-12-26: Wiktionary's own sentence
+36ad4d7185540321f5a038fea95e28956bb81e36c9c428b7c96cb433139fb6bb	ordinary	citation,named,open,quoted	read 2026-12-26: Wiktionary's own sentence
 c7e47b042ef3cacb9cfcd2fd5d47a285a2ee3dc6a6e3ae039f603b9826ab4e23	ordinary	-	read 2026-12-26: no sign of a quotation
 27d1e04aa726df63c709b728d51ab6bc46e46b18e961a3ab5557aecaabdbe83b	ordinary	-	read 2026-12-26: no sign of a quotation
 e174a4b58e60601f578a8f4b161a93a0bdff62b0d996e391eab27e635ca56495	ordinary	-	read 2026-12-26: no sign of a quotation
@@ -483,7 +483,7 @@ a90d9f328e138f29708a38ca26d4fe9042d177f722ae9d774f29134ce8f7e3ae	ordinary	-	read
 e57cbc93d8a0609a64a2a99fd1f37631602e6acb39e492f266c88ec4f5547a1a	ordinary	citation	read 2026-12-26: no sign of a quotation
 42bc93bc5ab00872844ae0e974f07cdbb9039f1d564ba70748170d213fd6cd78	ordinary	citation	read 2026-12-26: no sign of a quotation
 50da017674dbebcc2c877988b91555264cdd49841ffa574077b60c035eff96e8	ordinary	citation,literary	read 2026-12-26: Wiktionary's own sentence
-242ca5087bbd44133d46d9f12440fd3632dd9936247acf80ca3e509854465f62	ordinary	-	read 2026-12-26: no sign of a quotation
+242ca5087bbd44133d46d9f12440fd3632dd9936247acf80ca3e509854465f62	ordinary	named	read 2026-12-26: no sign of a quotation
 0e710978b10256b7a3b98a11b6a726c062d03de6931ddbc7b6fdf0b0424015bf	ordinary	-	read 2026-12-26: no sign of a quotation
 c5b4f5a3df37efd2620d8d05b4ca29d659ba896a405d8c9717a1771258f8d63c	ordinary	-	read 2026-12-26: no sign of a quotation
 754b601543bccc05e4f92b9b8984bbdd98a95b7dfffd17afe4c84994e7cc5ce7	ordinary	citation	read 2026-12-26: no sign of a quotation
@@ -877,7 +877,7 @@ c0aa88b39c427de70b0c4950303cb81d11e3c42f6b8754c2f83a910af7764895	ordinary	inside
 9228d28ec899499324ed96531b4c13659acb93eb6164e82d7a2794b5638e1402	ordinary	named	read 2026-12-26: a word, idiom or proverb
 fe701c980bf3affc6f4174e85f78dc4426b804e2f807118085b85e005e9b3dd3	ordinary	named	read 2026-12-26: a word, idiom or proverb
 c18a0cb9d6c3858d55b06b60e3b78e904c166115a1306c699eb1ba34783129e0	ordinary	citation,end	read 2026-12-26: a word, idiom or proverb
-7112485d1a70e97508894a2122407d494bdedabc2708e3f5254e76c22da6be0f	ordinary	named	read 2026-12-26: a word, idiom or proverb
+7112485d1a70e97508894a2122407d494bdedabc2708e3f5254e76c22da6be0f	ordinary	named,saying	read 2026-12-26: a word, idiom or proverb
 59bd61d91f66fb0440c054e481e6769191c502123b06e5ff0268e6c473475142	ordinary	named	read 2026-12-26: a word, idiom or proverb
 9b6dbb2635c85a0312e0a6420bb63946d6cad324483f7fd3bd360565f8afeecb	quotation	inside	Das Lied von der Glocke
 1f0ec849ce0bf0a9b4151a689813060dd1f154c0b22bbd4fb6d1189497179c84	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -913,8 +913,8 @@ d7bf07d171d39df0314ac244509a4533b1c66713ed59cd20b5c1ecc4cdb8938f	quotation	named
 1b91aba454fcab1582f726dd5260cb8a0f7999e2d9b044d7baa446c6139e673a	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 d4a20b75a06386fcae57d2c4f8193a524b23684d792f5d611102750eb247f45d	ordinary	named	read 2026-12-26: a word, idiom or proverb
 4a6cd36e2141c37b5e68d55042d5b88f98555f6cbf587c5f99326be63d1876ae	ordinary	named	read 2026-12-26: a word, idiom or proverb
-a2d023968ca7aa81acfbb24d139e63634171fbf9953154559a2341697d0f0d40	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-e4da147a63a7afc9b7d8afdf0fd26cb3392c7eb6adb7991eb0b98b2b7afdc4ec	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+a2d023968ca7aa81acfbb24d139e63634171fbf9953154559a2341697d0f0d40	ordinary	inside,named	read 2026-12-26: a word, idiom or proverb
+e4da147a63a7afc9b7d8afdf0fd26cb3392c7eb6adb7991eb0b98b2b7afdc4ec	ordinary	inside,named	read 2026-12-26: a word, idiom or proverb
 7e78268fcc53c4073893ac3a419f6e3d4dac843d49b3016c20a08585aee5d0da	ordinary	named	read 2026-12-26: a word, idiom or proverb
 d43c26e2c9c09acb6ec7d27f9a8bd68978e6a520a8c0592b2cd0ad650339a231	quotation	inside	Bible, Matthew 5:13
 cd42551532f0322833987a402680196ee0e03a8e822c9db07e391d708687515b	ordinary	end	read 2026-12-26: a word, idiom or proverb
@@ -963,7 +963,7 @@ d7458c401c4126c35caf93558a3470dc048f4722cb1928b9ef4a239e5fd79739	ordinary	citati
 7fd616e6cb6dd257bd86c9798b70e5b77993339634198761ff654631ec05938c	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 5f2f6fdf4d6a297cc417b6a516d7a8fc16abb988fdcbb6ff8853bf426b2bceb6	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 da0620a61d070fe545d0deed602e228620a04f92b5c89ad7c74dddb9aaaef79b	ordinary	citation	read 2026-12-26: a word, idiom or proverb
-9fd0ff2b649efd6547908745a86fb25f8bea2a2a8634b843cee27fa7e5de4ae5	ordinary	named	read 2026-12-26: a word, idiom or proverb
+9fd0ff2b649efd6547908745a86fb25f8bea2a2a8634b843cee27fa7e5de4ae5	ordinary	named,saying	read 2026-12-26: a word, idiom or proverb
 7baa09668d6e8e9841207b5602ffbca0ff4df39fac969b201ee11eff81d92182	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 c7824a3c6cb4a4c5be8af35347324a6e4afdcc406c52de10780a989b6bf82780	ordinary	named	read 2026-12-26: a word, idiom or proverb
 4790293717adc032a188a03a4cc41c55b9c774ee499a399bedbdc81c1b80ec66	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -979,7 +979,7 @@ f89bf9b58a59da40ee790749a1713e2cc64a429ee69765a93dd96670b933a45b	ordinary	named	
 342a0a4d23b3f0feffd7ead0b8b949263bdf80f0e9800d92553789febb934696	ordinary	named	read 2026-12-26: a word, idiom or proverb
 8463bdaeedace660ada6d18369aaee4da764a3578c4307b4b2e9ea3d17bb4d6e	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 6bf9d2446a500be5f9a0a14a53a2e55ca90c3d1e2a34c8c09007b0a91e812a7b	ordinary	citation	read 2026-12-26: a word, idiom or proverb
-5ef0b08de1c6b36d9f2b5a8fdc03bd71d41aebe28ef60088fe4e5d8928154a59	ordinary	citation	read 2026-12-26: a word, idiom or proverb
+5ef0b08de1c6b36d9f2b5a8fdc03bd71d41aebe28ef60088fe4e5d8928154a59	ordinary	citation,named	read 2026-12-26: a word, idiom or proverb
 03552f45d48cae883fdd43b8b922eb1bdb68d704c49a4130ca52469199166ab7	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 6db09f1f740644d7eca112feb1f5bda4dfdd7503103135bc3dba1b3aeb1169ca	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 44b82149e466b3666b389644320d9146b2c2a08fddfe64ad996e0093349e2cf4	ordinary	citation	read 2026-12-26: a word, idiom or proverb
@@ -988,17 +988,17 @@ f89bf9b58a59da40ee790749a1713e2cc64a429ee69765a93dd96670b933a45b	ordinary	named	
 79dfdb7b903a17bbc7b681c96368532b5205df338972c2684beb95c434d8e5be	ordinary	named	read 2026-12-26: a word, idiom or proverb
 abb007e0c4ed4717472c84356573bf6123b1f6c5718251ef1023edd7ea059925	ordinary	named	read 2026-12-26: a word, idiom or proverb
 6ac18dab6701230222f39717094ac381783685c0eae827bd4bf9f457a4de69d9	quotation	inside	a politician's saying
-e2eeee083f61f89b7f20571f874e5fd10a9a79d44585fdc9308b79b48234dca7	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-8ffc7f60cc3ceffed3625342ff1fc65ef2c82aa88641b1d8be8bd62b8d927bec	ordinary	citation	read 2026-12-26: a word, idiom or proverb
-86b77deaeff6ca1c4822e5a9dbe3c904b50e7ef944673a7ad2be2fd7a95417b2	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+e2eeee083f61f89b7f20571f874e5fd10a9a79d44585fdc9308b79b48234dca7	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
+8ffc7f60cc3ceffed3625342ff1fc65ef2c82aa88641b1d8be8bd62b8d927bec	ordinary	citation,saying	read 2026-12-26: a word, idiom or proverb
+86b77deaeff6ca1c4822e5a9dbe3c904b50e7ef944673a7ad2be2fd7a95417b2	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 c4c776df141e71159a2fe677e697fec8def120811ba8565ebac30d71a2458fce	ordinary	named	read 2026-12-26: a word, idiom or proverb
 29a7b4b510bc0ab411cda7a32f93a3bd3cd132c1fa1a18eb1d3f28bbf189f6fb	ordinary	citation	read 2026-12-26: a word, idiom or proverb
-9489926381cb1cfd9126d13912521cde3abd7a890d9aa5650450f66e8a5c20d0	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+9489926381cb1cfd9126d13912521cde3abd7a890d9aa5650450f66e8a5c20d0	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 9b52cbd4d5d4b9697421a6822c9c91c7e05ea654bd4a9c5de3fc1b3a42cf8609	quotation	named	hit song, 1920s
 ac40665545d35378fbee8a296d6885cc6d79ab53e23e2228806547a8245de3d1	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 1de8d97f1e121b6e2ce03cbdbe27b7449bac6bac06f3a09867d22db4b856de6c	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-ad8de432136335b3b41502af9e07f8f822739e3cae5681d6152113e492836deb	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-b4e9f4e41fdf0d3c046bccac70dd81eb06aecd26e677242f2cebe4b82ed55048	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+ad8de432136335b3b41502af9e07f8f822739e3cae5681d6152113e492836deb	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
+b4e9f4e41fdf0d3c046bccac70dd81eb06aecd26e677242f2cebe4b82ed55048	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 a158da387b7f7b4e1fc04bd5a4b19819b7e8dddc200befd1f56a0ecc5020ecdd	ordinary	named	read 2026-12-26: a word, idiom or proverb
 29d027c1f53bdeb042c6cf0441e19f1a6360ab934980fc1ae2d725e3ef3dabb8	ordinary	named	read 2026-12-26: a word, idiom or proverb
 0198d07358a6551ed1a7d09e34a39c0c67bd6c5b67f66c94271114aefd090272	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -1007,7 +1007,7 @@ a158da387b7f7b4e1fc04bd5a4b19819b7e8dddc200befd1f56a0ecc5020ecdd	ordinary	named	
 a082b8ab6757847dc75641c485bbd34e929d38ead0fbc6df205a101b4912f0ce	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 bc175d8b1d365403e19a566bd8004a22966a06c01dc6c4d1b63ca57c2f6bee1d	ordinary	named	read 2026-12-26: a word, idiom or proverb
 e4890224dc6c0ec378eac663e43a87d9749eca91cbb4dd0982696939c4e3e514	ordinary	citation,named	read 2026-12-26: a word, idiom or proverb
-0231ae9cd76b864d26463592f9a422aa4af39b3e09053629ea2e2dcf20aa72b3	ordinary	named	read 2026-12-26: a word, idiom or proverb
+0231ae9cd76b864d26463592f9a422aa4af39b3e09053629ea2e2dcf20aa72b3	ordinary	named,saying	read 2026-12-26: a word, idiom or proverb
 715a8c3441ecd189fe02b08dc7b82f92490d2189637c52ed074fa049d8da61bc	ordinary	named	read 2026-12-26: a word, idiom or proverb
 bcf14ec41d2b7b6a6d243f6ac8381753a4383ea6bc35a8edede8da8c7de4a040	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 69b61895422f5fe12afec39b1d30369d95b7caf4f59511b33651763fc2be2d34	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -1019,7 +1019,7 @@ d74031b1fb1a1dfc6370e59f72637fa74766d85074f0786ae381db3d9f834093	ordinary	citati
 17eeb53c3231ddbb403f345d6ed659bf4fa8778f3b478638592910eb359a561b	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 386140a59bb48b73f05fb74ccd01069bf708207dda06f1bbb486f1fae55dd5ed	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 52ca8388cabe0ff0c73fd3bc40374fe27c379e3623d9fe2771e641e95a0024b3	ordinary	citation	read 2026-12-26: a word, idiom or proverb
-069d4aebea4cd720fb7ee3e70679092d76463a704a2a5f1703ee5a2c86db0574	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+069d4aebea4cd720fb7ee3e70679092d76463a704a2a5f1703ee5a2c86db0574	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 565b709946e8d51ab442d7c19591aca646938f127e086bfd0b27f8ca6237da3c	ordinary	named	read 2026-12-26: a word, idiom or proverb
 4f67b64e4119dc1b51b70456d259c25cb0ede9e6270f27ff35f32559f75052c5	ordinary	named	read 2026-12-26: a word, idiom or proverb
 10edc6b3a1b45d312aa5472b866e3a3045f77f1cb37f597195f28542412155cf	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -1046,18 +1046,18 @@ d5279ef1bd5dbc5604d56a1807dbfb97e6723726def33c557dcc0382a965f7b8	ordinary	citati
 4ddcdbf7d999c29e57c2f8862ab6f601c4ca93f8fbef7393706a736c2b8a6d39	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 2ec97ff87bfecdf38d4d1855c0a19a8a8e376a2101d1265dd56bb248d66216fe	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 d3f3d1ceccc27c77cec16cc64a8233f03c1977be7d065c448d441a59c0397580	ordinary	named	read 2026-12-26: a word, idiom or proverb
-8e1e9f217dcd030329e8abe06885836b3d3a0b599bb8fd316afd52dae14ed3f9	ordinary	named	read 2026-12-26: a word, idiom or proverb
+8e1e9f217dcd030329e8abe06885836b3d3a0b599bb8fd316afd52dae14ed3f9	ordinary	named,origin	read 2026-12-26: a word, idiom or proverb
 a6f05c6022db9596d5c84b4e1a186a74272e27685c5eb14e1364027a83cda5f8	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 7a35de6e97b1bf355d3e5e714678cee49466a3857031d4f358906806248d84f8	ordinary	named	read 2026-12-26: a word, idiom or proverb
 0eb449ccd2584de9bdfab5869377e4e21123c2aa5dead9a29360cf982ca95644	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 c8b6cbb16cf6273f0f53095d077988dac099b7767dbdbfa7b1b3b1f1409e7111	ordinary	named	read 2026-12-26: a word, idiom or proverb
 9176c7f402c434e2308b6ce10f3c7b7b1357f9dc8ebdffadd75835faf821da39	ordinary	citation	read 2026-12-26: a word, idiom or proverb
-52cc39496e3026bed99781b363aa0c6118f3c072225d3329a8513361ddee2c94	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+52cc39496e3026bed99781b363aa0c6118f3c072225d3329a8513361ddee2c94	ordinary	inside,origin,saying	read 2026-12-26: a word, idiom or proverb
 38aa8cc2f232e07bc9719c04e662d331cf3550fc16c355b27a0d48fd194bdc4e	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 3c8df2a69f0e4c164d0e5179e4b1e09ee7c180f65fc345e8c621a405a9b21ddb	quotation	inside	An die Freunde, a poem
 abcc848b68fd7ee966e343f02f242ce06e912dcd338174699c9f810392ee6179	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 0a52e681cf516647364d55bfb58a61ea03eb969bc54f3b767d33e9b6139a8c6f	quotation	inside	Bible, Matthew 20:16
-a291820da0aaa9670645d7d42777df22dc551a44b84858ba485d94547705b189	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+a291820da0aaa9670645d7d42777df22dc551a44b84858ba485d94547705b189	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 f4c06784c6ec6a682ac2a5e3b249681c385c5acde34ca54d0965e4cf8ad5dfa0	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 0a17f3a8d36bfff9d368800e06a11b89ce66baca70107203c00ebeebd392c3df	ordinary	named	read 2026-12-26: a word, idiom or proverb
 80d7a3625073f2b2649d2472d2e33f5eaaa4b19fac6c6edbff797a882b3e8bd2	ordinary	named	read 2026-12-26: a word, idiom or proverb
@@ -1066,7 +1066,7 @@ f4c06784c6ec6a682ac2a5e3b249681c385c5acde34ca54d0965e4cf8ad5dfa0	ordinary	citati
 fc558bf23d13a48d0f7ea7d0b0d0f212ac3b124e65813b4b5da487daed1732df	quotation	inside,named	Das Lied von der Glocke
 92edb65135d713527951ca6df5711c06544b28866c6559faf3d56b3dee4009ba	quotation	inside	Bible, Matthew 19:24
 975d067f71a0e42d8a7675985a1b9980371ab599cec286c5f9d2a0b983abd41b	ordinary	named	read 2026-12-26: a word, idiom or proverb
-218ea11561cfa153678a06a6c956c73fd77464e33516a7d5bd9a40b57bfefb60	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+218ea11561cfa153678a06a6c956c73fd77464e33516a7d5bd9a40b57bfefb60	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 d74b7257a15b9e61a781849ef142f537bbb44fd260501bbb53ef648452700b89	ordinary	citation,named	read 2026-12-26: a word, idiom or proverb
 62f972ce6c9a8a84e47d6da64fea70e4306d513d1993b8b7b5d3aec266c9aac8	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 b299e24f15f61bab4de0f31017939ceafa87eddd11973618760023f77ca42fd5	ordinary	citation	read 2026-12-26: a word, idiom or proverb
@@ -1075,9 +1075,9 @@ b299e24f15f61bab4de0f31017939ceafa87eddd11973618760023f77ca42fd5	ordinary	citati
 45c57b5304944db0ba47503b52f9c336a21cb65ba86e66a851712d99f44951be	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 d326b5c0f56c6433d90de915bce4b18b0fa71da6a157a846ecb33cea2c767f08	ordinary	named	read 2026-12-26: a word, idiom or proverb
 079bca9f2531d94b23ddbcd2a80991d10922737954d48662768dbe14e66e8408	ordinary	named	read 2026-12-26: a word, idiom or proverb
-6957e9e57ca08c73aba49964e5c6d4b0b465ff3a1c5f6dd8d33d74b6c537a06f	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+6957e9e57ca08c73aba49964e5c6d4b0b465ff3a1c5f6dd8d33d74b6c537a06f	ordinary	inside,origin,saying	read 2026-12-26: a word, idiom or proverb
 654ddf502992b126a9be7c659cef95583bdb45a063d0d3aefb011bd0397bc607	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-1d1ddca60b5b6c412209e93a0592379af0dabba8baf503f3f27846e5d4cf1f99	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+1d1ddca60b5b6c412209e93a0592379af0dabba8baf503f3f27846e5d4cf1f99	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 b12396a232bcb37b70b9af1a0f5bcdf5897524bdcbc039671802048acf3746c7	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 24e33fa82242d8a07d1efe3f401b8411121f543b93a84bd3d12eb6eac17fe6f3	ordinary	end	read 2026-12-26: a word, idiom or proverb
 9d92ba70eb3448fc7e95101aa2cf592bed62fe29bdaa7e6c75c188436a9c365c	ordinary	citation	read 2026-12-26: a word, idiom or proverb
@@ -1087,18 +1087,18 @@ c1fa4a62f0684ae4fd3530b0313eb11e5f05ceb5551a219efd95079c1c35864c	ordinary	named	
 95d7d6dac41ff27bff8a381b1d0767afb2f2ae85dbd2b2b9bfb09090b70a5284	ordinary	named	read 2026-12-26: a word, idiom or proverb
 7cae1417eec75b3232d863800e8d9f4497ff9b5d9ca1a681a598c8e5f9bbafd4	ordinary	named	read 2026-12-26: a word, idiom or proverb
 fcceb5a594f32210b287c104a2c1e7b47a10a4c7abb706f74f5fdf86b9fa1bea	ordinary	named	read 2026-12-26: a word, idiom or proverb
-f492abffafe4ff5a4e1d9c2899141a97975482053f8b53b4e9eaa23d53e1cc5d	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+f492abffafe4ff5a4e1d9c2899141a97975482053f8b53b4e9eaa23d53e1cc5d	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 20df0946f33464e0d744077b4bcba03b5a93c7e50eda2795670c43bfdd2159c5	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-2becd6b9dbdbcc3882d8374d931655e78177112ea021848310ddcfaa7888af5f	ordinary	named	read 2026-12-26: a word, idiom or proverb
+2becd6b9dbdbcc3882d8374d931655e78177112ea021848310ddcfaa7888af5f	ordinary	named,saying	read 2026-12-26: a word, idiom or proverb
 629108ddde85e237253f98509a8694fe6d1fb392ba932b656a12af762ce1995f	ordinary	citation,named	read 2026-12-26: a word, idiom or proverb
 68ebddad4e7c2e13dde611893953938c1a36029da1378b14c11d586807b00632	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 bfce88e4293189db8c3de0a94c76086fbe1a1524da1804b4160a1ae89d33c1f9	ordinary	named	read 2026-12-26: a word, idiom or proverb
-f4f4e5387a58c4d449a65709a3d1ed3d3cb5f78a23e5ba723e5fcd6b10a3cf65	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+f4f4e5387a58c4d449a65709a3d1ed3d3cb5f78a23e5ba723e5fcd6b10a3cf65	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 ba5b201bac17cbb8bd0ee7860fa6150ec952f68a49f713fe57a06d7ad5a6865c	ordinary	named	read 2026-12-26: a word, idiom or proverb
 33be1f819c6ee7ac7c8e52337b127a32074ba44c25f7117a597545dbd5be14b7	ordinary	named	read 2026-12-26: a word, idiom or proverb
-507eefab6e6e8eb0ad45a02020e3df0db4854d7f1121fe8f867645fb0c69756c	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+507eefab6e6e8eb0ad45a02020e3df0db4854d7f1121fe8f867645fb0c69756c	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 ac67589d94c2bb1fd549070243fa4cfbfd8e1008f00bdd32bcb10a8834874034	quotation	inside	a poet's rhyme
-2c59dea363d79266b0b0a4012e79acf6cc3cc62683f019c8e156b74f77d59feb	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+2c59dea363d79266b0b0a4012e79acf6cc3cc62683f019c8e156b74f77d59feb	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 e8c07dae6db50699779a74c88a3f00d8ae921f4cff633a161939adfc7cf626d5	quotation	inside	TV advertising catchphrase
 857a454b1dddb844eba1bd6018ca7c142244f83ad900edcd929f843b33596eee	quotation	inside	TV advertising catchphrase
 5d85155de47d3f183205e1f8d298010392c6df19264fd281e8ad1cf9a3d1c16f	ordinary	citation	read 2026-12-26: a word, idiom or proverb
@@ -1109,7 +1109,7 @@ a357209025f99696709109a7d013b8bc90a0075306b9da069c37ffb7cad0e4d4	ordinary	citati
 7b247b6cd0f16804bd664bd9f4bb20528cd89ae4b7c1d4a9afd7cbc6be8d3d23	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 f452609a7b438149b1245d145464a10de58fa900df6e8791dfdf9b7bc6c4bbe7	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 49a42a269e37d035c9a3b4b0bde09acad21b35a0b9548053e0db12aaa14d7a31	ordinary	named	read 2026-12-26: a word, idiom or proverb
-ccd3a74380f5d33e897527550accbec3b3fadb9bfd8980d782dac8bb16931476	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+ccd3a74380f5d33e897527550accbec3b3fadb9bfd8980d782dac8bb16931476	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 ed6442ad03d4a91b74a482655d21fc83db2cef5f85b2ea3e2f88657f072d54de	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 1ae1b4ee80cd6cfdd1c611db41573496afe1bbe6d6d9d9f8b2e3594d37e0bf04	ordinary	named	read 2026-12-26: a word, idiom or proverb
 3c1e272e4b7948e599c0ff4b7ea40f55e13f1908a365c76d2a95da004cdc3ec5	ordinary	inside	read 2026-12-26: a word, idiom or proverb
@@ -1129,10 +1129,10 @@ e435c7d13c5e0cdf1483eedc6888d26f32dc67f8790c816256bdf557f396b919	ordinary	inside
 cb4e522fa4f156d0ad8690364c156411305ae5c6ebbec9b1e22e97099a052038	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 8cad4a8313b8a22834f79ad6aa1296a00ae3f24a7bc106c8014e5a104eaa31f8	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 867968e3123c6499a78e59af5a6ea8151e10a01ccdcd89e242ec65cbddb28342	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-9909b02c8d502601e6c37363cae37d4671ab4f5c4640f4cbe123e08fcaceed67	ordinary	named	read 2026-12-26: a word, idiom or proverb
+9909b02c8d502601e6c37363cae37d4671ab4f5c4640f4cbe123e08fcaceed67	ordinary	named,saying	read 2026-12-26: a word, idiom or proverb
 2bd315f382cc04c225e82a5e7d58df2e3939c99e771be1ccb161959eabb1bbed	quotation	named	student song
 ae58ee5aa294cf2843eaca96eef8cf25510c83f651b0a4507e283e9ce58d7115	ordinary	named	read 2026-12-26: a word, idiom or proverb
-33c6297be1150741e7e3e1bc4d936152131315d9a63517a1ad019433ca08329b	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+33c6297be1150741e7e3e1bc4d936152131315d9a63517a1ad019433ca08329b	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 710152a4c0a56423c802b462f87d5fe750380a91e0fcfb01b9c364c36c22732e	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 4837b1efbc8b47a7ec5298b63f74462ddca1233385057181f4dd85e4f7d84102	ordinary	citation	read 2026-12-26: a word, idiom or proverb
 c74aa8fa5a74e688d72413ce33aec3513bb9e4a5c8e2376298d2d42ccfaa43c6	ordinary	inside	read 2026-12-26: a word, idiom or proverb
@@ -1140,16 +1140,16 @@ c74aa8fa5a74e688d72413ce33aec3513bb9e4a5c8e2376298d2d42ccfaa43c6	ordinary	inside
 6382ba5fbfa6f6a841e3eadddb663ef9d60a68b1a8dc1890fd21076aa386966d	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 2e27f60cb8866f7e1bb4e2686d1450c5290f94d582f5ae624cc06fc25693bf62	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 ae4cb25f9aa4641f76fd96a7650b0ecf28a642571d67e44657293e585839976d	quotation	inside	a politician's saying
-b7e3b46ecb4d0c8c2044e674782e944d73af5866c2a4502265021530b62428db	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-8156581d6815e059de2812cb7dfc14b54a3a411692566ff09d6469dd0eb5a552	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+b7e3b46ecb4d0c8c2044e674782e944d73af5866c2a4502265021530b62428db	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
+8156581d6815e059de2812cb7dfc14b54a3a411692566ff09d6469dd0eb5a552	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 7583b409a841b96afdeccae32ed533124a2d8af56fbd8bab84bcda09d012a273	quotation	inside	Bible, Matthew 26:52
 907261911eb3df0519a478d908944cfb7131bba6b5bc5bbc84fb8c15a9b299a9	quotation	inside	Bible, Matthew 26:52
 c6f3bae2ed2ae8d2dff42da86196d6ed76adc4bdc0074907e9e9b0dcb21cbfde	ordinary	inside	read 2026-12-26: a word, idiom or proverb
-0e570adcabc9e984a0c91e54c81fc2148407b2c548bf78ce2ed9425b5e69515d	ordinary	citation,inside,named	read 2026-12-26: a word, idiom or proverb
+0e570adcabc9e984a0c91e54c81fc2148407b2c548bf78ce2ed9425b5e69515d	ordinary	citation,inside,named,origin,saying	read 2026-12-26: a word, idiom or proverb
 e0b624749f99fbfdf1f5ad09886056dbab48397f04bf4c39fb619367fd927cdd	ordinary	end	read 2026-12-26: a word, idiom or proverb
 c30be187f8e02136ccd85a061db7f6d5f025b600d1b1a64b58c7549ff7963a32	ordinary	end	read 2026-12-26: a word, idiom or proverb
 8eb0d3c1bab542584dd592d3a645d375a32209185dacfbbd340000c8434c55b4	ordinary	citation	read 2026-12-26: a word, idiom or proverb
-bf05a4d03c91ee26efe4c2c5e727f10d88ed3819ff15c692bb9e5ed16b5dbb94	ordinary	inside	read 2026-12-26: a word, idiom or proverb
+bf05a4d03c91ee26efe4c2c5e727f10d88ed3819ff15c692bb9e5ed16b5dbb94	ordinary	inside,saying	read 2026-12-26: a word, idiom or proverb
 c92fbe8f6d40a14085040c236ea56d00e8c47cfc8a463c4af02b5ab48062119c	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 2508f48ac1bcd7984878774f9281085b1813d16ba4e55f353e537152393baed3	ordinary	inside	read 2026-12-26: a word, idiom or proverb
 f50410f9c9f6498b76e4505de70110fdc7e9d55a5b63fa99d94db888c833ad30	ordinary	inside	read 2026-12-26: a word, idiom or proverb
@@ -1188,7 +1188,7 @@ f2ca3351bcbfde64e0a1f5cf175d250033794dfaa1124af12deaf534d113a809	quotation	-	Bib
 4d07c4d619a9c1909f9a36d081ace47512ec749dfdc1cdbf19f1ae3188d22f8a	ordinary	person	read 2026-12-26: a word, idiom or proverb
 8497c08d209327195aa2c2fef5d0baca2770f40844db3c2a6fbb027c8ee16db9	quotation	variant	Bible, Matthew 24:28, a variant
 4f87b00ee346255f3c3aa3cae827e2943734e4b11778211d095ba8463b1482a3	ordinary	initials	read 2026-12-26: Wiktionary's own sentence
-94c7cb8b7ccc7a40f9d375792a8b47041806d23621f9d6cfe7db39e9185367f9	ordinary	variant	read 2026-12-26: an idiom, not the verse's own words
+94c7cb8b7ccc7a40f9d375792a8b47041806d23621f9d6cfe7db39e9185367f9	ordinary	origin,variant	read 2026-12-26: an idiom, not the verse's own words
 5feaae8ef7dc62314395f51f6982c53833794c47cb60c9e592e8b57e502cbdc3	quotation	-	Soviet constitution of 1936, Article 12 (Astra, round 7)
 ef0338094c7b11c27562fb64098fe1b17a8707debaabdaae0dd86cb8efe035bf	quotation	-	Matthew 4:4 (Astra, round 7)
 df6c3a58f5ee2c9a309af2d5bc550cc2fd817ceaf7cb7e046a8c3cfeebe0cfbc	quotation	-	Matthew 4:4, a variant (Astra, round 7)
@@ -1216,3 +1216,518 @@ d661ce564ace231f94aca05334a45144045d01c5083c9c3ff5201086363bd0d9	quotation	-	a p
 8bba07f35b188f8c312f2bf342944c1e944642806204a460a32255e00685f9d0	quotation	-	a king's marginal note of 1740 (Astra, round 8)
 68d74ba9f6663ef8710d5600d2e27b6e3ef389e93b3f92441b7b0501e8d44520	quotation	variant	Bible, Luke 22:42, a variant (round 8)
 9dc6d5b9e989770cfadc823a29b9b1c13fd822731a3b60bb114778e68a65edff	quotation	variant	a king's marginal note of 1740, the idiom made of it (round 8)
+34e4f6392a70b93cb7266222450c392148db035aad7bb8863e32cfa7c81c18a8	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+411b0050fd51a8a514b6557994d4306bb898bb156c650f59e445905ae1c0bd84	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+c7a338dcc08c9f9b56f22975a1a4aecc07f48b2e00ef669c9a9146c40c507485	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+6895c6b16246bac1c841ca7cce389bef4bf31b6ebbe65883f80d626d438c92d4	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+2683177f94329c7d2777635e13614534544b9cd55bbd8bf254c1e7623c57f6d6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f02aea3c834a80be433d1c6cdb49e57b66ada535223c6058e6363c8f35a8771e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8f304a94a6444c288df6a8fdcba2a72447c5310c83a82709dc37de63d8140a33	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a642ce3f9f2d66052dea10f5b58da45831749ce68ffc36922fcf457df1038f60	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+bb694251ff376b97503c0163a4804608c514ff8012919ab84945002620189546	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b121ced77c33ba80ea07591cf896fc392b442b22fabf456f52b806390607295b	ordinary	named	read 2026-12-26: a historical slogan, in dictionaries as such; nobody's protected text
+04e38c2f52c21fc7bac6f3312f38fce1a39360efda8ff9aaa3bf90ce7b75383d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b3c3d5159d24d05f3dd6964de761788cc9165c48fd2d6356bdf5384e3d6d785f	quotation	origin,saying	a bon mot; its page names the writer who coined it, who died in 1960 (round 10)
+4bf040a9151a99393a4d2f3b3e403685e38628d225d3c31fb8ae79a004b25d8b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+27ee5f505ea1a4dd671ad93b4e4aad4cc51a477608f3aba83b890c6a632e9b1a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+892244dc63e7591a45d83c58f3914eaa5fa06761555d433aac8dfeb08fa8d433	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+600bc672cc84eb3a447bf969920e596c39b09b6403db223fcc0e8f4c1721c16c	ordinary	saying	read 2026-12-26: a jocular saying, no author known
+ae9a03ea4742d1c22c4df56a477c26937df004f53d7c7761a22c94159650c7cb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d8bd98f37374025ce30bc50b579944c7d570c90af7e38af86ca11506f99fa55c	quotation	named,noted,saying	an advertising slogan, the German page says so (Astra, round 9)
+51df4291cb6566985467204bbc83fc28b031ff58b8b5c3706a701dbeec08a32d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ddb9a63992ed6e2ce8831349e1e1304f22e99d19441d9acecda244db8a1ba74e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5d9c7eb44768ffbfab1d1de2337b3afa7a28e3cf5554c558a3834219da1b4940	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+09a2962d01ff0ac6babf93ae3fb99af57da8c342797b168065c073439fcdca40	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4f919e5f3536d99816f1e3da9efdc9cecb531e2fd7b4dc86cfc53a81adf7f9bc	ordinary	saying	read 2026-12-26: an established proverb of the 19th century
+855c628c8b9f906fe0b79c66b0396a9e03ab84ead66cf3634bf21f7c6b9707c2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+2f4ea2130d5a9106b9e9e7855acb000071e8332651f15b647c900fcc0bfe407a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+eddc1bdb30b7df810e576860dfc486c1d6b5ca7e18263a2ab1bf4e96292a72ca	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4afef395683f80c429c6029ca921ae88d8e1736456a5b27a6b652c44f9fc95d6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b3b2ad554c53b847c151a5cfdafc88f80d2248b81941266f5fabea35a611a7dc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+50ac0526423db4f1c666a9438f1b0132941eaf2981327c857c746213f91876e9	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9b2a16f3841c7688acea185a2a3a892e235bd4c2fc7bd5f30a1a2dcee101ba02	ordinary	named	read 2026-12-26: the title of a novel, used as a set phrase; a title, not a passage of the work
+43359b0ca8c9f40a75a954b539aea0fe78c37a7bf671d9e7f027451d52033d69	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+91f96a2bf86b6ecfed5d20b7009a1b621205d99f5712e209e98e7717a2812e95	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9a6b9b385c35b7ce28b57479e1f4315b705173d4935cc07ddb101993c4f9cd27	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ea29f1830e5f58bb316d0b319bd80fc64f38a5814ae6a5df82a9cda652745feb	ordinary	noted	read 2026-12-26: an idiom in general use; the note beside it says where the image comes from
+ad144dad38648ab05f46d17d9c3d3c9dfad98b95097ffe7e606acc629bb99517	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+77423c3697f7ce19064a3f0ae29dec5da0c84cde47753f4cd7f5a1626147119d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+cc7078d54070a7e9672e33b4447e63253a5198a64d9200ecde5a255b49e69c77	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+10e6fea2d9e5aa838ab502a088dd7fd44f6122ad20f7087e215ead640dfbd1d6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ef225ef786ed2f38c54a0f38be4aec74c0d501f1d9b91a259082c75fe88f9222	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+3c756fd3c8743dc1c83a7899f02dab01f205340943e413e0726abc14d7d5caea	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+facaff87f121f3742ca230a39c0b79c5e608a88afca5e55a28a2b968a3326520	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0f3fadcb2fa326ce4f9d21154d5b12af4485d65cbc8a1a2d30192f07773aeb55	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a9a3c2f342ff08554ab2bd7ea0db9f5915a0c226836101b72c72cfa01ea9317e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+190038c712456d66488d373e927824779ae755920a5672d7b2c63336dd75a97a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+85d4b218068532bf779d9a3d30b6f59ef7f8cb198de9d2d85de9c55ddb08cec4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e8752cfdcce75e54a38ec565f0a91f43fc2238a20d01573b963cdd0d4940974f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6fa7a55d46a02689879c54da744caed30fb7361384f7db5ae3b946b141caafae	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7f356c60ff5607e0d6bdc31920959ab639297d4c42d8a4e8cd8eb2d3a66f2977	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7b50165ecc1eb3179e9a955390d35340f6aa0e1a7fa2887b8d4d3fb09855ccd2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+3b6844e5e35ced7b400fb7ae8352a208af4b4cc59f88140ad0cbf25169b4dc72	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b3eac592a5cfa536bc606badb41c159b634745ffd08491f2eef82550ec13fac5	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e95c258b21f8fc1bccc028d4cd775c0368cdf3c3e5880f668ba18da1997fbb3e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+bd94393a72ee7bdfb61f21cb351630c9b6a0d210befff3595d6da333339c5583	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5ed0dcc88c6a3703369e57f050b2f273a894cec274a275b0abe14ced33aed1f5	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+557759f1b94bb3ce26dd1ffcd8fb26e9b0a4802408f4c3ee4facd76d68ffa906	ordinary	named	read 2026-12-26: a popular rhyme, nobody's slogan
+a7efddd01f7f98fc8957800928c06a397340fc853a4400cc14635e8d296c9ade	ordinary	saying	read 2026-12-26: an established proverb; it goes back to Romans 13:7
+1024a30c29f586f62876f950586da601f54e278d9866668a9f7540dba0b23976	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+39b475d10f5ff4c9f7a9f1cccc8016a422e96940f1da9f0c6bad83480cde2276	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7fc5286594e36d9408b38623dc6242191f3f04e0518b2c3b27d142f239f8d3c5	ordinary	saying	read 2026-12-26: the title of a television series, used as a saying; a title, not a passage
+ce20e1043e467eb792c426b1515af1ae1313da0036be4b6791022659f85dd5f8	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e272352096890b9ec28472382ea8f58de27ca38c9b2c938b4797147b3a0bc90c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+67aa091c4b94bf4a116276b334f92ed50dd65d063ef564864da312c69bf79b89	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+319345f7068aa92818c9e7f717030c86221c11058002c19b2322d2dcb97a25dc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+2183efafd192b9600df820e1ad25a90a7b663e014bc2144e0192d4f4dbf48838	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5ac0a0011cbc5d8ee784231ca8d06aa9b9a074cb5e5cf0399d622d68206866bb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+3e5a401fd494f5fcee2bdb0419c8e2e756d355275d1684694823582fbd1c65d2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+1e0fb1041d79078834fd7756d7c52743590e997fc1489a5b934fd6118766beb5	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b22b07d8c419b154ad726d3fbb81b3e5927a580df7cdc4fed04961971dd6e0f2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+de22d20484262257e76f1b7c65f33982714da1b1690ca241ff2a4e45bf8d8f7b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c4db40e9e4372ea1649980539102ef95166d29e7d41eb635df8fcd31d0f06265	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+1c1e711ec2fbbd87e3d27ddb211573f21ca0b497f64f9242d8994930853963a0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6c6ee1a1317d03e745ccd501c87b52349b6f10789250bbf67997806e0e2e5edf	quotation	saying	the opening line of a hit song of 1942 (Astra, round 9)
+184c05d64b4cb7903f11fe8c20f3bb547cabc098e329dc570fd3c61d5f984b2b	ordinary	saying	read 2026-12-26: an established saying; it goes back to a play of 1799 and to the Bible
+d576baf07840f5dc7f39092739e2afd92f9f4c9a60edaf953c18f6f9519f2117	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+97b920edb737e7b5e7da267c4dca7399e01002651151e0e241134ae7d1608c7d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+889e415fdb1259e4f9c1bb3ffa12a53f9c42933632cb49edf5e503ece6bedca8	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+21ce49fed337426b4bc43b665357feaa6f71cb89a884de2d165fdbdec0cee313	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b2748d36da744472e012d7798f8547f81e584c0b1868eace090386fa344d313e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a90551a2096dad5efe8be6e1379a040153424192e0c19134d9c64940c4899b34	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c9a17b37633bee36a267f62505f0d6f18fcf659a53a785471627956b506d549a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c1a88dedecbc0dbc97d32d67ccb9d1935bf2392e60086fc3eb776db52c04087b	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+30a65d6e4437921aa0173d08bae9cfded2e3b2f19500ce4c5e3e3d7a1270c013	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4af547cddfa20102a380c1c8bc5e249acf5cd81e4d3d105747dac6584bdfaff1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8839d292bfa246f767c5d3299c9cc49cf21c9b9a5dd5d92714a69b57b7a04696	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+8b04819de430b80ff5d258a122b5d00381e1333bffd9a8905b92d29cee1b4656	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+09bb9c294a7fda8b6b102b102e36a7aaf385992d8b47133cb9b09232304d7eab	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+108dff3242631b2651c596c048a9c7bcc3f4d8b1d7170fc0e1ec96b581589543	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f52bcb3b0caea3fc8fffc0e724720559862a25b6d72b4105bb84e43aad57878f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5ab2c16f59455819df3cfcc2f9341dfd27f7462b065b28c21cbc544e185ce847	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+eb66fa09991486f8df499ed702fd87a3a2c1a3c03b82c12568ba06947bfba76e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+90ef283eb63bf8f7c4a08353c70a4b201d80d32af1d1057cf157fb16d76f2751	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7ce9cf7500dcc5103f3731a078794747ac476ba0440e269547f8330f80a7710f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+1de3ef3cc7a95c0270e5b0ee16b6ebd0919d74bb67ed685d6312bdebc6bbbc0f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a3b90444033245d5574b9bf8508eb01f23d98029f50d10743ae60d76039009c2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7a5d17f08be91950286fa95eadef10ecf61fb2b860371e2d56f525ccee19e753	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+faa4a33a3fe64faa6b710334fcbd9d9ec129ca24b7f306ca1cfbb721302311a9	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c53de9849af25cc7d8fca1fa61f96dd55612eb35bca2abc75ef81299044ac8a0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e6cb434a92a12b4501e42596d0c2cf3357ff552326f3deeab35ba0985089260c	ordinary	noted	read 2026-12-26: an idiom; a play of 1798 has it
+09546fb79597129b2af13c688b4cd40679ac89eefd0bf9c00f84305f309260b1	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+f9fa71f2159638e2dc3c7c08fa1df295e161a89a21f9160426c5c827a15240a1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+019814fef3ab7f12965d85615a8a409d92b4e6f1ba4541578299973182c1ef54	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8aa2c502adfa4f847428d50e43db715a748eaa1faa8d51ebb2b6436b85bbd929	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+84f51655d046eeb011cafdfb1f1c46bee8024e137cdc0db0b9312b17cc31cb51	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4ab3dd6ac75fc292e0793901f1f2f14e3c71a176d714dab7d33aaf73f966f237	ordinary	named,origin	read 2026-12-26: the title of a novel, used as a set phrase; a title, not a passage of the work
+b5da06b86b9609a168e7018d1eebe5f073e6a8ac6f97d6dff00a86f71522c2dc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7e2a7bb3804c9f2a81629ecc57d53258e9a327d2a98ff076852f523e11fd388c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+2d788d59068cc9dab3be21c9eeab6fd6716cafffb5424466587d063bd7033e40	ordinary	origin	read 2026-12-26: an idiom; a story of 1814 took it as its title
+77a4cc88d84df40cbfdae452cd1d136143fa50d7c5602ecd3a8e778c4ae8277c	ordinary	origin,saying	an established proverb; it goes back to Proverbs 16:18 (Astra, round 9)
+04bc15e298fee170424d577973d7c8d63dbd701ece47b34f3f882ec8e15df9a8	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5d4bf6802b9045d329dbdd8c50f540d3f2ece073c2e378271473d56806b06959	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+848918b58a9916f9284381766d912b6e5e3097133e60152919db7179231f69f5	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e6426e6b7bd58c2c94c2450cd5c0cc3f5fab46c79a064184afa0c5efa98a119f	ordinary	saying	read 2026-12-26: a colloquial exclamation of the 1970s, nobody's text
+c467f125226fbe2586b0f0ae0d571bd984f80618d5a7e3940040650a8694a63a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ecefbb7c4aa4132d209354c47ff4a7036f16328c2073d0c8a869d617317bb141	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0b182a97eb253f1b00ee7450a79f07c15b7f418ebfa11164f6e76bee0a8285d6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8e363a80455e8010bc2913b3b265e6f3788bddb0a8ebdecc5346be87b16ff55f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+2beaad3aaf15c8ae390a6febc7633f5299055e87f2f4eed9c6a8e84770a076fd	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+3687997d216dff127dbac30802d11082e7e73ad808c8ba4fbf14a9fb8e886d68	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+339e22e36628bf2c02070998793c9f62df93c8cff282226db457fa1fb63f48b1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4ba03f31efab34cc3cf6eac5d92fcd8f86ec546e0b7d350d9242226e6d3b1b28	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+29b3862c3b5bf03a1d860f883d1b5e662613f4980e49ab17833d74b1c296ec55	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+891b2e87098ca5bc74197d31f85f3035278e41ae4cc6e5a3b1cb4235fe7cac21	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5de7f059bcaff10a144d73dab574607f7a3daa472bc87d4c0e62374d8fc06022	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5526b10886c48cc19c9a7892869b6e5fe23c86b911c30c08c9da9db2b858d101	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+815dc30c448b7d314c21b52eb0680e0c54e6c4a9bfa350ce15607bb72fc746ef	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4dc7b49ad6c83161be70c1be7ea9c572578e9fe7f17175506b307fd7089f882a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+df2dcba2df45cbb1e82f15f242ba9a83d4e9af14fd47f6f5e0d0d51858c5a513	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4e2feee7b6c21af31a3884486cd6e524a9cd7f8a901e156917da492bb20b22cb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6af3d905e3f0b6803472321acacce3e34f1553f4b0a4c9f440f9f5105579dea3	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7945f54f2994932282941fc705434eeaca59c3e94b61def3ca4739837ece9e84	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0adf93a71bd8b1d9e452fe655df73704a0b37ad4d3458c681eda85c37dc46516	ordinary	noted	read 2026-12-26: an idiom in general use; the note beside it says where the image comes from
+867bcf5576617467736c539002e29e2523cc08b8c421e1000f25ce39574374e0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f8b4dc4b3e3a064b0e56cf24ae5564f34b8421c90716ee58d9ddef8308acdf99	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5968cad6e6882eebd0512149a1189f5dc048418fd9851a311c601d0771c5f735	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+29152fe9e0415bb15339f8977a19b0d2dc34e57df0d75cc7b77a56efe0ed93a0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+fe0eebe864b0ef158540aed76c762d9ac8431c5fc2af6c36c3515d6dfd527c56	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c6139ef15934e985b79de4646d1fcb9e4e13da63e38e82919c6186aa951f34e2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7d5135c5aaf682abd4bbda70fe056f932b9d7e854d87a8df38bcf136644137f0	quotation	saying	a call of unsettled origin, not a proverb, kept private to be safe (round 10)
+c6d6234c7f5bcd6a9423026c8f22b7f068faa107001e093dc7c137d5f864aa8c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+2e696ff61769e1c49ea6b38abce8c09ac4ac14c29b2278009cca61f67e78b663	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+47b67aca6e3e9257c2f50c023f63abc59b5ab856aa264e8e25f0ae67043aeb64	quotation	named	an advertising slogan of the 1950s (Astra, round 9)
+d4d298e26b47bb0e278ee7673cfa39c4246e02e5d69c59bb899075736e636520	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0b04797ed063c49fecc7e6f4f3b77b57beaf2cbd443b9cfb8a71646678233dc4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+32afddb6b32e2fc41dce441f72113544faf8f345b32b9b3851e8ec807a99b2b8	ordinary	saying	read 2026-12-26: a saying made of the title of a book; not a passage of it
+b161c5cb8a7d8d8e580d835dba13e1232cba29f091743b93e451f18ecf0238cc	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+546804c0c6b02c6f17494632131759114ddac0c10186cb7bd465b27fe3f3c24b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e11a901c8dbd30bd5e8e95d10617ee01fe35ee0d5dec1112fe6f7d39e5ed19b2	ordinary	noted	read 2026-12-26: a Berlin saying made of the opening of a folk song, nobody's text
+7ccf29d5eefc9b3df5a1b2d68aee625ff33c837dfe21485580274fdbadcc8366	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+fc42e90c66d5e6283142e65736d15e22d761b0f9a6514ef63b31834e779a9f7c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c197cf65943f52c0befc73bd6ce160fe5ed2a5b53e34997c86a088bb3f8a7a49	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+c2fb4a4e7eb910cf24c936542db65e0404fd364b5f7c5f73c321aaae8cfb2f02	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+21320a4968f5087880c8b4d60a6f75762a7015af34c3697c98cc41ae0090a0de	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b70cd4567c9f178eb027d3f07c7de88e1ba724da50ad07776e575d5f4eae38c3	quotation	noted	an advertising slogan of a car maker, the German page says so (round 10)
+e069253e7c00242bb6f53ca516c176a57c19689a55bb68726e6b8d53d52aad55	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0724288fdc71efbcdfd6c847c6506b2859a6f7119efe805a787f540b2f3f3804	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+1510c61bd35a5897768b590f58e2fbdcc2497148db0f5195982e481c77576cbc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6fb057a6741c91d61e04c824e184394e4b1b14ddcdc272b5bfbc711839f55270	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e21d5e7eb759b7ce538de519eadd597c0f1026facc3a108dec3de4c30deb2ccc	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+f536a7785c28a59263aa570acbe6d5a6c9cd869e56bfabcbc40f5c201d0af193	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+b68061dddb345afb895f2d6fc8ff8c2d861a9d3f7b7e90ff1c900361b621bb5f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e2cdea4251bbc304b8db88fd0f5cb9c40c3f7c7cb2dc509e1005e9fbe9a94df8	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+20d47df831c954779c014be7265cfcf8c70c6a9c79602592aacab1a05a9786f2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5712c69ec30acd8e69e18a53f686615d8ac0630f6bb41a18e1a331755b00563e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+24bdba96ca3df0548976eeff9161c00b4b9ab57b204cb3845a9717b3bb8780a2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+853bda3f4ecf4707a1a1f37c1b4be98523c81b5dc8a2f0376cf96ca4657d7602	quotation	saying	a philosopher's dictum of 1844, as people cite it (round 10)
+2cb6d4a03d002fa6dafd8f0930bb5b76383c55a150a9e80df7596f3d3be542cf	quotation	saying	a philosopher's dictum of 1844, as people cite it, a variant (round 10)
+88ad986205dae83f734680059dd704dd6ff258429a41d4aa552fc32c9e5b2a7b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8ef67d2907840f61e4c0a585295f306c4dad3a8de93d69cc910c95c9af0e54b0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+91ea3f4f78e817780123ce88265a25144c0a9ca1917580e4b6e5d1b9800f40cb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+fb72e4630ab50c5a7d171f2c3df2e63f9644c0b8377f01684f19b4feae76f42d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+14f5b51f3dd7b44b527b725828adb0c303c0f2e26e7ca3bb2c22105476aeae64	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ae23e3a6e6f77670a10aca8a2e3aa67470ade6974def8033aa75a483218abc40	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+de92233b3cf464a6bd5e640f79f1efa267ac6f5462c86820a4b3c0712e508e5e	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+5deb02a2595ea34ca8c83ba1caf20a792a2d7ff4b94e697432f22ffea06f08f3	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f543226a93b8055ba455badff06e144a618db05abb86804444050d96d72a8774	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+17c9cd7f2085518888e8b8d597767efd0bf46be1141a48412410c63a21a2d5e1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e4bdbefba0c3fe93b3b0962db3ec565a88823d1380d242d07c95c6cd1d2548df	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+579a9d0c31d4e18d1aad0d7b711e3dbc896c2ffcb145f53901aeec04984cd81f	ordinary	named	read 2026-12-26: the greeting of a youth organisation, a formula
+0664131d27f3ddce64780a877b3aad13abeafb925dc2ee014736fb85b13b21b9	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0170c9eefd5f1c8b79723792a560363d9f6b5906be4e6952814a05065a9aaa96	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+96274895060ddf349972e5276ae85f5981434e8af1d6439163df7ac49f66a7e4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b0f9c0fcf2249eb1411da491f5538c64431dbc02dcecd4a3440846eb5989d537	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+17b6a9502d7089fc1763b1765e8592aae8c1006ed1e9a2c74516587a5742e7ed	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+b8ebfae7e3f4be61b604c4ea20854a5c46e6c5c23bcd097c1fc91b761d4b37ef	ordinary	origin	read 2026-12-26: an idiom of the 18th century; a comedy took it as its title
+c4fa401ae9f22b133ad1aa2f8288bb865444fc25f30909a59be0962f9e2d145b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0f2f316d199e98553a0742987a2fee76ad888eb135e6dde6788c147059c30a91	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a1e0336cfe867b8fa8e1451b8c1a4ceb2e14f65eea69357dec9d8779b7c4b69d	ordinary	origin,saying	read 2026-12-26: a proverb or a saying in general use
+b5e8abef729d07a128d37f1801d52a0214c4299943b1d3c1d6b3f51f4c7f44c6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0634de5b14e84271a49048e465d0a05a04c7db3a091766331765c89dfc05fc34	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c0ff7ee1cde979824a4305d92566b986485d1e464f0dbc5b78259de0ae79bb18	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+66191cfaaf60573e492c6e7b763d18f7c8fa2114b4622c9c216fff16f7bcf138	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8834b260d273bb5bf8149b316cc1e6c797be1fc90ca6e3fece3d47b93ffa5686	ordinary	saying	read 2026-12-26: an established proverb made of a philosopher's dictum of 1888, in the form people say
+4fc35c1e8146c3673ce0a04a362b5ad2cf5d431a30006a8d5743eb803919076a	ordinary	saying	read 2026-12-26: an established proverb, the golden rule in rhyme
+ebb6527b37e8ea62a0ba94085a765807cf7c3d5e737de4ddec24769eeafc6499	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+92a850728cf0fa882e52de58a0a6225a3841776a5e25d66cdf4a6b6f597824cb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c88d9dc78f3e9c30fa4c0e123e8ee1e7aa63fae7e28dc33e7be4e8f329ca9b15	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+6199c45c2f39c13751932b71d39b87b1741aeaec199533c053bbf84d93f896ca	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+029f479b397cb6b4e879cba46f02e0055337e19954c54b86f51830c2a1e8642c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d301831be695081ab833ffe67c88216e683f5e389557e9eb1c1965ca0efe25f7	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+94c5bd2f880cb5b5d42680b5ecd9c11e66095ae590ee42101e8a0bebaed4f232	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9080d839f65956c17c18e322e4f81b721f9a0a17bbb58efe6a072a48be742e26	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0195fd79469df00302d46aa5e510e9bf624067aded04c0f9c061a62dafd132f4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6f0e0224c76f5fa77310f847e877e53c709ec6efd20f5742bdfac1bc1b0516b9	ordinary	saying	read 2026-12-26: a saying made of the title of a novel of 1934
+f839afcd1a847e70078ab9fdc772b0ba3dd44a5f5e9c6884720c042e6a9b8cc8	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a58dae1b2d72f87f0d7f54a1310c4a51713b7bfa8fef4b3048f61f55e7ea3b4f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+eeff6819149a5b4009ba83035a047683d9e29fffde6878b4bba62ecb914100cb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+82e7d4183a8ea5f67880fbe35df1f9113569a45fb9f0738d8e6e17b50512f6d0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+cc332e14a9823486d50b4cf54ca2c0d65ce38f564e4bb9fed95b6220726b7c7a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e41c136a192b060e80bec0449916e9cd0515e23617aeac455213b6ae04cecbdc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+731ec5e860303916fe2cf5a77d9e1922751948f10affb440ecde2f73bcf78ba6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6f2136c152d23a3711b6177b92fa28e2969fd91b8b5b60b0ab017f4c9381a206	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4104330ff3ceada268010f22cbb0d8bea1a3c63b6bb4713d2e868702d8dfb414	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+d6ee3688999e7857d24d937408ddf16e6f8f3bb3e27e744e3388e102362c1730	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ddc89de5401c9733a2578ab0248cdbaf79b2854279e069076c00dadd48d5ee6c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ea9d8c88ab5086fa04b8b73d860c428c2c0c11a0178de9d005ef1e94359089e5	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c83a30b77c41801ea59e3983af0001dfa39a8861c6433ab5fa01b555c59379af	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+13535b1769c4edfb41444bb596ce69d64e3c3fd97f3af7d25def8b381507cd84	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+dc4985caf0f57eb0306c6f0c04e3fbf89fa41d72da9ee1c059c22b2b317d20c3	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ad1f5a500be50d5c9909e9a28264ca0cee03cf16d93534d0b82d1ba6e80e0226	ordinary	origin,saying	read 2026-12-26: a proverb or a saying in general use
+a89780ecf8aa083a8ece28cfef1c43e94806d01bd0bf5158af641deb9177240b	ordinary	origin	read 2026-12-26: an idiom of four words made of a line of a poem of the 19th century
+dec5d3d74b0833c4bbae111f395d6d2d31ca3f6735e2214026e3d51aff06e363	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4028ddd30e6819cc6233ce48d6616745315b1f3f893555dfefe3e2b4e8ab2901	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7a57f7d88b806b88f80ad606be890f8fdface6744fc0657cf0a67b43ec8500f3	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+84270846c3fc9c8f201f2921355223cfbc29bcbb8a5364bf6065e3e162e0669f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+572e8c5638d9c74051084eb430df869c9435ccecdf0a42fccb685c2deae91b73	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+aac265cb097465f84b23a61004bb6fb0cff1e336bf193e9e47b9ec6d37cc662a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+840b9cd444598661e549c632ecf4eb9ed4a200cf16df53df4eefdfbc7e74ea0d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5561f8502bc9e1952e60e2b39493cc622aca6fd0825368f4f405a1c12400aa2a	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+870d26cf7c94248b377110615ba43ca32ff481c17f7b17d5d9e1252820bf257b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+1d089b8252bee037f83c1bec4bfa47c461fbc781544c93196ab3f39106ed41d1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d3ff2cf0955609c7ed0ad2b952e231a1553774077feb5dfce3ac975be907b37f	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+4432074e28a00ed02bca28317adc5cd48c3c5ec3807d4ef443c9bbb573e48ab6	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+e1888a62880186942bfb72e7c47f10cff3229048706c2d741bd3006b1cda62a5	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+9ed6adfe5c6cccecac0a491994aeb5c7622978d0253a41e05f5f053d3bb04907	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+de58b8f71ca2501472a1ad005a42accda1b3b54eaee051e3c5b04a4950da85b1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+279bd71fc3a531fb09d77e380147610d35e9d1cc48d7f8b08bf600c6cd7a6878	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+09433c4e1e1e5f537aecab35d5501e2c89079679f1f2d4bc7a02f6ef8ac31e89	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4b3737942908f0cdb077f2a3011b77d4d035c6a41ff32c4ea30850a24377e94b	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+53c0c131c2a95ff9c0d48f8724698dc12fd1d7865f946b45877baeaa08d0fbbc	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+a51379bcd1f135699905d022ec3ca5327f8fc128447a8e8c693b53b574762953	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+e70b6869774639c3c1eb09e5349536b0a84989934db9c25c706d9a82dd47dc8a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+33bf84b4c3ffa147992f97405d418a8c4f5288102e643a8f9657207c3ce075d1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4a52cb1eb4fa545068d4abd932260a73a56e3ce215d73539f966afeaa9bea749	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+dc00e5d40f2a79e200d1f2f03ae8344082229657ff64432504b3f6b8a0c593d6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a73c5cf0421d35b4fcb21b7184737ef9a6f421e1c911e97246b268c2ca8c5013	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+7f8b1b563966b544ee863a0933482fb9a0dbc35e0adf529c83227ce481c15765	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+334530a580dbe346a27331302f66a5cf2ab09a72faab4874286b9e3781d7e639	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0ddb89ddc2948076e14fa815486c9d7dad77a764166dd7308795124af5a43cf6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6af1cd3fd7d3072efd457bf36f7c1de381397887ca0012f29a84f47cd20628dc	ordinary	saying	read 2026-12-26: an established proverb; it goes back to Psalm 37:3 in the translation of the 16th century
+e2c3ec27a59ca51b03a45ae61a6caf540e4cc750f13db04e79bbfc3b1d81208f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6fbb798fdd208907e89a035dad915bb535d84f35398616df040c73c6a736fc74	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+aa40ff24c76e5fbafd5a732df57fbc6f1762db25ebba9647fbcc470275058c09	ordinary	saying	read 2026-12-26: a saying in general use
+3594db277b543ffc27e8d94145e344491874d268a8bb3b1d79effd68a164867c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9886f8bb0d237441537bb75e95074fe890c3bf47102f0c5034b9f4f9cb2295cd	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+ac7cb35dc15f0a2c898d9d1228e40b6c477356d0a991a9839003bd6828f8d8e3	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+37ec322c56013e9f15f2819adccebfe89d1b1876a3928a69c77b7e63d49ac2fc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b0931246274542bc0ce27463447b1a295e113944e1c2df337fd0a5ff35502c17	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0c09609f36de395648bd7167658ca63a10cc7602d081339cbfb06b7c41b321b7	ordinary	named	read 2026-12-26: a political catchword in general use
+d521091f9c4966c4dde86df86516068816df41a2efe031fe6faad3aa00dc15fc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+97c81a93df80ad3c8deee6655dbb8564d2ecc5ae2f1aa363f4d954d55c86ccbb	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+8f6ac90ddf09e0c95d9ea0d2be314fefa0a0d73349b9963349c92f1ac51537b5	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+245a7a8093441b1b41fb568610654b9c5159eb69dd247dccf6f48e851a137b6a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+82c83b0c462c16656e4135184a806ef6d4688834302e1894f1ca2327604d453b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+053246069623c073498f881754fc361929755fd4ffd63f6ec9bd67a2eb1581bc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b7d8dee4b956656a5c2f22f59effb7b43f13149c1185f1f463eef63c543bedbd	quotation	named	an advertising slogan, named as one in the translation (Astra, round 9)
+38814befed7988c35dbe4b3611b20191159ec8fd36b1a733856533a1e7fc972b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+428d2eec7c902dbe23c24caffc56da5d403b4aaf09f6989632b2fc50fa531b1c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+fa702b44dab941ca53363c16c42f62944a511105494a76eca9db5d7632c839cf	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7b3aa3b9ae6c914a9cbef701e7101f954bd42bb00f9bf97ca68957326855a248	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+52780145db35f979f3c78be70d51ed399c0b9ca0f15d82f8889e3bdddedde3d0	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+4f0f7c4c977d89fa8359ab1b52cc4f37d5d145df179c1c85325471517c84ecde	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+189d37c2b0865d98967e8daa37f787558c5858a9e9344bb0d6aec61634c35b05	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+7764756697d2a49b4155fdb462e7349b641af1fa1878a4d655a36cc80cefa626	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+ad71b88054ec9eaa2cc0e8513ec899b1ee89a031a762e8aef52e87594790d648	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+dde7b7950e12ef62a81157a8c805de02cd05a17cde5a388f9599ea915239a513	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+0eae2048d11dd15d159ca1984c7ae72b1d0f47d71bb5d3815ac267e3736ed35f	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+cf9c1d54c856f1b31b4af7de85335a9ea88481022f2fa21c254ee53aeca01d16	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a254e14d3d3bdc99bbe0bc8e71def330185ca7a62dc77b15def3f9a81f6d9f01	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+05ac69aeb11d63536d542d4e5d97875f46ce0264f7306c8f7de1d1c8b6bbd010	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f30c53fd687d726c0a4836e430dfef18ec43b5bb475195d3584b1f5efa4598bd	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+3bc985d2be20f7a0ad3c22a461523cc21e461b8cc746080ed071cb919c340239	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+deecd85149943a3745338be9bae1bb95d0ca5adf9a8779446807642724fbcba0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ba560a31ea151ff82beb480cb8d7eee73022e7ac9d1c5e0ca8c1cceeb3ad4732	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+35e6b83f69baf14b4f459e7e6db05320bd093fe9b8d95713431608a7107bfb84	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e0de18a8dbdd7d4c6bf1ee9d8e3fd963d75b71a09fde6e9134db431fc469cb95	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+30b36b0e278072dcda55a19c65e97950128fb7ca38f4e689cc9a0bea7b814b76	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0eb2674e8cfbdb9bf71b1c9f345f0464d5d01a0bd5c746984cc53c3da1ca455f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d28b2c6826e44160f9b2e28892dcd9e1a66c1028f0f83f93658c9b66ce9f0b2c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ecd33699b20a309845ffe5468e7bdf5f3fd1b01c2a3ab32d6ac999e5a5c0db3c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+40896db1c5dd43ecaadb37161a017d36abc97357fc1bb343f099cd9541bad6f7	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9b0f3ded46cf747322a5848e4106eec71661d47da34dcc4af7938a7486dae58a	ordinary	saying	read 2026-12-26: the title of a book of 1918, used as a set phrase
+c026253444d6a80c6f68fda5256033a55bae42d2c9ea8247a95f2685dcf79b9d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+61df4e95a40f77f41e057135cf6d432a24fbb0087c7def7dca45956364ebb77e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a80ef135c306bf950c5787da1153a450f2aef4c9bed090ae82a4504ff1b924af	ordinary	saying	read 2026-12-26: an established proverb; it goes back to a play of the 16th century
+2a3b56aa39f0e347524513f36fa96ea20a0be0b6c7e96e16d2d91b7c3ca83ca2	quotation	saying	a bon mot, attributed (round 10)
+51a7b530cfd9b20988d97eed8e05b97639b1787edbb32d1608dbd0356c87a366	ordinary	noted	read 2026-12-26: an idiom in general use; the note beside it says where the image comes from
+645006fbbaee08aeb27a2bcc4431ca5661373607a466ba906a5d59c2169acd84	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f1bda8b2db22f4219ec7a11e9538c93ed5d51c81d7f94c9afb19ef17acc993b5	ordinary	saying	read 2026-12-26: an established proverb; it goes back to a play of 1804
+c5a21ccdf9f3ba1b4280b8011d23440a028cb2f2745b108cc41bc6fbf625f095	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e2a84489ebd92dc315d38c8060bd98ec63c8583e548c94a89053afceac804ac3	ordinary	origin	read 2026-12-26: an idiom of three words made of a line of a play of 1808
+830800cb62efaccd7a2b0c8d420c6ee83f92c55111edd1723dc119799101f2da	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+87e47f1273e9c5cbb98cf11843b036d5c3c0bec28a05038c38e2674845627c3a	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+0fd74ad90ad6e6b6bc907962b486161056d4f5a65fe7a00199aade824696f3ec	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+817a6681debd2f48724c63df286a23ec7794a084b93bfbc1a0f8060598eab47c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b4fe5ea7b5452ce5a0a5febaab494ec32e0eddf7aa354b65f5bc672906e2147f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+258028b092ec7ba15d7adb66256dabb81a154a47230db6f53ee98235ee2cac5f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ab6e4dcd5be8a9af53bf73e502c74919e8943138f99b0923e671d6571afaea58	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+bec7b2cad6d5a2e2f50052bd74176ceb99753976f3f9f1c652b48ed9c250cf08	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4fe909e2f58ff234d66773af223c084a85b07b8a829b4866074a908132024847	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d01dc1a25eedce9b8297354035c4a8b65d058195c2eaca8e1030286ea8f90c3b	ordinary	noted	read 2026-12-26: an idiom made of a line of a play of 1804, altered
+321d5d586dc19ed8798caeb630f3a1fe5714efbd88dc6965d293eb367faba0d8	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+8b9346daf7edbe530e4842dd8f86b3aff5bd5e4dbacd31d7a227ba06f4644505	ordinary	saying	read 2026-12-26: an established proverb; a tale and a ballad of the 19th century took it as their title
+4572df9978f0146eeb5e7b857dec687f4697febfa31ecdc32c623e72a3ef4cb8	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+b9701c1ba549829f653a724145f629744a7ec6ed4cfce2e0a840906e38ae4eef	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+08334fc8d88a2856090870f0962da58b5d47e9e8b8574d1cfc9bcea3a770cc6f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+1783ff002c347ae1ff4d6796ad4d1fa4012006639449ef63e769f4c56835b12c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9c69e89a05144ce50bcd641a38d1582a5dc2e2320b0a613e63c4c9df93b57b95	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+66af4111792e8d2785aa5fa3ba66ae112b7e85e070369f7582123dd2d85b5a29	quotation	named,saying	an advertising slogan, named as one in the translation (Astra, round 9)
+43d0be7f95bbb954b5ae26390e447ca26104d5217c013faec67bf1d23c73e761	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b0e308d7934048d10b35cc544199bae5d2500583f93ab6433da7d3f91d8d4fb7	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d98b2aa2a434c1b2c26384de48edae988ce19d7face062bc49f9ab49ccdffdfe	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5e2d509eb259eb2a79335f8e157a88262797c698f1219c6d061110e83fb36f31	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ce004bf85d5059c0d04bb7aafb986e413988a86236d5e503c3bccf9a5bd2246f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+11c2f08819db508c0895b73c50eaec99f40a495cf6e97189f025765aaacb524c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a6e518ffa537b75b9dcd2d8c8e16d2ae927a4be72a3f257b5c06cc11ea4372dc	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+1ee6c4c5b28f423d40547968096eb4e8c2042f68bae4591ad3670645ba1ed57a	ordinary	noted	read 2026-12-26: an idiom in general use; the note beside it says where the image comes from
+d50d0a4cb4cf034690c079e6503861c4e3e69cee0e9ace5f1c0ab7555c7cbe48	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+03d83c673e7d4695762027c47d1208fce432607566b4be28bacb9f6448cd8fbf	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+cf77bdf466072597ad30ce05bbb2381e3c66a802b1e154692d9e7f11b9f552bd	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+180e33ad5f03f702683b02f8fa10439ebe67a0764a0af18ade0d539339991efc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5dce75a2b528f76dd096da7c572587f7d6d23018edb8c3b86be5e6e7591a9d49	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+77f0128d5ab6c492056097fb7180cef13faf09e9d1c56f7ac3914a6375574ae6	quotation	saying	a slogan of the 1970s, attributed (round 10)
+dae3e106a2c18b4af15bc8ae6d99208810ad5889b75a2e2b1dbb90a578096895	ordinary	saying	read 2026-12-26: an established proverb from the Chinese of antiquity
+b94c49eb4e221f8ff996313194074616b941b8507bf222c351aba6fef7a0df20	ordinary	origin,saying	read 2026-12-26: a proverb or a saying in general use
+20ba716701e1cd6b3da0cccf740630fcc85129f336fd8627166bed0d5ae32ea2	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+ce844f9f1a076795b90be587ea2394bad8a8a45f77cc0bdf789bbb1f1c73f9f7	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+42e615e3577489f60257599b4e06d2d0c82f4078bffef940cd4c20fa12c7531e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+325e2e95e16b85e19c424b1e52990b54a10f6485a82406f8ccc32398061b2faf	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+566fc5de688d058302f6a50590904a0cb8750bc0bdaffced7bc815968d510e17	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+bc9257c5a000deabe14e6f72bf752947f225b8ce06da62562455b1054e3b5665	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b408cbf9947b19122fa65b6e2624494001f011cd2a950cc3d2f083ff8b4bde5d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+de1feeff121931ab74088ab2a86765862d0777bca118acec4da6c777ea3c7535	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8b414f0dfc026ce796832cb708b008a22b6628542d7b64f1ed52a1fd474b5652	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ac58662ca48100ec857be5efca3db97753ce13241f55c998ef72cf880d4ec195	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+aca897868694fa02bd5331d1f5233f3a14324ceec76f52a35535ecdfe30258d0	ordinary	noted	read 2026-12-26: an idiom in general use; the note beside it says where the image comes from
+845c73e041ac30bcd27c2f8b17157f2fbf7debc33e89838e3f30d8f435327739	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9aa9f161bd93dce4e312243ddd387d41f4ab964602764528bb08bb66108fa1ef	quotation	origin	Hamlet in the translation of 1798, as people cite it (round 10)
+2e0342adb900207c7b03b202c220ec1520a84ef48b7a1680c5a98bfbe74c620e	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+14c507a032d34f0b878b5063ba9bf2ab569445da918862d55022a2c38d16891a	ordinary	named	read 2026-12-26: a motto of the 19th century, four words
+646f022c7c75c53833da6092c35383e199f7e740ed27fa8c3e019338459ee6c2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+08602e608a9e34800c3e51d5e0fe1c9c5b00b30f346b09b3f57b76f56dae7362	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f5743ff7ab16c3ee19a44b338f0fa51fb23999c5a6c04a9502a97e7ed176a5ff	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+156dd3b178050808b4413b695f736c15e3a904b28772a880cfbe7039e37e328a	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+748a5313af3451c4e57945cf23b2656fbfb210b0cb194e1e5e0c47c5c8eb3b65	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+46088231b20b1fb86922d3481c7e440eaaab27c958dae0d73a3651f8ee6e9040	quotation	saying	an aphorism of unsettled origin, kept private to be safe (round 10)
+ab312998b92de8dc9885058f762893824d334365a48956dc5b07fec5077e854f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f6fbf66fc570a63645c91494fea593861e2848a82e90b67e5bcdcb9d5dbca613	quotation	origin,saying	a line of a play of 1801, a variant (round 10)
+96fa801fdd9c1db76efd470c1287e9728a7546d7dea4300384acdec761ce454b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+3e67fed3b9a883da1a5753a5ecf3cc0f54a2b6fa369cdb1523651f54c6113142	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b9bdbf1f02b102304a7440a0f444972106594fb72e04ca6e604e3ffa842c2668	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+58f19af07dfef46186d1f5ec6dab77e41cc5c18fe0f61dd57ef44a1ae20bf0e2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+afcf9f4cff795bdcbb93cccadb5ddf4ece010f7cecffa86e1ab47a2d30cca08b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+dcb92b1c3deeb09266000ba15bf1b944ce91e611a4f3043ad13aaf4e2735c1f3	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+abe069abfc434c7843197a0b62ce873d266b9a0ffecaf84d79070fdf862f16fa	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f90a294f61423bfcd1e0178c5ac9822d38f2df13b411e4a4aab0fefe60d42056	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+08f5239553d9ed696bb0f322de56804ad9a7bc835d391a0e2274af294549f947	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+61acc3652b4381abc14950f905e6ac0549b72408d0cf04ee53daf6b5df2887ca	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8019f0b08ecb29e1a36f7adf1749ebbb2821a7593504ce686c7367758f00d11f	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+f64ec8f9046376812794e4c962ba460bd5a8cff8b4995d0d6c4d70f0f791d428	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+4a173401471efd3066dd0ad2b7b39cf8ff2038cb023d4b2fdb74e51220b22dfb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b36af591f737abf76b1a66a05da938163d57fe96645b412fd51a72fb51a4c4e0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+eef63c5e7b83cbb2921b5e06a321ef3ba41f816f0c9bf99225aaa175308c84ea	ordinary	named	read 2026-12-26: a historical slogan, in dictionaries as such; nobody's protected text
+131c4fc4a4975f49d723780dc0a4f00d6da7d941292e54780213ac0bb03c9500	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+3ece2c929f9a1c4695aa26b51fc7539887c6e6f14a05a68c238f40de14e9052d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+14e140e5b6abedf7ddb5b7fc9c2d8563e5f4dd38a75b16a1da0b161c56f2b9e9	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ec51d3f336fb034906429a19430cac10d88af78c1daa1fa73b36ce76fcebfa0a	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+37d73eb0f872a8388d18924cd81e1baebaf803e75b23085d6bb798fd552335aa	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+3c333a3dda6ee738c25eb513c335822247c1bcd805bc99e3256a8178f22321a1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8b6809aa93d39d280bd8f494c1c9480981a96bb112df19a1425376661b9dd31a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9883d76c864eed2ef874711628ba50813855cbc5f024655c779c0655c9de740f	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+4fde697b6fa9643eae62bf7a1e5689527ad04b9102060ca693e40da261af530a	ordinary	named	read 2026-12-26: a motto of the 19th century, three words
+5f35b0d24719a129313f50f3c7a288bdf82fcca864aa46bc846edfbc267ec7fa	ordinary	noted	read 2026-12-26: an idiom in general use; the note beside it says where the image comes from
+46865d16b4894df76f22e7f4657637ac93fe6049ceb5e46abcd56dbba1ae64fb	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+966d5a7caae6b681b41339a033ad1113a71f188c66a3ef263e8c129548f4beeb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d3131094934cc1c49e46888cd1935a77c532d7f30c6d481afb6432bed2740802	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e7b38c26c2cca436b7d77b1aefb8609e37ebb01fc4085c3fb289b44f246960a2	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d36c519866e677e77608ac7b608c84e9c2c7a98ec514032141c687c7caf592f2	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+e36cc14b3c7ea67fcccb9216083b21aa17f72bd2e965d79e96140e643e4f6622	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c3d4c2a1f9a78e1dd773bc98de8eeb187751c913295304abec58b15b591379ec	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+56844241441bab6a2845a20b6c517ed73c24a08806b3e0c2bb461cef6c23fede	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+92c36803d8a2b2cd9789e697769d8035136eb9f79584515e334c3c54f607b7fd	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b67177d274504f8c8b928ad3836c787d119f5418bcf03de1c8d837023f80de99	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+420e1609c4f193344c24b77e8608139a9682de3b001bd4937c75724ea162b60d	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+27e81824b4913f1b652f0277df9bed3d6b9a5a625bec83e6449ea64691862744	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+26677b8305f57ec114729610b8d7ee9ae689bbee546063f72cb40a5763d7be47	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+25cc93ba4eac9232352e425efab87214baf811c7fbc9120a7a0aef0708249d40	ordinary	origin,saying	read 2026-12-26: a proverb or a saying in general use
+bcae98f90985acc94776e342224578f10ae520cb61d57a4b7544f94ae6c33c73	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a181a2ee2a8a61e7a0dccd08f99bf1d763e2aa910f316cb8dba3c5b7a77ec93b	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+d297ec6f844969aec78f463136e23299fd60e1b9f0d09ee162501fefa748536d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+71a7e3c42957ae6336f26cc5169ad3c8002131d3eda02981438a626105aff026	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+14f037e2812f0e82df77bac3c29ca3378f99f6e30fbbfd4c12452d9698310b66	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+51734c1a81a16014f08a40066861db54c2f529acb7c66a46ac3a866e25e49518	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+054f9de38fbfc63b71d5e1e9dd1657a002b6be4348695e96f118982bb6f1d6f0	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+cedf00821d7649f66a996faa9f0a0faa6132ee247a88474c0fa979876c9a76d0	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+f38922f41c5f18ebf10c7ad653da43410f25cf53d1c00a0309a83e5b61dacfe4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5e0792a280ff7b1faf7ad41901758c405d282cf9b5896797d0eb8edcbff40da7	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+170290de4909288cf62e020d3bc01083fa3a374c7891e5e50bd628700f8a635d	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+b2dc8f471ee4a15f5e97e6b44d561a8f70456d2a794833a4ba33f1b0f9e69f47	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+0cc18438aab676b03420dfbb3feb5da7cab18bf6261a30b74db7bc24f6d6ba81	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+62107d00c6ed878b8427cdcf8302ed7705b5ad6a2d922e62d266b939d0b1662b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+22c8960fecc61ffb3ac5b5778c8102719e6df72c24cf91772d4932ea881bd116	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+18ad75b57218c033a8d3c2bdd9b127c1151f76eeeea3eb5c96bceadbc3683c1c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+49ef75a06e414a04e954bc5d8b437d6b95b8d1f333e242bbc1d16fab69ab737e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+556d68e0d5eb5d2fe166147db77422aac5a3c7212eddf6f5dc82293f9bd4844e	ordinary	origin	read 2026-12-26: an idiom made of a line of a play of 1799, not its words
+1f109bbf058f47d35d18b7ebc03de397ff2aa0a338366bce1912e895cdf652a7	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+e556d6c6a0924fb771f12450b00f65613e35a3799088e20b11cfebc2dd5d436b	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+4ad83913e39ba1179c826e648c22e12419953abfcccc6f0ce68955aeb58a3922	ordinary	saying	read 2026-12-26: an established proverb; it goes back to a saying of 1809
+ad452bb0936c1c1ada0de1ec3851984c976ecbfe0ee016f85ed3eccb1c578290	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+40f97de4d34b41f24edcf79fba5406879d45cd30b5d7d17c0ead3c11efbc959e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7b130053a7f75e9f74f6a69ae033ab13eeb741ebbc6936b82cf7e4488c5f03de	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+cef6afed2743cd2d9e23f0be2a7873da37c98c0a13e726727522182d09a9ae5a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a58baf4800bcb169197adcdef45a2e8c58acb52b08a5fcc8b90355900878a55c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b6a06e3133f160a31488482e355d6518f51067c99917942279222b751c21a2de	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0522e5d4790d771262e7e59f00b3555bbfc71dc3bdc88e1b7432b29bc8eb1332	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+a300718894905ee68d3ccaea5d3d72445de83ac596ccc51fc80dc7c2a69e6d51	quotation	named	an advertising slogan of a television channel (Astra, round 9)
+28cb9cf8c9d3f1fe40cbd070920879151b53cdb4a3e6833be53605a3de1ec138	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6cba8004d3361484e2df9694a9b87ba94a98f7d8053de35e6140f8f8b6409ac4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b15b18a7378ecb52f51bb3c0bf7074901bf2c0df69e3431de9aed3e545559cae	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f9b0bb23c1ec772756b722c6f529b381edb1ad79c4bb6e847288e6da2661ab39	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0131868157977e0791385e3f5de0200a9f0283272ed457a56f0c936f1b83d468	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c8d94c4a48bdce598685bb4ba4be6a80dd708f4a4c9f814395ebc71a28ee2c73	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7c38b04a50a60a6c3e70b3f93aa17b2f9e3cca9acb095f87f0c3814313ed5994	ordinary	named	read 2026-12-26: the title of a novel, used as a set phrase; a title, not a passage of the work
+6cbf2b64446d847a73026bda4826b4b7b7559fc42a130f9146026725c204cd60	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+15f6be4d78607fe27491b940cbd1133ff28107af6e37b6d97fb820e218578fa8	ordinary	saying	read 2026-12-26: an established saying from the Latin of antiquity, turned round
+ef5fbd280b7d68d22d5056a3d6fdcebb060ba475f18fa453d532645b4bb47739	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+eabb8e01accef2bc403d53416edc27c2e96d1baa60b84939fecee437737f293f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+63c47a20da127516be58d22e4684728e1782caa13b742d0a09325e56f62b56c1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+818180e1d69ea3c69d3d371ca2767a4329c6aa673865045dde20283f3d15cbfe	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6c7d659c8c9ec9332d25b44f09776e89d60a76250ce362030188439274c4909b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7729fdaedca882213714e450bbf87e87283c91df901037a4d9bdd52fe59f2413	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d1a6a95328e5d80bfd27878968ab202156043bb3857a81c67405945d7d8d3d5c	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7af40a1747867e636c90722cf0a806ebfe9c56cd1b84ab3c1023f20578b8abec	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a71c050421b5cdb10bb66d6fb5c7ecac89cea9b71a5f1c83c6dff0a3e1e2c757	ordinary	origin	read 2026-12-26: a phrase in general use; a television show made it known
+92ee5c2871e904cd1b49b7e41109483d54ad6892f026b3c978b5c7d4d0afc02d	ordinary	named	read 2026-12-26: the title of a novel of 1895 in translation, used as a set phrase
+244fd84a0c4cc4ade5b8893f43040ffe2654a6ce7ecabb2e576d169b1725d5f4	ordinary	named	read 2026-12-26: a regional saying
+94ea585e7730f278056a31d3304c92e8506cf9c7b4adacacf7ead3f5eee2c690	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+6a4871f837748db2c49abc8de09c9f30def740e1be443ecf9798501e9c554bb7	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+4b3e36fbd90ca9166b19bc83ac6177ff9a54d161aa3839f906e7ad22d5fc0cb2	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+da17e0a8e60b0eee6545a967512e4a9d10cb13146ec72337ed1aa6b5d5f6c150	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+e73818ded3c02bcb459fd4517d04f11c37052b95eb0535b165bc8e1fd5ddc471	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+50d21fae4e9f0e9e1b7990e8d9f6425f894230b7bf8dda643f154390abc8b3bb	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+b6e3a2dbff47afc031ea626c7b8ae65bc993d32047e5b9a0616527a349c941a9	ordinary	named	read 2026-12-26: a word, an idiom or Wiktionary's own sentence; the translation only uses the word
+0dc7863af412616d0cbb7a517072cb0efee0a4efd39428a2ff02f467c3386bf0	ordinary	origin,saying	read 2026-12-26: a proverb or a saying in general use
+361d4c73b117f5d4ca09fe9d98c0cdb1f48954d35c3cd8db06623943b522c9cc	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+c7da6a8d6488ced89d28acd1cddf79a70ee88b2bec878d3dcb0c7061f520198e	ordinary	noted	read 2026-12-26: an idiom in general use; the note beside it says where the image comes from
+6f5030cdd7558cc391372f21daec37b3db25cbccc31a3ed4b89dba98cf8b90a6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+3b5f0ab92f275dc5ea1426935fcb9cd050915d0653f5af7a1c3f74169ba636d0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5c76db18244dddd31355da0a004de2aa840d3c2d6f1efbe82eaad411a7d02982	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d5c69e96848d61b6f9b979107a30fb072252d0084f7d8b282f07065057dc6a82	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c9d77f869503af2ac787aebb28542fef5dcbea013b55788b468bf14424792694	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+e63b258449b7cd09a80e7fe1c5e881b9851f862211b83b399b0cb6fd5d7c62ad	ordinary	origin	read 2026-12-26: the German title of a film, used as a set phrase; a title, not a passage
+e8a33f15a5cd8874efc70bee3b2be7fe91f7165497b657350974d8af32c6f3ab	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c76337f0de66825cf81e1b335be80b965cf32fd4a5a774eaaf9e4341ff6d36b4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f16899de65eb96db0a5a0df56d8c4ec8ba9bb6582d3b43e87c205cfc86e69e46	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+74b8ca4a4ba5e12f3a8e1fc405e32f5bfca57b381c713afc7b89b78cb44b3e8e	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+09916e46067bc090811bcb330ab7d942d6028f67221f6b3f5b3e248d970e3502	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+84577d2ff491ddd2a53864c943b4a3e8947af184309f74062c3be53f9bf8da4d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+ada1497c877f976c2a087264e77d2ed263cc54819868baa715e653f2a868d7d7	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+23cf13d7b8ffe3847f6d3faf16a091c05740b2ea9d4622abaabb405d659c5adf	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+789a8209e65c3e5f82c4d0e1d774c8dc59c4356ca9c5339808c0394367db979d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+78cedfa0ffc0e42ee1ab1f845533861a9dfdc0ff4d951d6de66d3b0c074b0efe	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+6629db886b98b5b19143bd23e6770f3514f8502cec69decf62a6b1983564875f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b23adffc7c192c3297852e5e9a17e92e9c167591e54c81ddf832453d59656f40	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+4d04479f036a172971dc070ff119946ca28913163d3e8d45d25a7891386784e4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+92c631d3a33f87ede421b804ccc4ca64676c6e98fa61d0afb67ab4864dc3df7f	ordinary	saying	read 2026-12-26: a saying made of a line of a play of 1801, not its words
+2b480a4ab629f656c4eb0dc3cea93e2ecee4a3a765d3a89b2ebc31bb35005715	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c63552347c4541b1b129a1a98e7e588abfb1bb84b70a3fd933ceb942fbbb3671	ordinary	named	read 2026-12-26: the title of a novel, itself a phrase of the 17th century; a title, not a passage
+f83cea5b67574851a929235edf5993eaeeda07be2394fca1879f0e4ad7a1db4b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+fc4b3278917914a635ca9f42a391ff7846df6940f0fb64625f068c030ba29f51	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+adeef89eb0753e290fac0a15b0844004665d55a1bbcccc49e441343d2e198d06	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0d5853324c159c79b7501c5e434f862ff1cba55c4c474a28775242ca298efa0d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+d6d5502a9e8e41a0780c5b96f38b281ffe13e508244a4e9c90aaceee77182f67	ordinary	saying	read 2026-12-26: an established saying from the Latin of late antiquity
+010477a8ceef967d62b6e220a5da50bc73c75685d099e33fb04ee720b267ee1a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+5b64cee2e29b0f080a146de696d9012ef754fca02381456d5a368caee747ea6b	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+f08d23ec72d6f93b95a197862e8ab18fc5592af6f592dbc23970bb37de13206d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b7ea0cb758dcf16eb2e4c4640b22ba7a221af39374558df5b5fe5215801bb926	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+1702a06af1a2f4e3e562454559ddd9fb4632ce1b2ae0cafbfe6ea2de5341c6eb	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8d5199f780fd55aad9187ff5d944540b8ca294601554efe075e89411b3a0c6fc	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+c64ce50d8895578a32677e967df63e6d43e1b29a9e19198640982355c4ff4913	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+9ec088b7095aca4cec87ad948938d03aaa33f7ec7dd5eed0885042b658c6b20a	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+dbf086bb0b06dfb32b89d780722ca991498804a880a6fd4a7a1036e9949a6fff	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+582c430608fbb17f323736cccca016e764fb78c71a90ae01accf634095daa410	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+8ee2d2d87d20e7de61c10216fadc73e0e1abcb5dff19899fd52739bf115557e0	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0078e5a3d5ea2482b237fedd633bb1190364ca34d8798606bc17bc9a6eccd088	ordinary	origin,saying	read 2026-12-26: a popular parody of a verse of 1795, nobody's text
+0570e3561e3cc3f567328e0611d04a7bffca2e0eea2ff427cd42456a5eaf6604	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+a327c1c7c4aa3ddeaae7f29d7fb0abf114c973df299c163b0e706e3acd58c3d6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+82de54c8f5b18e89f162045f139216c5a276ab796051ca75e65688c77c8ac230	ordinary	saying	read 2026-12-26: an established proverb; it goes back to Sirach 3:27
+d8518d6ca6c358822b79ff1745806583cf3fd10842b93e835dfc2698b14d91d6	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+3dc4f870662000f6e5f07d08ca4c7658147f4753ab41b9ae20e59d8eb433e2d4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+85336240acb105c23b944f901f8f73a89709773a2811ec44196737bcf7272fc8	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+e7259af92fde9afdb6b3250244f36e08d71286baa63d555cfcfaf1dbdb6df0c1	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+cbcd1b450fe62ff45888bb3d041e9bb6b480e0ee842ceeeb142c1d9436d829db	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+b48ee614b38cd23bc285aaf0b3eeaa0ffb9e775c874200dca908abce4d55da8f	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+b77db83e73b4d1da15466f355622da3708fa89ae53a60d407df441aca03dcd4b	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+3edde8265173565437c2630f4afe35af5049d072cedfb94db50ae42a4fa2f833	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+fc6fd9557451cc3c8461c405e621021cc31c4bade730a2718a628891a81c02c4	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+cbc6b7dd929f192fd44e64517a222dc0d12a40e766798499fc2de74480c635b7	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+7890bd6921b76628579daf523acf91b1c431af6fc5dd9dde3d02e6dece66746d	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+0096ff4368e98f22f7f285f3583c9684811c3a4560a2916d010c12498b0f8cf6	quotation	origin	a line of a poem of 1799, cited as such (round 10)
+9063b0800bfaaa3935359d7e9470302be7cdd976783d494cb069d697e22a8da3	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+fec899b3a4585d02923653d40ffa66189b51bef3177935bc88d9be535f266d9a	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+6dc7ac6f8bb86431f7399cea2cefc99e28ec1426a9a19330b70ebb8d7e8cda68	ordinary	saying	read 2026-12-26: a proverb or a saying in general use
+18f23ee7d4a11b6c85988f96ea975b7c657078d33f483d4cb8e435f52553dedf	ordinary	origin	read 2026-12-26: an idiom in general use; its page says where the image comes from
+9c044e3b9c77da6a8d58ddb7587b7e779e43994b8f771992773ac8d639b17abd	ordinary	-	an established proverb; it goes back to Matthew 6:24 in the translation of the 16th century (Astra, round 9)
+8de31f739c0eb1d6791e9b74ce4f03b3e3cb60376b36f941de1ab17219ea33ef	quotation	-	a line of a song that removed.tsv takes down; no sign showed it (tenth review)

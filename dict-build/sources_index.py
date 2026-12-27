@@ -40,7 +40,9 @@ def sentence_hash(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
-def read_removed(path=HERE / 'removed.tsv'):
+def read_removed(path=HERE / 'removed.tsv', until=None):
+    """The full SHA-256 of each sentence taken down. `until` is a release name: only the rows of its day and before
+    count, so that the sources of that release can be built again with the list as it was then."""
     hashes = set()
     with open(path, encoding='utf-8') as f:
         if f.readline().rstrip('\n') != 'sha256\tdate\treason':
@@ -49,9 +51,35 @@ def read_removed(path=HERE / 'removed.tsv'):
             fields = line.rstrip('\n').split('\t')
             if len(fields) != 3 or not re.fullmatch('[0-9a-fA-F]{64}', fields[0]) or not fields[2].strip():
                 raise ValueError('%s:%d: expected a full SHA-256, date and reason' % (path, n))
-            datetime.date.fromisoformat(fields[1])
-            hashes.add(fields[0].lower())
+            if datetime.date.fromisoformat(fields[1]) <= _day(until):
+                hashes.add(fields[0].lower())
     return hashes
+
+
+def _day(release):
+    return datetime.date.fromisoformat(release[:10]) if release else datetime.date.max
+
+
+def read_not_examples(path=HERE / 'not-examples.tsv', until=None):
+    """{(headword, part of speech): the SHA-256 of each line a person has read and found to be no example of that
+    entry}: the words that introduce a quotation which follows on the page ("Ein Vers:"), or an example of another
+    word of the same spelling whose record the extract filed here. dict-build/not-examples.tsv: headword, part of
+    speech as the dictionary names it, the full SHA-256 of the exact German text, the date and a note. The sentence
+    stays wherever else it stands; a quotation taken down everywhere is in removed.tsv. `until` as in read_removed."""
+    found = {}
+    with open(path, encoding='utf-8') as f:
+        if f.readline().rstrip('\n') != 'lemma\tpos\tsha256\tdate\tnote':
+            raise ValueError('%s: expected lemma, pos, sha256, date and note columns' % path)
+        for n, line in enumerate(f, 2):
+            fields = line.rstrip('\n').split('\t')
+            if len(fields) != 5 or not fields[0].strip() or not re.fullmatch('[a-z]+', fields[1]) \
+                    or not re.fullmatch('[0-9a-f]{64}', fields[2]) or not fields[4].strip() \
+                    or fields[2] in found.get((fields[0], fields[1]), ()):
+                raise ValueError('%s:%d: expected a headword, a part of speech, a full SHA-256, a date and a note, '
+                                 'each line of an entry once' % (path, n))
+            if datetime.date.fromisoformat(fields[3]) <= _day(until):
+                found.setdefault((fields[0], fields[1]), set()).add(fields[2])
+    return found
 
 
 # A sentence can name its author, work or publication at its end, where Wiktionary often gives no reference:
@@ -214,7 +242,7 @@ def short_sense(text):
     if len(text) <= SENSE_LENGTH:
         return text
     cut, depth = None, 0
-    for i, ch in enumerate(text[:SENSE_LENGTH - 1]):
+    for i, ch in enumerate(text[:SENSE_LENGTH]):   # a clause of SENSE_LENGTH - 1 characters and "…" still fit
         if ch in '([{':
             depth += 1
         elif ch in ')]}':
@@ -274,9 +302,14 @@ def sentence_end(text):
 _TEMPLATE_ERROR = re.compile(r'\s*Fehlender Parameter(?: „[^“]{1,20}“(?: und „[^“]{1,20}“)*)? \(Hilfe\)\s*|'
                              r'Parameter „archiv-url“ darf ausschließlich mit dem Parameter „archiv-datum“ zusammen '
                              r'verwendet werden\. \(Hilfe\)|'
-                             r'\s*\((?:Please provide [^()]{1,40}|Can we date this quote\?)\)')
-_DAMAGED = re.compile(r'Fehlender Parameter')
-_ACCESS_DATE = re.compile(r'\(?(?:URL, )?[Aa]bgerufen am \d{1,2}\. [A-ZÄÖÜ][a-zäöü]+ \d{4}\)?')
+                             r'\s*\((?:Please provide [^()]{1,40}|Can we date this quote\?)\)|'
+                             r',?\s*\[which page\(s\)\?\]')
+# The second: the extract's link to a template the page calls and Wiktionary does not have, ":Vorlage:Per-Blatt".
+_DAMAGED = re.compile(r'Fehlender Parameter|(?<![\w/]):Vorlage:')
+# The label of a link whose address the extract dropped: it says that a source exists, not which.
+_NAMES_NOTHING = re.compile(r'Internet-?[Bb]eleg|Google Books|Google Book Search|Google Buchsuche')
+_ACCESS_DATE = re.compile(r'\(?(?:URL, )?(?:[Aa]bgerufen am \d{1,2}\. [A-ZÄÖÜ][a-zäöü]+ \d{4}|'
+                          r'(?:[Aa]bgerufen|[Aa]ufgerufen|[Ee]ingesehen) am \d{1,2}\.\d{1,2}\.\d{2,4})\)?')
 _BIBLE_LOCATOR = re.compile(r'(?:[1-5]\.?\s?)?[A-ZÄÖÜ][a-zäöü]{1,5}\.?\s\d+\s?[,:]\s?\d+')   # "Ex 20,15"
 # A search the editor ran is not a source, and its query is often the very sentence: a Google search goes, a cached
 # page keeps the address of the page, a Google Books link keeps the book and the page.
@@ -284,12 +317,29 @@ _GOOGLE_SEARCH = re.compile(r'https?://www\.google\.[a-z.]+/search\?\S*?(?=[).,;
 _GOOGLE_CACHE = re.compile(r'https?://webcache\.googleusercontent\.com/search\?q=cache:[\w-]+:([^+&\s]+)\S*?(?=[).,;]*(?:\s|$))')
 _GOOGLE_BOOKS = re.compile(r'(https?://(?:books\.google\.[a-z.]+/books|www\.google\.[a-z.]+/books/edition/[^?\s]+))'
                            r'\?(\S*)')
-# What an address carries about the reader, not about the page: where the link was clicked, a session. A session is
-# told by its name, or, for the "sid" of a forum, by its long hexadecimal value: "sid=12" may be the page's number.
+# What an address carries about the reader, not about the page: where the link was clicked, the campaign that led
+# there, a session, the ticket of a login, a token, the reader's number in an advertising network. Told by its name.
+# A name that can be the page's own as well is told by its value too: "sid=12" may be the page's number, "ui=de" a
+# language, so there a long hexadecimal number or a UUID is asked for.
 _ADDRESS = re.compile(r'https?://\S+')
-_TRACKING = re.compile(r'(?<=[?&])(?:(?:utm_[a-z]+|fbclid|gclid|PHPSESSID|jsessionid)=[^&#]*|sid=[0-9a-f]{16,}'
-                       r'(?=[&#]|$))&?', re.I)
+_TRACKING = re.compile(
+    r'(?<=[?&])(?:'
+    r'(?:utm_\w+|at_\w+|cx_\w+|fbclid|gclid|srsltid|_ga|mktcid|mktcval|xtor|ocid|cm_sp|analytics_from|ref_|dc_data|'
+    r'origin_referral_type|response\.\w+|searchid|AspxAutoDetectCookieSupport|PHPSESSID|jsessionid|\w*session\w*|'
+    r'\w*token)=[^&#]*'
+    r'|(?:(?:_?sid|uid|wzid)=[0-9a-f]{16,}|execution=e\d+s\d+|(?:ref|source)=(?:rss|rec)|signed=true)(?=[&#]|$)'
+    r'|ui=[0-9a-f]{8}-[0-9a-f]{4}-[^&#]*|ticket=ST-[^&#]*'
+    # The page the reader came from: a list of articles, a search of the site, a feed, a list of hits.
+    r'|(?:direct=\d+&)?_vl_backlink=[^&#]*(?:&selChannel=(?=[&#]|$))?|rssPage=[^&#]*|rlclick=[^&#]*|originview=[^&#]*'
+    r'|vogelsid=[^&#]*'
+    r'|(?:from=(?:rss|simarchiv|suche\.[\w.]+|gl\.[\w.]+)|origin=(?:rl|publication_detail)|source=[0-9a-f]{32,})'
+    r'(?=[&#]|$)'
+    r')&?', re.I)
 _PATH_SESSION = re.compile(r';\w*jsessionid=[^?#;/]*', re.I)   # a Java server writes it into the path
+# A link that only passes the reader on: Google's, with the address of the page in it.
+_REDIRECT = re.compile(r'https?://www\.google\.[a-z.]+/url\?([^#\s]*)')
+# A product of a shop is found by its number; what follows says how the reader came to it.
+_PRODUCT = re.compile(r'(https?://(?:www\.)?amazon\.[a-z.]+/(?:[^/?#]+/)?(?:dp|gp/product)/[A-Z0-9]{10})[/?][^#]*')
 _WORD = re.compile(r'\w+')
 _LABEL = re.compile(r'^\s*\[[^\]]{1,30}\]\s*')
 QUOTED_WORDS = 4      # a sentence this long, found in a reference, is reported when it is removed
@@ -304,7 +354,7 @@ def is_damaged(ref):
 
 def clean_reference(ref):
     """Wiktionary's reference without the error of a broken template, or None where nothing is left that names a
-    source: nothing at all, or an access date."""
+    source: nothing at all, an access date, or "Internet-Beleg" alone."""
     if not ref:
         return None
     r = _TEMPLATE_ERROR.sub(' ', ref)
@@ -318,13 +368,20 @@ def clean_reference(ref):
     r = r.strip()
     if _BIBLE_LOCATOR.fullmatch(r):
         return r
+    if _NAMES_NOTHING.fullmatch(r.strip(' .:()')):
+        return None
     return r if len(re.findall(r'[^\W\d_]', _ACCESS_DATE.sub(' ', r))) >= 3 else None
 
 
 def _address(m):
     url, tail = re.fullmatch(r'(.*?)([).,;]*)', m.group()).groups()   # "(http://….)": the bracket stays
     url = re.sub(r'^https?://(?=https?://)', '', url)   # "https://https://…", a slip of the editor
-    url = _PATH_SESSION.sub('', url)
+    passed = _REDIRECT.fullmatch(url)
+    if passed:
+        target = urllib.parse.parse_qs(passed.group(1)).get('url', [''])[0]
+        if re.fullmatch(r'https?://\S+', target):
+            url = target
+    url = _PATH_SESSION.sub('', _PRODUCT.sub(r'\1', url))
     url = re.sub(r'[?&](?=#|$)', '', _TRACKING.sub('', url))   # and the mark a parameter leaves behind
     return url + tail
 
@@ -398,6 +455,7 @@ def read_recovered_references(path=None):
 
 
 WIKITEXT_REFERENCES = HERE / 'raw' / 'dewiktionary-dump' / 'references.tsv'
+WIKITEXT_DUMP = HERE / 'raw' / 'dewiktionary-dump' / 'dewiktionary-20261201-pages-articles.xml.bz2'   # read to write it
 
 
 def _wikitext_rows(path):
@@ -413,8 +471,8 @@ def _wikitext_rows(path):
 
 def read_wikitext_references(path=WIKITEXT_REFERENCES):
     """{(page, SHA-256 of a sentence as that page writes it): its reference}, read from the wikitext of the German
-    Wiktionary where the extract lost or damaged it: dict-build/raw/dewiktionary-dump/references.tsv, written by
-    wikitext_references.py. A row with "-" gives no reference. Empty without the file."""
+    Wiktionary where the extract lost or damaged it or gives a part of it: dict-build/raw/dewiktionary-dump/
+    references.tsv, written by wikitext_references.py. A row with "-" gives no reference. Empty without the file."""
     if not path.is_file():
         return {}
     return {(page, h): ref for h, page, ref in _wikitext_rows(path) if ref != '-'}
@@ -434,15 +492,18 @@ def index_reference(sources, text, fixes, recovered, wikitext=None):
     Wiktionary, the sentence as that page writes it (text).
 
     The first whole reference of the extracts that names a source; else one found by hand in another place
-    (recovered-references.tsv); else the one the wikitext of the sentence's own German page gives. What the extract
-    keeps of a reference it damaged is never shown: an author or a page alone reads as the whole reference and is
-    not. The result is as corrected in reference-fixes.tsv."""
-    ref = next((r for r in (clean_reference(src.ref) for src in sources if not is_damaged(src.ref)) if r), None) \
-        or recovered.get(sentence_hash(text))
-    if not ref and wikitext:
+    (recovered-references.tsv); else the one the wikitext of the sentence's own German page gives. Where the extract
+    kept a part of what that page gives, the last of several references or a link without its address, the page's
+    reading stands in its place. What the extract keeps of a reference it damaged is never shown: an author or a
+    page alone reads as the whole reference and is not. The result is as corrected in reference-fixes.tsv."""
+    def of_page(src):
         # Only the page the sentence stands on: the same words on another page may be another book's.
-        ref = next((r for r in (wikitext.get((src.page, sentence_hash(src.text))) for src in sources
-                               if src.lang == 'de' and src.text) if r), None)
+        return wikitext.get((src.page, sentence_hash(src.text))) if wikitext and src.lang == 'de' and src.text else None
+
+    ref = next(((of_page(src) or r) for src, r in ((src, clean_reference(src.ref)) for src in sources
+                                                   if not is_damaged(src.ref)) if r), None) \
+        or recovered.get(sentence_hash(text)) \
+        or next((r for r in map(of_page, sources) if r), None)
     if not ref:
         return None
     key = hashlib.sha256(ref.encode('utf-8')).hexdigest()
