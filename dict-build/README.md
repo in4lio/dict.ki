@@ -157,13 +157,15 @@ file with the same chunks written another way passes. `--attached` asks GitHub w
 `dictionary-<release>` carries both files, each once, by their SHA-256: the archive as `dict-sources-<release>.zip`
 and the zip of the database as `dict.sqlite.zip`. `--db-zip` names the zip that was uploaded. Keep it as
 `dict-build/out/dict.sqlite-<release>.zip`: nothing is downloaded, so this file answers for the asset. Its one
-member must unpack to the database `releases.tsv` names. `gh release upload` names an asset after its file, so the
+member must unpack to the database `releases.tsv` names, which is also the one the archive's manifest names. Both
+assets must have the size of the files here. `gh release upload` names an asset after its file, so the
 zip is uploaded from a copy called `dict.sqlite.zip`. The request uses the public API without credentials.
 `--unpublished` builds a file to try from an archive `releases.tsv` does not name yet, and every check refuses that
 file.
 
-Before an archive of the app, `scripts/check-app-resources.sh` requires the registers to be as committed, the app's
-database to be of the newest release in `releases.tsv`, and the archive and the zip of the database to be attached
+Before an archive of the app, `scripts/check-app-resources.sh` requires the registers and the lists of the
+quotation policy (`quotations.tsv`, `not-examples.tsv`) to be as committed, the app's database to be of the newest
+release in `releases.tsv`, and the archive and the zip of the database to be attached
 to that release. Then it builds the file again from that archive and compares the SHA-256 of the whole file with the
 one in the app's resources: the file that ships is the one this script builds, byte for byte.
 `dicteval --check-sources` then reads it as the app does, and `quotation_policy.py` must pass: without that command
@@ -173,15 +175,65 @@ not committed. Without it, or with one of another dictionary, the app shows no "
 
 ### Moving the app to another release
 
-The app carries one release, the newest row of `releases.tsv`. That row is the only place to change:
+The app carries one release, the newest row of `releases.tsv`. A release is built into its own folder,
+`dict-build/out/<release>/` (the top of this file). From there to the app, in this order:
 
-1. Publish the release `dictionary-<release>` on GitHub with its database, `dict.sqlite.zip`, and its sources
-   archive, `dict-sources-<release>.zip`, and commit its row in `releases.tsv`.
-2. Put that database into `DictKI/Resources/dict.sqlite`, and the archive and the uploaded zip of the database into
-   `dict-build/out/`, the zip as `dict.sqlite-<release>.zip`.
-3. Build `dict-sources.sqlite` again and check it, with the three commands above.
-4. Run `scripts/check-app-resources.sh --receipt "$(mktemp -d)"`: it says whether the database, the file and the
-   two published files belong together, and whether the quotation policy is met.
+```zsh
+R=2026-12-27                      # the release, as meta.release and releases.tsv name it
+OUT=dict-build/out
+RES=DictKI/Resources
+```
+
+1. Commit and push every list the release was built with: its row in `releases.tsv`, and `redactions.tsv`,
+   `removed.tsv`, `quotations.tsv` and `not-examples.tsv`. The gate takes them as the repository has them, all of them.
+2. Put the database into the app and the archive where the checks look for it, then build the app's file of sources.
+   The first line stops a database of another release:
+
+   ```zsh
+   [[ "$(sqlite3 -readonly "$OUT/$R/dict.sqlite" "SELECT value FROM meta WHERE key = 'release'")" == "$R" ]] &&
+     cp "$OUT/$R/dict.sqlite" "$RES/dict.sqlite" &&
+     cp "$OUT/$R/dict-sources-$R.zip" "$OUT/dict-sources-$R.zip" &&
+     /usr/bin/python3 -I dict-build/sources_sidecar.py --from "$OUT/dict-sources-$R.zip" \
+         --db "$RES/dict.sqlite" --out "$RES/dict-sources.sqlite" &&
+     /usr/bin/python3 -I dict-build/sources_sidecar.py --check "$RES/dict-sources.sqlite" --db "$RES/dict.sqlite"
+   ```
+
+   A build for one's own phone needs no more than this.
+3. Publish the release `dictionary-<release>` with both files. The database is zipped once, and that very zip is
+   kept as `dict.sqlite-<release>.zip`: it answers for the published file from then on, and a zip made again has
+   other bytes. `gh` names an asset after its file, so the upload goes from a copy called `dict.sqlite.zip`, in a
+   folder of this run alone:
+
+   ```zsh
+   (
+     set -euo pipefail
+     D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+     [[ ! -e "$OUT/dict.sqlite-$R.zip" ]] || { print -u2 "$OUT/dict.sqlite-$R.zip is there already"; exit 1 }
+     zip -9 -X -j "$D/dict.sqlite.zip" "$RES/dict.sqlite"
+     cp "$D/dict.sqlite.zip" "$OUT/dict.sqlite-$R.zip"
+     gh release create "dictionary-$R" "$OUT/dict-sources-$R.zip" "$D/dict.sqlite.zip" --repo in4lio/dict.ki \
+         --target "$(git rev-parse HEAD)" --title "Dictionary $R" \
+         --notes "$(shasum -a 256 "$OUT/dict-sources-$R.zip" "$OUT/dict.sqlite-$R.zip")"
+   )
+   ```
+
+   For a release that exists already, `gh release upload "dictionary-$R"` takes the same two files.
+4. Ask GitHub whether both are attached, then run the whole gate. The subshell keeps the status of the check and
+   removes the receipt's folder whatever it was:
+
+   ```zsh
+   /usr/bin/python3 -I dict-build/sources_sidecar.py --attached "$OUT/dict-sources-$R.zip" \
+       --db-zip "$OUT/dict.sqlite-$R.zip"
+   (
+     set -euo pipefail
+     D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+     scripts/check-app-resources.sh --receipt "$D"
+   )
+   ```
+
+When `--attached` says that the attached file is another one than the file here, take the file from the release and
+check it. `gh release upload --clobber` deletes the published file before it uploads the new one: it is for a file
+that is wrong on GitHub, never for one that is only missing or different here.
 
 The app reads the name of its release from the database, and the link on "Licences and sources" follows it.
 `README.md` and `NOTICE.md` link to the release by its name, for a reader. The first database has no name inside,

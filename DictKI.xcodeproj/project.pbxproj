@@ -138,9 +138,6 @@
 			inputPaths = (
 				"$(SRCROOT)/scripts/check-app-resources.sh",
 				"$(SRCROOT)/DictKI/Resources",
-				"$(SRCROOT)/dict-build/releases.tsv",
-				"$(SRCROOT)/dict-build/redactions.tsv",
-				"$(SRCROOT)/dict-build/removed.tsv",
 			);
 			name = "Refuse an archive made without the checks";
 			outputFileListPaths = (

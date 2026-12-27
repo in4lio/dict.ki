@@ -330,11 +330,14 @@ def zipped_database(db_zip, digest):
 
 
 def asset(assets, name, tag, path, what):
-    """The one finished upload of this name among a release's assets, held to the local file by its SHA-256."""
+    """The one finished upload of this name among a release's assets, held to the local file by its size and its
+    SHA-256."""
     found = [a for a in assets if a.get('name') == name]
-    # gh names an asset after its file: a file kept under another name is attached as a copy of the asset's name.
+    # gh names an asset after its file: a file kept under another name is attached as a copy of the asset's name, made
+    # in a folder of its own.
     upload = ('gh release upload %s %s --repo %s' % (tag, path, REPOSITORY) if path.name == name else
-              'cp %s "$TMPDIR/%s" && gh release upload %s "$TMPDIR/%s" --repo %s' % (path, name, tag, name, REPOSITORY))
+              '(D=$(mktemp -d) && trap \'rm -rf "$D"\' EXIT && cp %s "$D/%s" && gh release upload %s "$D/%s" --repo %s)'
+              % (path, name, tag, name, REPOSITORY))
     if not found:
         raise ValueError(
             'the %s not published: the release %s on GitHub has no %s (it has: %s). Attach it, then run this '
@@ -344,11 +347,19 @@ def asset(assets, name, tag, path, what):
     theirs, digest = found[0].get('digest'), file_sha256(path)
     if not isinstance(theirs, str) or not re.fullmatch('sha256:[0-9a-f]{64}', theirs):
         raise ValueError('GitHub names no SHA-256 for %s of the release %s: attach the file again' % (name, tag))
+    # The published file stays as it is: --clobber deletes it before it uploads, and is not offered here.
+    another = ('%s of the release %s is another file than %s (%%s): the app must ship what is published. Take the file '
+               'from the release and check it. Replace the attached one only when it is itself the wrong file'
+               % (name, tag, path))
     if theirs != 'sha256:' + digest:
-        raise ValueError(
-            '%s of the release %s is another file than %s (SHA-256 %s there, %s here): the app must ship what is '
-            'published. Take the file from the release, or replace the one attached:\n  %s --clobber'
-            % (name, tag, path, theirs[7:], digest, upload))
+        raise ValueError(another % ('SHA-256 %s there, %s here' % (theirs[7:], digest)))
+    # The size agrees when the digest does. It is asked anyway: an answer that names no size, none at all or another
+    # one does not describe a file that can be taken from the release.
+    size, here = found[0].get('size'), os.path.getsize(path)
+    if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+        raise ValueError('GitHub names no size for %s of the release %s: attach the file again' % (name, tag))
+    if size != here:
+        raise ValueError(another % ('%d bytes there, %d here' % (size, here)))
     return digest
 
 
@@ -366,6 +377,10 @@ def attached(archive_path, db_zip, answer):
     if not pub or sha256(raw_manifest) != pub['now']:
         raise ValueError('%s is not the archive approved now for %s (dict-build/releases.tsv, '
                          'dict-build/redactions.tsv)' % (archive_path, release))
+    # The two files belong together: the archive is the index of the very database the register names.
+    if manifest['db_sha256'] != pub['db']:
+        raise ValueError('the manifest of %s names another database than dict-build/releases.tsv does for %s'
+                         % (archive_path, release))
     zipped_database(db_zip, pub['db'])
     tag = 'dictionary-' + release
     described = json.loads(answer)

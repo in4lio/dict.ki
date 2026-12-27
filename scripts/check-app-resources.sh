@@ -15,8 +15,9 @@
 #
 # The first form requires:
 #   - nothing in DictKI/Resources but the dictionary, its sources, the built-in sets and the licence texts;
-#   - dict.sqlite to be the database of the newest release in dict-build/releases.tsv, and the registers of what is
-#     published and taken down (releases.tsv, redactions.tsv, removed.tsv) to be as committed;
+#   - dict.sqlite to be the database of the newest release in dict-build/releases.tsv, and the lists of dict-build
+#     that say what is published, what was taken down and what the quotation policy counts (LISTS below) to be as
+#     committed;
 #   - nothing taken down from that release: no approved redaction, no removed sentence still in the database;
 #   - the sources archive of the release, dict-build/out/dict-sources-<release>.zip, and the zip of its database,
 #     dict-build/out/dict.sqlite-<release>.zip, to be the files attached to the release dictionary-<release> on GitHub
@@ -53,8 +54,12 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1 }
 whole() { local text; text=$(cat -- "$1"; print -n x) && REPLY=${text%x} }
 # The newest release of the register: a release is named by its day, with ".2" and so on for a later one of that day.
 newest() { awk -F'\t' 'NR > 1 { print $1 }' dict-build/releases.tsv | sort -t. -k1,1 -k2,2n | tail -1 }
-# What is published and what was taken down, as one number. The first form requires the three files to be as committed.
-registers() { cat dict-build/releases.tsv dict-build/redactions.tsv dict-build/removed.tsv | shasum -a 256 | cut -d' ' -f1 }
+# The lists of dict-build that decide what may ship: what is published, what was taken down, and what the quotation
+# policy reads besides. This line is the one place that names them. The first form requires each to be as committed,
+# the receipt holds one number for all of them, and its list of inputs lets the project's build phase read them.
+LISTS=(releases.tsv redactions.tsv removed.tsv quotations.tsv not-examples.tsv)
+# Their names and SHA-256, as one number. It fails when a list is missing or cannot be read.
+registers() { shasum -a 256 dict-build/${^LISTS} | shasum -a 256 | cut -d' ' -f1 }
 DIGEST='[0-9a-f]{64}'
 # The list of the checked files, for the project's build phase: Xcode lets a script phase read only what a list
 # like this names. scripts/archive-inputs.xcfilelist stands in for it while there is no receipt.
@@ -78,11 +83,12 @@ if [[ -n $HOLD || -n $APP ]]; then
     [[ -f $RECEIPT/$f && ! -L $RECEIPT/$f ]] || fail "$RECEIPT holds no finished check: run scripts/check-app-resources.sh --receipt first"
   done
   whole "$RECEIPT/receipt.txt"
-  [[ $REPLY =~ "^dict\.ki resources receipt 1"$'\n'"release ([^ "$'\n'"]+)"$'\n'"registers ($DIGEST)"$'\n'"resources ($DIGEST)"$'\n'"sets ($DIGEST)"$'\n'"privacy ($DIGEST)"$'\n'"finished"$'\n'"$" ]] ||
+  [[ $REPLY =~ "^dict\.ki resources receipt 2"$'\n'"release ([^ "$'\n'"]+)"$'\n'"registers ($DIGEST)"$'\n'"resources ($DIGEST)"$'\n'"sets ($DIGEST)"$'\n'"privacy ($DIGEST)"$'\n'"finished"$'\n'"$" ]] ||
     fail "$RECEIPT/receipt.txt is not the receipt of a finished check"
   RELEASE=$match[1]
-  [[ $match[2] == "$(registers)" && $RELEASE == "$(newest)" ]] ||
-    fail "the receipt was made for release $RELEASE and other registers than dict-build has now: check again"
+  now=$(registers) || fail "a list of dict-build is missing or cannot be read here (${LISTS}): $RECEIPT/$INPUTS names what the build may read"
+  [[ $match[2] == $now && $RELEASE == "$(newest)" ]] ||
+    fail "the receipt was made for release $RELEASE and other lists than dict-build has now: check again"
   [[ $match[3] == "$(sha "$RECEIPT/resources.txt")" && $match[4] == "$(sha "$RECEIPT/sets.txt")" && $match[5] == "$(sha "$RECEIPT/privacy.json")" ]] ||
     fail "the files of $RECEIPT are not the ones its receipt names"
   # Exactly the dictionary and its sources, each once with its SHA-256, and a last line that ends.
@@ -90,6 +96,11 @@ if [[ -n $HOLD || -n $APP ]]; then
   [[ $REPLY =~ "^($DIGEST) dict\.sqlite"$'\n'"($DIGEST) dict-sources\.sqlite"$'\n'"$" ]] ||
     fail "$RECEIPT/resources.txt does not name the dictionary and its sources, each once with its SHA-256"
   typeset -A checked=(dict.sqlite $match[1] dict-sources.sqlite $match[2])
+  # The dictionary the receipt names is the one the register has for its release: the receipt is not taken at its
+  # word for that.
+  registered=$(awk -F'\t' -v r="$RELEASE" 'NR > 1 && $1 == r { print $2 }' dict-build/releases.tsv) || fail "dict-build/releases.tsv cannot be read"
+  [[ $registered == ${checked[dict.sqlite]} ]] ||
+    fail "the receipt names another dictionary than dict-build/releases.tsv has for release $RELEASE: check again"
   whole "$RECEIPT/sets.txt"
   [[ $REPLY == *$'\n' ]] || fail "$RECEIPT/sets.txt is cut short"
   typeset -A sets
@@ -144,7 +155,9 @@ fi
 
 # The receipt is written into a folder of this run alone: nothing of another run can pass for it, and nothing of the
 # caller's is touched.
-[[ -z "$(ls -A "$RECEIPT")" ]] || fail "$RECEIPT is not empty: --receipt takes a new folder made for this run (mktemp -d)"
+# Asked in two steps: a folder that cannot be listed is not an empty one.
+held=$(ls -A "$RECEIPT") || fail "$RECEIPT cannot be read: --receipt takes a new folder made for this run (mktemp -d)"
+[[ -z $held ]] || fail "$RECEIPT is not empty: --receipt takes a new folder made for this run (mktemp -d)"
 
 # 1. Only what belongs there.
 for f in $RES/*(DN); do
@@ -168,14 +181,16 @@ case $(sqlite3 -readonly $RES/dict.sqlite "SELECT count(*) || ':' || ifnull(max(
   *) fail "$RES/dict.sqlite has more than one meta.release" ;;
 esac
 [[ $RELEASE =~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[1-9][0-9]?)?$' ]] || fail "meta.release of $RES/dict.sqlite is not a release name: $RELEASE"
-# The registers say what is published and what was taken down. They count as the repository has them: a row that is
-# only in the working folder has published nothing.
-for register in releases.tsv redactions.tsv removed.tsv; do
-  git ls-files --error-unmatch -- dict-build/$register >/dev/null 2>&1 || fail "dict-build/$register is not in the repository"
-  [[ -z "$(git status --porcelain -- dict-build/$register)" ]] ||
-    fail "dict-build/$register has changes that are not committed: commit the register first, so that it says what is published"
+# The lists say what is published, what was taken down and what counts as a quotation. They count as the repository
+# has them: a row that is only in the working folder has published and decided nothing. Git is asked in two steps:
+# a question it cannot answer is not the answer "nothing changed".
+for list in $LISTS; do
+  git ls-files --error-unmatch -- dict-build/$list >/dev/null 2>&1 || fail "dict-build/$list is not in the repository"
+  changed=$(git status --porcelain -- dict-build/$list) || fail "git cannot say whether dict-build/$list is as committed"
+  [[ -z $changed ]] ||
+    fail "dict-build/$list has changes that are not committed: commit it first, so that the repository says what is published, taken down and decided"
 done
-REGISTERS=$(registers)
+REGISTERS=$(registers) || fail "a list of dict-build cannot be read (${LISTS})"
 row=$(awk -F'\t' -v r="$RELEASE" 'NR > 1 && $1 == r' dict-build/releases.tsv)
 [[ -n $row && $row != *$'\n'* ]] || fail "release $RELEASE is not in dict-build/releases.tsv (once, with its database and manifest): publish it first"
 fields=("${(@ps:\t:)row}")
@@ -273,11 +288,13 @@ git show HEAD:DictKI/PrivacyInfo.xcprivacy | plutil -convert json -o "$RECEIPT/p
 # The receipt. Its last file says that the check finished, for which release and registers, and which files of the
 # folder are its own: it is written last, and whole or not at all.
 [[ "$(sha $RES/dict.sqlite)" == $RELEASED_DB ]] || fail "$RES/dict.sqlite changed during the check"
-[[ "$(registers)" == $REGISTERS ]] || fail "the registers of dict-build changed during the check"
+now=$(registers) || fail "a list of dict-build cannot be read (${LISTS})"
+[[ $now == $REGISTERS ]] || fail "the lists of dict-build changed during the check"
 print "$RELEASED_DB dict.sqlite\n$SOURCES_SHA dict-sources.sqlite" >"$RECEIPT/resources.txt"
 mv "$RECEIPT/sets.part" "$RECEIPT/sets.txt"
-{ print -l dict.sqlite dict-sources.sqlite; cut -d' ' -f2 "$RECEIPT/sets.txt" } | sed 's#^#$(SRCROOT)/'$RES'/#' >"$RECEIPT/$INPUTS"
+{ { print -l dict.sqlite dict-sources.sqlite; cut -d' ' -f2 "$RECEIPT/sets.txt" } | sed 's#^#$(SRCROOT)/'$RES'/#'
+  print -l '$(SRCROOT)/dict-build/'${^LISTS} } >"$RECEIPT/$INPUTS"
 mv "$RECEIPT/privacy.part" "$RECEIPT/privacy.json"
-print "dict.ki resources receipt 1\nrelease $RELEASE\nregisters $REGISTERS\nresources $(sha "$RECEIPT/resources.txt")\nsets $(sha "$RECEIPT/sets.txt")\nprivacy $(sha "$RECEIPT/privacy.json")\nfinished" >"$RECEIPT/receipt.part"
+print "dict.ki resources receipt 2\nrelease $RELEASE\nregisters $REGISTERS\nresources $(sha "$RECEIPT/resources.txt")\nsets $(sha "$RECEIPT/sets.txt")\nprivacy $(sha "$RECEIPT/privacy.json")\nfinished" >"$RECEIPT/receipt.part"
 mv "$RECEIPT/receipt.part" "$RECEIPT/receipt.txt"
 print "resources: release $RELEASE, the dictionary, its sources and ${#sets} built-in sets passed"

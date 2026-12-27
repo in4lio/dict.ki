@@ -354,8 +354,11 @@ class SidecarTest(unittest.TestCase):
         tool, answer = root / 'sources_sidecar.py', out / 'answer.json'
         name, tag = 'dict-sources-%s.zip' % RELEASE, 'dictionary-' + RELEASE
         db_zip = self.zipped(db, out / ('dict.sqlite-%s.zip' % RELEASE))
-        database = {'name': 'dict.sqlite.zip', 'state': 'uploaded', 'digest': 'sha256:' + file_sha256(db_zip)}
-        sources = {'name': name, 'state': 'uploaded', 'digest': 'sha256:' + file_sha256(archive)}
+        def described(asset, path):
+            # An asset as GitHub names it: finished, with the SHA-256 and the size of the file.
+            return {'name': asset, 'state': 'uploaded', 'digest': 'sha256:' + file_sha256(path), 'size': path.stat().st_size}
+
+        database, sources = described('dict.sqlite.zip', db_zip), described(name, archive)
 
         def ask(*assets, error=None, zipped=db_zip, **described):
             # GitHub's description of a release, cut down to what the check reads.
@@ -368,12 +371,23 @@ class SidecarTest(unittest.TestCase):
         ask(database, error='the sources are not published: the release %s on GitHub has no %s (it has: dict.sqlite.zip)'
             % (tag, name))
         # gh names an asset after its file: one kept under another name is attached as a copy of the asset's name.
-        ask(database, error='cp %s "$TMPDIR/%s" && gh release upload %s "$TMPDIR/%s"' % (archive, name, tag, name))
+        ask(database, error='cp %s "$D/%s" && gh release upload %s "$D/%s"' % (archive, name, tag, name))
         shutil.copyfile(archive, out / name)
         self.cli(tool, '--attached', out / name, '--db-zip', db_zip, '--answer', answer,
                  error='again:\n  gh release upload %s %s --repo' % (tag, out / name))
         ask(error='(it has: nothing)')
         ask(database, dict(sources, digest='sha256:' + '1' * 64), error='is another file than')
+        # The published file is never replaced by reflex: no command that deletes it is offered.
+        ask(database, dict(sources, digest='sha256:' + '1' * 64), error='Take the file from the release and check it')
+        with self.assertRaises(ValueError) as refusal:
+            sidecar.asset([dict(sources, digest='sha256:' + '1' * 64)], name, tag, archive, 'sources are')
+        self.assertNotIn('clobber', str(refusal.exception))
+        # The size: none, nothing, another one, and what is no number of bytes.
+        for size, error in ((None, 'names no size for %s' % name), (0, 'names no size'), (True, 'names no size'),
+                            (str(archive.stat().st_size), 'names no size'), (-1, 'names no size'),
+                            (archive.stat().st_size + 1, '%d bytes there, %d here' % (archive.stat().st_size + 1, archive.stat().st_size))):
+            ask(database, dict(sources, size=size), error=error)
+        ask(database, {k: v for k, v in sources.items() if k != 'size'}, error='names no size')
         ask(database, dict(sources, digest=None), error='names no SHA-256')
         ask(database, dict(sources, digest='sha256:' + file_sha256(archive).upper()), error='names no SHA-256')
         ask(database, dict(sources, state='new'), error='is not one finished upload')
@@ -385,11 +399,13 @@ class SidecarTest(unittest.TestCase):
         # finish, another zip than the one here.
         ask(sources, error='the database is not published: the release %s on GitHub has no dict.sqlite.zip (it has: %s)'
             % (tag, name))
-        ask(sources, error='gh release upload %s "$TMPDIR/dict.sqlite.zip"' % tag)
+        ask(sources, error='gh release upload %s "$D/dict.sqlite.zip"' % tag)
         ask(sources, database, database, error='dict.sqlite.zip of the release %s is not one finished upload' % tag)
         ask(sources, dict(database, state='starter'), error='dict.sqlite.zip of the release %s is not one finished' % tag)
         ask(sources, dict(database, digest='sha256:' + '1' * 64), error='dict.sqlite.zip of the release %s is another file' % tag)
         ask(sources, dict(database, digest=None), error='GitHub names no SHA-256 for dict.sqlite.zip')
+        ask(sources, dict(database, size=0), error='GitHub names no size for dict.sqlite.zip')
+        ask(sources, dict(database, size=db_zip.stat().st_size - 1), error='dict.sqlite.zip of the release %s is another file' % tag)
         # The database's own SHA-256 is not the zip's: an answer that names it for the asset is another file.
         ask(sources, dict(database, digest='sha256:' + file_sha256(db)), error='dict.sqlite.zip of the release %s is another' % tag)
         ask(sources, database, draft=True, error='is a draft')
@@ -402,7 +418,7 @@ class SidecarTest(unittest.TestCase):
             conn.commit()
 
         def refused(zipped, error):
-            ask(sources, dict(database, digest='sha256:' + file_sha256(zipped)), zipped=zipped, error=error)
+            ask(sources, described('dict.sqlite.zip', zipped), zipped=zipped, error=error)
 
         refused(self.zipped(other, out / 'other.zip'), 'does not hold the database of the release')
         two = self.zipped(db, out / 'two.zip')
@@ -421,8 +437,7 @@ class SidecarTest(unittest.TestCase):
         self.cli(tool, '--attached', archive, '--db-zip', db_zip, '--answer', answer, error='sources_sidecar:')
         # An archive the register does not name is not the release's, whatever GitHub holds.
         self.repack(archive, out / 'new.zip', lambda record: record['x'][0].update(r='Anna Beispiel: Die Reise.'))
-        answer.write_text(json.dumps({'tag_name': tag, 'draft': False, 'assets': [
-            database, dict(sources, digest='sha256:' + file_sha256(out / 'new.zip'))]}))
+        answer.write_text(json.dumps({'tag_name': tag, 'draft': False, 'assets': [database, described(name, out / 'new.zip')]}))
         self.cli(tool, '--attached', out / 'new.zip', '--db-zip', db_zip, '--answer', answer, error='is not the archive')
         # The database is part of the question: without its zip nothing is asked.
         self.cli(tool, '--attached', archive, '--answer', answer, error='--attached takes --db-zip')
@@ -434,6 +449,16 @@ class SidecarTest(unittest.TestCase):
             z.writestr(RELEASE + '/extra.json', '{}')
         self.cli(tool, '--attached', out / 'more.zip', '--db-zip', db_zip, '--answer', answer,
                  error='holds more files than a sources archive does')
+        # The two files belong together. The register names another database for the release: its zip is attached
+        # and held here, and the archive is still the index of the first one.
+        register = root / 'releases.tsv'
+        rows = register.read_text()
+        self.assertEqual(rows.count(file_sha256(db)), 1)
+        register.write_text(rows.replace(file_sha256(db), file_sha256(other)))
+        ask(sources, described('dict.sqlite.zip', out / 'other.zip'), zipped=out / 'other.zip',
+            error='names another database than dict-build/releases.tsv does')
+        register.write_text(rows)
+        ask(database, sources)
 
     def test_ask_github(self):
         # The request: the public address of the release, and nothing that tells who asks.
