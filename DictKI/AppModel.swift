@@ -1456,6 +1456,10 @@ final class AppModel {
         return db.formHits(norm: Norm.de(favorite.lemma), limit: 20).compactMap { db.entry(id: $0.entryID) }.first(where: same)
     }
 
+    /// A favourite keeps its word when a later release of the dictionary has no such entry any more. Wherever the
+    /// word is tapped, the app says so and does not stay silent.
+    func sayGone() { say(t("Этого слова больше нет в словаре", "This word is no longer in the dictionary")) }
+
     /// Shows a short confirmation for a moment and reads it to VoiceOver. A line that offers to take the action
     /// back stays longer.
     func say(_ text: String, undo: Bool = false) {

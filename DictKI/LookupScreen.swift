@@ -475,7 +475,10 @@ struct LookupScreen: View {
             ForEach(recent) { favorite in
                 if favorite.id != recent.first?.id { Divider() }
                 Button {
-                    guard let entry = model.entry(for: favorite) else { return }
+                    guard let entry = model.entry(for: favorite) else {
+                        model.sayGone()
+                        return
+                    }
                     focus = nil
                     model.open(entry)
                 } label: {

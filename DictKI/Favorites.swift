@@ -52,7 +52,7 @@ struct FavoritesScreen: View {
 
     private func open(_ favorite: Favorite) {
         guard let entry = model.entry(for: favorite) else {
-            model.say(model.t("Этого слова больше нет в словаре", "This word is no longer in the dictionary"))
+            model.sayGone()
             return
         }
         model.open(entry)
