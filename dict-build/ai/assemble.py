@@ -9,7 +9,7 @@ import csv, functools, glob, hashlib, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from build_dict import SOURCES, clean, norm_de, read_jsonl_gz
+from build_dict import SOURCES, clean, english_example, norm_de, read_jsonl_gz
 from sources_index import names_a_source, read_quotations, read_wikitext_citations, sentence_hash
 
 CYR = re.compile('[а-яёА-ЯЁ]')
@@ -79,6 +79,15 @@ def credited(ex, cited):
     return bool(text and (clean(ex.get('ref')) or ex.get('type') == 'quotation' or sentence_hash(text) in cited))
 
 
+def readings(ex, key):
+    """The German texts an example of an extract stands for: its text as given, and for the English extract the
+    sentence the dictionary takes from it where that is another line of the record (build_dict.english_example: the
+    extract can give the work as the text). The first is the text as given, or '' without one."""
+    given = clean(ex.get('text'))
+    parts = english_example(ex) if key == 'enwikt' else None
+    return [given] + ([parts[0]] if parts and parts[0] != given else [])
+
+
 @functools.lru_cache(maxsize=1)
 def quotation_keys():
     # A reference may survive only on another page or in an example the app omits.
@@ -89,7 +98,7 @@ def quotation_keys():
                 for sense in page.get('senses') or ():
                     for ex in sense.get('examples') or ():
                         if credited(ex, cited):
-                            keys.add(norm_de(clean(ex['text'])))
+                            keys.update(norm_de(text) for text in readings(ex, source['key']) if text)
     return keys
 
 

@@ -25,13 +25,20 @@ Signs of a sentence (examples and government):
              reference may belong to both
   inside     the sentence stands inside a longer quotation that Wiktionary credits
   shared     seven words in a row in common with a quotation that Wiktionary credits
-  named      Wiktionary's translation of it, or the model's, names a work or its kind: a poem, a song, the Bible
+  named      Wiktionary's translation of it, or the model's, names a work or its kind: a poem, a song, the Bible,
+             an advertising slogan, a motto, the title of a novel or a film
   embedded   a quotation in guillemets inside the sentence, after words that introduce it
   initials   two initials and a name: "A. B. Beispiel", "a. D. Beispiel"
 Signs of an expression: citation, end, inside (of six words or more), named, and
   verse      a chapter and verse in a translation: "Galatians 6:2"
   person     the English translation names a person in brackets: "(Anna Beispiel)", for five words or more
   variant    four words in a row, or nearly all of it, in common with an expression kept private as a quotation
+  origin     it has a page of its own in the German Wiktionary, and the page says where it comes from by naming a
+             work or its kind: a book of the Bible, a play, a song, a film (three words or more)
+  noted      a German page that lists it adds a note that names a work or its kind, or the word that follows it in
+             the list does: "Werbeslogan"
+  saying     a German page lists it among its proverbs, a whole sentence of four words or more: a proverb, or a line
+             of a song, an advertisement or a book that people repeat
 """
 import csv
 import hashlib
@@ -56,11 +63,21 @@ CITATION = re.compile(
 NAMED = re.compile(
     r'(?i)\b(?:poem|poetry|verses?|songs?|lyrics?|hymn|rhyme|nursery|ballad|psalm|prayer|bible|biblical|gospel|'
     r'scripture|commandment|quot(?:e|ed|es|ation)|shakespeare|goethe|schiller|heine|brecht|busch|luther|faust|hamlet|'
-    r'opera|anthem|carol|liturgy|liturgical|catechism)\b|'
+    r'opera|anthem|carol|liturgy|liturgical|catechism|slogans?|mottos?|jingles?|catchphrases?|'
+    r'title\sof|(?:novel|film|movie|play|book|drama|comedy)\sby)\b|'
     r'(?:\bстих(?:и|а|ов|ах|отворени\w*)?\b|\bпесн[яиюеё]\w*|\bгимн(?:а|у|ом|е|ы|ов)?\b|\bбаллад\w*|\bпсал\w*|'
     r'\bмолитв\w*|\bбибли(?:я|и|ю|ей|йск\w*)\b|\bевангели\w*|\bзаповед\w*|\bцитат\w*|\bг[её]те\b|\bшиллер\w*|'
     r'\bгейне\b|\bбрехт\w*|\bлютер\w*|\bфауст\w*|\bгамлет\w*|\bколыбельн\w*|\bсчиталк\w*|\bлитурги\w*|'
-    r'\bкатехизис\w*)')
+    r'\bкатехизис\w*|\bслоган\w*|\bдевиз(?:а|у|ом|е)?\b|\bлозунг\w*|\bназвание\s(?:романа|фильма|книги|пьесы)|'
+    r'\b(?:роман|фильм|пьеса|книга|драма|комедия)\s[А-ЯЁ]\.)')
+# What a German page says of an expression: where it comes from, or what kind of saying it is.
+ORIGIN = re.compile(
+    r'Bibel|biblisch|Testament|Evangeli|Matthäus|Markus|Lukas|Johannes|Mose\b|Psalm|Sprichwörter\s\d|Sprüche\s\d|'
+    r'Korinther|Römerbrief|Jesaja|Jeremia|Hiob|Prediger|Kohelet|Offenbarung|\b\d+,\s?\d+\b|Zitat|zitiert|geflügelt|'
+    r'Lied|Schlager|Song\b|Gedicht|Ballade|Drama\b|Tragödie|Komödie|Schauspiel|Roman\b|Novelle|Oper\b|Operette|'
+    r'Märchen|Fabel|Film|Fernseh|Werbe|Reklame|Slogan|Wahlspruch|Losung|Parole|Titel|Vers\b|Strophe|Refrain|'
+    r'Goethe|Schiller|Luther|Shakespeare|Brecht|Busch|Heine|Lessing|Nietzsche')
+KIND = re.compile(r'(?i)\w*(?:slogan|zitat|titel|zeile|spruch|motto)')   # a word that says what kind of saying it is
 VERSE = re.compile(r'\b[A-ZÄÖÜ][a-zäöü]+\.?\s\d+\s?:\s?\d+|\b\d\s?[A-Z][a-z]+\.?\s\d+:\d+')
 PERSON = re.compile(r'\((?:[A-ZÄÖÜ][a-zäöüß]+\s){1,2}(?:(?:von|van|de|der)\s)?[A-ZÄÖÜ][a-zäöüß]+\)')
 EMBEDDED = re.compile(r'\S.*?[»«][^»«]{12,}[«»]')
@@ -69,7 +86,7 @@ LITERARY = {'literary', 'poetic', 'archaic', 'obsolete'}
 RELIGION = {'religion', 'christianity', 'Christianity', 'theology', 'biblical'}
 SENTENCE_SIGNS = ('citation', 'end', 'open', 'continued', 'lines', 'literary', 'religion', 'quoted', 'inside',
                   'shared', 'named', 'embedded', 'initials')
-EXPRESSION_SIGNS = ('citation', 'end', 'inside', 'named', 'verse', 'person', 'variant')
+EXPRESSION_SIGNS = ('citation', 'end', 'inside', 'named', 'verse', 'person', 'variant', 'origin', 'noted', 'saying')
 
 
 def private_quotations():
@@ -99,6 +116,32 @@ def public_rows():
             for row in csv.DictReader(f, delimiter='\t', quoting=csv.QUOTE_NONE):
                 if row.get(de):
                     yield name, kind, row[de], (row.get(ru) or '') + ' ' + (row.get(en) or '')
+
+
+def page_signs(entry, rows, by_clean, signs):
+    """The signs an expression gets from a page of the German Wiktionary: from its own page (`origin`) and from the
+    lists of expressions and proverbs of the pages that name it (`noted`, `saying`)."""
+    def expressions(text):
+        return [h for h in by_clean.get(clean(text), ()) if rows[h][1] == 'expression']
+
+    own = expressions(entry.get('word'))
+    if own and ORIGIN.search(' '.join(entry.get('etymology_texts') or ())):
+        for h in own:
+            if len(rows[h][2].split()) >= 3:
+                signs[h].add('origin')
+    for kind in ('expressions', 'proverbs'):
+        items = entry.get(kind) or ()
+        for item, after in zip(items, list(items[1:]) + [{}]):
+            found = expressions(item.get('word'))
+            if not found:
+                continue
+            # The extract makes a word that stands after an expression the next item of the list: "Werbeslogan".
+            kind_word = KIND.fullmatch((after.get('word') or '').strip())
+            for h in found:
+                if kind_word or ORIGIN.search(item.get('note') or ''):
+                    signs[h].add('noted')
+                if kind == 'proverbs' and len(rows[h][2].split()) >= 4:
+                    signs[h].add('saying')
 
 
 def collect():
@@ -154,6 +197,8 @@ def collect():
         if not source['key'].endswith('wikt'):
             continue
         for entry in read_jsonl_gz(os.path.join(HERE, '..', source['path'])):
+            if source['key'] == 'dewikt':
+                page_signs(entry, rows, by_clean, signs)
             for sense in entry.get('senses') or ():
                 examples = sense.get('examples') or ()
                 tags = set(sense.get('tags') or ()) | set(sense.get('raw_tags') or ())
@@ -162,35 +207,33 @@ def collect():
                                  for ex in examples)
                 for ex in examples:
                     raw = ex.get('text') or ''
-                    text = clean(raw)
-                    if not text:
-                        continue
                     credited = assemble.credited(ex, cited)
-                    if credited:
-                        keys.add(norm_de(text))   # what assemble.quotation_keys() collects
-                        ws = words(text)
-                        joined = ' '.join(ws)
-                        for g in grams(ws) & wanted:
-                            hits.setdefault(g, set()).add(joined)
-                    found = by_clean.get(text)
-                    if not found:
-                        continue
                     translation = clean(ex.get('translation') or ex.get('english'))
-                    for h in found:
-                        if translation and NAMED.search(translation):
-                            signs[h].add('named')
-                        if rows[h][1] != 'example':
+                    # The text as given, then the sentence the dictionary reads where the extract gives the work.
+                    for nth, text in enumerate(assemble.readings(ex, source['key'])):
+                        if not text:
                             continue
-                        if source['key'] == 'dewikt' and translation:
-                            signs[h].add('continued')
-                        if '\n' in raw.strip():
-                            signs[h].add('lines')
-                        if tags & LITERARY and len(text.split()) >= 5:
-                            signs[h].add('literary')
-                        if topics & RELIGION:
-                            signs[h].add('religion')
-                        if referenced and not credited and text[:1] in '„»"':
-                            signs[h].add('quoted')
+                        if credited:
+                            keys.add(norm_de(text))   # what assemble.quotation_keys() collects
+                            ws = words(text)
+                            joined = ' '.join(ws)
+                            for g in grams(ws) & wanted:
+                                hits.setdefault(g, set()).add(joined)
+                        for h in by_clean.get(text, ()):
+                            if translation and NAMED.search(translation):
+                                signs[h].add('named')
+                            if rows[h][1] != 'example':
+                                continue
+                            if source['key'] == 'dewikt' and translation:
+                                signs[h].add('continued')
+                            if not nth and '\n' in raw.strip():
+                                signs[h].add('lines')
+                            if tags & LITERARY and len(text.split()) >= 5:
+                                signs[h].add('literary')
+                            if topics & RELIGION:
+                                signs[h].add('religion')
+                            if referenced and not credited and text[:1] in '„»"':
+                                signs[h].add('quoted')
     for h, (joined, gs, gs7) in gram_rows.items():
         near = set().union(*(hits.get(g, ()) for g in gs))
         if any(joined in q and joined != q for q in near):
