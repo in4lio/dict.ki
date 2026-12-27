@@ -1222,6 +1222,17 @@ def parallel_translation(translation, ref):
     return marked if len(marked) <= MAX_EX else None
 
 
+def title_translation(translation, ref):
+    """None where the English of a quotation is the English title of its work and no translation of the sentence.
+    The English Wiktionary writes that title in square brackets after the German one, "Ein Buch [A Book]", and where
+    the quotation has no translation the extract gives the title as the translation: with the brackets closed on the
+    title, or with a space before the closing one. Read as given, the name of a book stands under a German sentence
+    as what the sentence says. The sentence stays an example with its credit; it has no English."""
+    if not translation or not ref:
+        return translation
+    return None if re.search(r'\[\s*%s\s*\]' % re.escape(translation.strip()), ref) else translation
+
+
 # A request of Wiktionary's editors that the extract leaves in a text: for a translation, for the German text itself,
 # for the title of the work. "(please add the primary text of this usage example)" stands where the sentence is not.
 _REQUEST = re.compile(r'\((?:please add [^()]{1,70}|Please provide [^()]{1,40})\)')
@@ -1360,7 +1371,7 @@ def extract_en(o, lemma, pos, removed, as_given=False):
                 page = o.get('original_title') or o['word']
                 own = own_translation(tr)
                 if not as_given:
-                    own = parallel_translation(own, ref)
+                    own = parallel_translation(title_translation(own, ref), ref)
                 ex.append(Candidate(t, Source('en', page, joined_sense(gl), ref), own, e.get('type') == 'example'))
         gov = []
         for it in s.get('info_templates') or []:
@@ -2410,16 +2421,17 @@ def inventory(release):
             'files': {str(p.relative_to(root.parent)): file_sha256(p) for p in files}}
 
 
-def fix_translations(e, fixes, fixed):
-    """Apply translation-fixes.tsv to the chosen examples of an entry. A row holds for the translation that was read:
-    where Wiktionary gives another one by now, the row is out of date and the build stops."""
-    for row in e.examples if fixes else ():
+def fix_translations(entry, rows, fixes, fixed):
+    """Apply translation-fixes.tsv to the chosen examples of an entry, or to its expressions: rows of a text, its
+    English and its Russian. A row of the list holds for the translation that was read: where Wiktionary gives
+    another one by now, the row is out of date and the build stops."""
+    for row in rows if fixes else ():
         for column, lang in ((1, 'en'), (2, 'ru')):
             fix = fixes.get((sentence_hash(row[0]), lang))
             if fix:
                 if row[column] != fix[0]:
                     raise ValueError('translation-fixes.tsv: entry %d, %s of %s…: the translation is no longer the '
-                                     'one the row corrects' % (e.id, lang, sentence_hash(row[0])[:16]))
+                                     'one the row corrects' % (entry, lang, sentence_hash(row[0])[:16]))
                 row[column] = fix[1]
                 fixed.add((sentence_hash(row[0]), lang))
 
@@ -2569,10 +2581,12 @@ def build_database(out_dir, release, as_of=None):
             for n, (label, value) in enumerate(e.table, 1):
                 r_table.append((e.id, n, label, value))
         e.examples = build_examples(e)
-        fix_translations(e, fixes, fixed)
+        fix_translations(e.id, e.examples, fixes, fixed)
         for n, row in enumerate(e.examples, 1):
             r_ex.append((e.id, n, row[0], row[1], row[2]))
-        for n, row in enumerate(build_expressions(e, lookup, b.removed), 1):
+        expressions = [list(row) for row in build_expressions(e, lookup, b.removed)]
+        fix_translations(e.id, expressions, fixes, fixed)
+        for n, row in enumerate(expressions, 1):
             r_expr.append((e.id, n, row[0], row[1], row[2], row[3]))
         e.government = build_government(e, not_government.get((e.lemma, e.pos), ()), met_government,
                                         unfit.get((e.lemma, e.pos)), met_unfit)

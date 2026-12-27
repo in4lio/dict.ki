@@ -19,8 +19,14 @@ The exit status is 0 only when all of this holds:
      A text that opens with a quotation mark and has no reference needs a verdict in quotations.tsv, or the same
      decision: `ordinary` for invented dialogue, `quotation` for words that are someone's.
      A text that the rulings take down and that is still shown fails, and so does a text with two decisions that
-     contradict each other. A record that a sentence entered (`entered`) is no decision to keep a quotation, and
-     a decision whose reason says that it is not decided ("NOT DECIDED") keeps nothing.
+     contradict each other. A record that a sentence entered (`entered`) is no decision to keep a quotation. A
+     row whose ruling is `open` says that the decision is still to come and decides nothing, and so does a
+     decision whose reason says so in words (NOT DECIDED, UNDECIDED, TO BE DECIDED, PENDING, TBD, however cased
+     and spaced): it keeps nothing.
+     A decision on a preposition example names the sentence, the entry and the section, and holds for every
+     government row of the entry that shows the sentence, under whatever pattern: whether the words may be shown
+     is one question for all of them. Whether a sentence shows a pattern is decided for that pattern alone, in
+     not-government.tsv (point 2).
      These are signs, not a recognition of every quotation: a sentence that is someone's and carries none of them
      is not found here. A person finds it, and removed.tsv takes it down.
   2. No sentence of removed.tsv is in the database: not as an example, an expression or a headword, and no other
@@ -42,7 +48,10 @@ The exit status is 0 only when all of this holds:
 
 The sources index is the archive of the release, dict-sources-<release>.zip in dict-build/out/ or in a folder
 under it: the one whose manifest releases.tsv and redactions.tsv approve, whose members are the ones its manifest
-names, and that names this database, which releases.tsv names too. The
+names, whose README names the database once in its field, and that names this database, which releases.tsv names
+too. The database and the index must answer each other one for one (sources_index.index_population): the same
+entries, rows numbered without a gap or a repeat, one record for each example and each government row in their
+order, each record of the sentence and the pattern of its row. The
 rulings are private/dict-build/rulings-<release>.tsv, keyed by the full SHA-256 of the German text
 (release_ledger.py reads the same file). `--sources` and `--rulings` name other files; they are held to the same
 SHA-256.
@@ -85,11 +94,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # trusted sibling modules under python -I
 from build_dict import POS_ORDER   # noqa: E402
-from release_ledger import UNDECIDED, content_digest, fold, government_records, other_forms   # noqa: E402
+from release_ledger import UNDECIDED, WAITS, content_digest, fold, government_records, other_forms   # noqa: E402
 from sources_index import (CHUNKS, OPENING_MARKS, WIKITEXT_REFERENCES, _NAMES_NOTHING,   # noqa: E402
-                           check_removal_tails, file_sha256, names_a_source, private_list, published, quote_path,
-                           read_not_examples, read_not_government, read_removed, read_suppressed, read_verdicts,
-                           read_wikitext_citations, readonly, registered, release_name, sentence_hash)
+                           check_removal_tails, file_sha256, index_population, names_a_source, private_list,
+                           published, quote_path, read_not_examples, read_not_government, read_removed,
+                           read_suppressed, read_verdicts, read_wikitext_citations, readme_without_database,
+                           readonly, registered, release_name, sentence_hash)
 from sources_release import read_manifest   # noqa: E402
 
 csv.field_size_limit(10 ** 7)
@@ -102,6 +112,7 @@ PUBLIC = ('quotations.tsv', 'removed.tsv', 'not-examples.tsv', 'not-government.t
 KEEPS = {'kept', 'credited', 'false-match'}                           # a decision that a quotation stays
 TAKES_DOWN = {'removed', 'not-example', 'restored', 'left-out', 'repaired'}   # a decision that it is not shown
 NOTES = {'entered', 'changed', 'reference', 'representation', 'merged', 'displaced'}   # records, no decision here
+NOTES |= {WAITS}                 # `open`: the decision is still to come
 SECTIONS = ('x', 'gv', 'xp')
 FIRST_RELEASE = '2026-12-11'     # the only release whose database has no meta.release
 OPENING = OPENING_MARKS          # a text that opens with one of these is in quotation marks
@@ -168,14 +179,19 @@ class Rulings:
                 side = 'keep' if ruling in KEEPS else 'down' if ruling in TAKES_DOWN else None
                 if side and seen.setdefault((h, entry, section), side) != side:
                     raise ValueError('line %d: the text is kept and taken down in the same place' % n)
-                self.rows[h].append((entry, section, ruling, bool(UNDECIDED.search(r['reason']))))
+                self.rows[h].append((entry, section, ruling,
+                                     ruling == WAITS or bool(UNDECIDED.search(r['reason']))))
                 if ruling == 'removed':
                     self.removed[h] = r['de']
 
     def decision(self, text, entry, section):
         """'keep', 'down', 'both' or None for a text of an entry: what the rulings say of it there. To keep, a row
         names this entry and this section and has decided it; to take down, a row may speak for every entry, and it
-        takes down also where its reason says that the decision is still to come."""
+        takes down also where its reason says that the decision is still to come. A row names no pattern: for
+        the section gv it speaks of every government row of the entry that shows the text. That is meant: these
+        decisions are about the words. Whether a sentence shows a pattern is decided in not-government.tsv, and
+        a reading of a card (`entered`, `changed`, `reference`) is bound to its pattern and its place by the
+        digest of the card, which the ledger holds."""
         said = set()
         for e, s, ruling, undecided in self.rows.get(sentence_hash(text), ()):
             if ruling in KEEPS and e == str(entry) and s == section:
@@ -195,15 +211,15 @@ def archive_parts(manifest, readme):
     """{name: SHA-256} of what an archive holds beside the database it names: the parts of the index, the manifest
     without the SHA-256 of the database and of the README, and the README without the SHA-256 of the database that
     the manifest names. Two builds of the same inputs differ in the moment of the build, so in the SHA-256 of the
-    database, and in nothing else here: counts, the format, redactions and the words of the README are content."""
+    database, and in nothing else here: counts, the format, redactions and the words of the README are content.
+    A README that does not name that database once, in its field, has no part here (None): it is equal to none
+    that the packer wrote, with the field emptied or without it."""
     parts = {name: manifest['files'][name] for name in CHUNKS}
     rest = {key: value for key, value in manifest.items() if key != 'db_sha256'}
     rest['files'] = {name: digest for name, digest in manifest['files'].items() if name != 'README.txt'}
     parts['manifest.json'] = hashlib.sha256(json.dumps(rest, sort_keys=True).encode('utf-8')).hexdigest()
-    named = manifest.get('db_sha256')
-    if isinstance(named, str) and HEX64.fullmatch(named):
-        readme = readme.replace(named, '')
-    parts['README.txt'] = hashlib.sha256(readme.encode('utf-8')).hexdigest()
+    readme = readme_without_database(readme, manifest.get('db_sha256'))
+    parts['README.txt'] = None if readme is None else hashlib.sha256(readme.encode('utf-8')).hexdigest()
     return parts
 
 
@@ -253,6 +269,10 @@ def read_index(policy, archive, release, db_path):
             policy.fail('sources', 'the sources archive cannot be read as one (%s)' % kind(error))
             return None, None, None
         ok = True
+        if parts['README.txt'] is None:
+            policy.fail('sources', 'the README of the sources archive does not name the database of its manifest '
+                        'once, in its field')
+            return None, None, None
         if manifest['release'] != release:
             ok = False
             policy.fail('sources', 'the sources archive is of another release than the database')
@@ -396,6 +416,12 @@ def check(args):
 
     # ---- the index and the rulings of that release
     index, manifest_digest, parts = read_index(policy, args.sources, release, args.db)
+    if index is not None:
+        # The whole of the two first: an index that does not answer the database one for one says nothing reliable
+        # of a row, and the lookups below would take a missing record for a sentence without a reference.
+        with closing(readonly(args.db)) as db:
+            for what in index_population(db, index):
+                policy.fail('sources', 'the database and the index: %s' % what)
     rulings_path = args.rulings or (private_list('rulings-%s.tsv' % release) if release else None)
     rulings = None
     try:
@@ -601,7 +627,8 @@ def check(args):
 
 def well_formed(record):
     """Whether a record is an acceptance as this check writes one: every field it binds is there and of its kind.
-    A record without one of them, or of an earlier format, binds less than a pass says."""
+    A record without one of them, or of an earlier format, binds less than a pass says. The format is a whole
+    number (2, not 2.0), the day a day of the calendar, the count of the extract comparison a whole number from 0."""
     def digest(value):
         return isinstance(value, str) and bool(HEX64.fullmatch(value))
 
@@ -610,13 +637,21 @@ def well_formed(record):
                                                                for k, v in value.items()) \
             and (names is None or set(value) == set(names))
 
-    return isinstance(record, dict) and record.get('format') == FORMAT \
+    def day(value):
+        try:
+            return isinstance(value, str) and bool(DAY.fullmatch(value)) and bool(datetime.date.fromisoformat(value))
+        except ValueError:
+            return False
+
+    def count(value):
+        return type(value) is int and value >= 0
+
+    return isinstance(record, dict) and type(record.get('format')) is int and record['format'] == FORMAT \
         and isinstance(record.get('release'), str) \
         and all(digest(record.get(key)) for key in ('db_sha256', 'sources_manifest_sha256', 'rulings_sha256',
                                                     'content_sha256')) \
         and digests(record.get('private')) and digests(record.get('public'), PUBLIC) and digests(record.get('sets')) \
-        and type(record.get('extract_quotations')) is int \
-        and isinstance(record.get('accepted'), str) and bool(DAY.fullmatch(record['accepted']))
+        and count(record.get('extract_quotations')) and day(record.get('accepted'))
 
 
 PARTS = {'release': 'the release', 'db_sha256': 'the database', 'sources_manifest_sha256': 'the sources archive',
@@ -680,6 +715,11 @@ def accept(policy, args, now, old, unread, path, parts, undecided):
         parts = differing(old, now, build=False)
         if old.get('content_sha256') != now['content_sha256']:
             parts.insert(0, 'the content of the database and its archive')
+        if old['extract_quotations'] != found:
+            # The same content and the same lists give the same count: another one says that an extract, or the
+            # list of the references read from the wikitext, is not the one of the acceptance on file.
+            parts.append('the count of the quotations that only an extract gives with a source (%d accepted before, '
+                         '%d now)' % (old['extract_quotations'], found))
         if parts and not args.replace:
             for part in parts:
                 policy.fail('acceptance', '%s: not what was accepted for this release before' % part)

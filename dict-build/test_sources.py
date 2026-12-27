@@ -283,6 +283,13 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(reference([source(None), source('Abgerufen am 1. Mai 2020.')]), 'Anna Beispiel, Ein Roman')
         self.assertIsNone(reference([source(None)], 'Anders.'))
         self.assertIsNone(reference([source(own)], fixes={hashlib.sha256(own.encode()).hexdigest(): None}))
+        # Two sentences share a reference, and a note in it belongs to one of them: a row keyed by the reference and
+        # the sentence corrects it under that sentence alone, and comes before a row for the reference everywhere.
+        self.assertEqual(index.reference_key(own), hashlib.sha256(own.encode()).hexdigest())
+        under = dict(fixes, **{index.reference_key(own, TEXT): 'Anna Beispiel: Die Reise.'})
+        self.assertEqual(reference([source(own)], fixes=under), 'Anna Beispiel: Die Reise.')
+        self.assertEqual(reference([source(own)], 'Anders.', fixes=under), fixed)
+        self.assertEqual(reference([source(own)], 'Anders.', fixes={index.reference_key(own, TEXT): 'x'}), own)
         # What the extract keeps of a template it could not fill is a piece, an author or a page, and is not shown:
         # another Wiktionary's whole reference, a recovered one or the page's wikitext gives the reference.
         damaged = 'Fehlender Parameter (Hilfe) Anna Beispiel: In: Zeitung. Abgerufen am 1. Mai 2020.'
@@ -721,6 +728,26 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(build.parallel_translation('Three.', 'Ein Buch'), 'Three.')
         self.assertIsNone(build.parallel_translation('T' * (build.MAX_EX - 3), named))
         self.assertIsNone(build.parallel_translation(None, named))
+        # The English title of a work, which the reference gives in square brackets after the German one, is no
+        # translation of the sentence taken from the work. The extract gives it as one in two shapes: the brackets
+        # closed on the title, and a space before the closing one. The sentence keeps its place and its credit and
+        # has no English; a translation of the sentence beside the same reference stays.
+        titled = '2001, Anna Beispiel, Ein Buch [A Book], Ort: Verlag, page 5:'
+        spaced = '2001 [1991], Anna Beispiel, Ein Buch […] [A Book […] ], Ort: Verlag:'
+        page = {'word': 'warten', 'senses': [{'glosses': ['to wait'], 'examples': [
+            {'text': 'Vier.', 'translation': 'A Book', 'ref': titled, 'type': 'quotation'},
+            {'text': 'Fünf.', 'translation': 'A Book […]', 'ref': spaced, 'type': 'quotation'},
+            {'text': 'Sechs.', 'translation': 'Six.', 'ref': titled, 'type': 'quotation'}]}]}
+        taken = build.extract_en(page, 'warten', 'verb', set())['senses'][0]['ex']
+        self.assertEqual([(c.text, c.translation, c.source.ref) for c in taken],
+                         [('Vier.', None, titled), ('Fünf.', None, spaced), ('Sechs.', 'Six.', titled)])
+        self.assertIsNone(build.title_translation('A Book', titled))
+        self.assertIsNone(build.title_translation('A Book […]', spaced))
+        for kept, ref in (('A book', titled), ('A Book of Hours', titled), ('Book', titled), ('A Book', None),
+                          ('A Book', 'Ein Buch, A Book'), (None, titled)):
+            self.assertEqual(build.title_translation(kept, ref), kept, (kept, ref))
+        given = build.extract_en(page, 'warten', 'verb', set(), as_given=True)['senses'][0]['ex']
+        self.assertEqual([c.translation for c in given], ['A Book', 'A Book […]', 'Six.'])
         # A release of 11 December 2026 and before is read as it was built: every record as given.
         for record in (alone, two, verse, bare, cut, asks):
             given = build.clean(record['text'])
@@ -837,6 +864,11 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(ruled(entry='2')[0], 1)
         self.assertEqual(ruled(entry='-')[0], 1)
         self.assertEqual(ruled(reason='NOT DECIDED: for the owner')[0], 1)
+        for reason in ('PENDING', 'read; tbd', 'NOT  DECIDED: two spaces', 'To   Be  Decided'):
+            self.assertEqual(ruled(reason=reason)[0], 1, reason)
+        code, said = ruled(ruling='open', reason='read: a plain sentence')      # the status for it, whatever the reason
+        self.assertEqual(code, 1, said)
+        self.assertIn('-> OPEN: no record of a reading', said)
         self.assertEqual(ruled(ruling='representation')[0], 1)
         ruled()
         # What only one of the databases has is open: a table, a value of `meta` that does not follow the build
@@ -879,6 +911,17 @@ class SourcesTest(unittest.TestCase):
                                   ('Wir warten heute', 'Er sagt: „Wir warten heute!“', 'holds it whole'),
                                   ('Wir warten heute', 'wir warten heute.', 'the same words')):
             self.assertEqual(ledger.relation(ledger.fold(taken), ledger.fold(found)), how)
+        # A close form is looked for among the texts that share a run of three words with the text taken down, or
+        # all its words: the comparison of the letters would call a short text with one other letter close, and the
+        # search does not come to it. With three words in common before the letter that differs it is found.
+        near = variant('near', "UPDATE example SET de = 'Die neue Strasze' WHERE de = 'Drei.'",
+                       "UPDATE example SET de = 'Wir sehen die neue Strasze' WHERE de = 'Vier.'")
+        self.assertEqual(ledger.relation(ledger.fold('Die neue Straße'), ledger.fold('Die neue Strasze')),
+                         'close to it')
+        self.assertEqual(ledger.other_forms({'Die neue Straße': '-'}, near / 'dict.sqlite', lists=False), [])
+        hits = ledger.other_forms({'Wir sehen die neue Straße': '-'}, near / 'dict.sqlite', lists=False)
+        self.assertEqual([(text, how) for _, _, _, _, text, how in hits],
+                         [('Wir sehen die neue Strasze', 'close to it')])
         # The two are not the same build, and the comparison says where.
         code, said = run('same', a, c)
         self.assertEqual(code, 1)
@@ -932,7 +975,9 @@ class SourcesTest(unittest.TestCase):
                           '--rulings', rulings)
         self.assertEqual(code, 1, said)
         self.assertIn('the new index answers the government rows of each entry one for one: NO, 1 entries', said)
-        self.assertIn('  open: 1\n    government: the new index and the rows of 1 entries', said)
+        self.assertIn('    government: the new index and the rows of 1 entries', said)
+        self.assertIn('    index: the new build: entry 1: record 1 of its government rows is of another sentence or '
+                      'another pattern than row 1', said)
         # A sentence that stayed and has no record in the new index is open, though no record of the new index
         # differs from its record in the old one: the names of the database and of the index are walked together.
         def without_one(record):
@@ -971,6 +1016,11 @@ class SourcesTest(unittest.TestCase):
         code, said = changes(c, q, '--rulings', root / 'rulings.tsv')
         self.assertEqual(code, 0, said)
         self.assertIn('reference-fixes.tsv: the reference the old index shows, as corrected by hand', said)
+        # A row for the old reference under this sentence alone explains it too; under another sentence it does not.
+        for sentence, code in (('Drei.', 0), ('Vier.', 1)):
+            fixes.write_text('sha256\treference\tnote\n%s\tAnna Beispiel: Ein Buch\ttest\n'
+                             % index.reference_key('test', sentence))
+            self.assertEqual(changes(c, q, '--rulings', root / 'rulings.tsv')[0], code, sentence)
         fixes.write_text('sha256\treference\tnote\n')
         both = root / 'both.tsv'
         for read, code in (('-', 1), (card[:60] + 'abcd', 1), (card, 0)):
@@ -986,6 +1036,140 @@ class SourcesTest(unittest.TestCase):
             both.write_text((root / 'rulings.tsv').read_text()
                             + '%s\t1\tx\tchanged\tread: a better translation\t%s\n' % (sentence_hash('Drei.'), read))
             self.assertEqual(changes(c, t, '--rulings', both)[0], code)
+        # Two rows of an entry show one sentence under one pattern, each with its record. The record of the second
+        # changes: its card is another one than the card of the first, and a ruling read on the first decides nothing.
+        twice = ('INSERT INTO government (entry_id, ord, pattern, example_de, example_ru, example_en, ai) '
+                 'SELECT entry_id, ord + 1, pattern, example_de, example_ru, example_en, ai FROM government')
+
+        def doubled(sense):
+            return lambda record: record['gv'].append(dict(record['gv'][0], g=sense))
+
+        o2 = indexed('o2', doubled('one sense'), source=variant('o2v', twice))
+        n2 = indexed('n2', doubled('another sense'), source=variant('n2v', twice))
+
+        def between(*more):
+            return run('changes', '--old', o2 / 'dict.sqlite', '--old-sources', o2 / 'sources',
+                       '--new', n2 / 'dict.sqlite', '--new-sources', n2 / 'sources', *more)
+
+        shown = ledger.Build(n2 / 'dict.sqlite', n2 / 'sources')
+        row = shown.government[1][1]
+        first, second = (ledger.card_digest(shown, 1, 'gv', TEXT, (row[1],) + tuple(row[3:]), nth) for nth in (1, 2))
+        self.assertNotEqual(first, second)
+        code, said = between()
+        self.assertEqual(code, 1, said)
+        self.assertIn('(row 2 of 2 that show it)', said)
+        self.assertIn('      card %s\n      -> OPEN: no ruling `reference`' % second, said)
+        for read, code in ((first, 1), (second, 0)):
+            both.write_text('sha256\tentry_id\tsection\truling\treason\tcard\n%s\t1\tgv\treference\tread\t%s\n'
+                            % (sentence_hash(TEXT), read))
+            self.assertEqual(between('--rulings', both)[0], code, read)
+        # A row that shows a pattern alone answers an example of that pattern that went, one for one: a row more
+        # than the examples that went is open.
+        alone = "INSERT INTO government (entry_id, ord, pattern) VALUES (1, %d, 'auf + Akkusativ')"
+        went = 'UPDATE government SET example_de = NULL, example_ru = NULL, example_en = NULL, ai = 0'
+        surplus = 'OPEN: a row of the pattern alone, and no example of the pattern went for it'
+        explained = '-> the pattern alone: its example is gone'
+
+        def patterns_alone(n, keep=True):
+            def change(record):
+                record['gv'] = record['gv'][:1 if keep else 0] + [{'pt': 'auf + Akkusativ'} for _ in range(n)]
+            return change
+
+        code, said = tail(c, indexed('b2', patterns_alone(2), source=variant('b2v', alone % 2, alone % 3)))
+        self.assertEqual((said.count(surplus), said.count(explained)), (2, 0), said)
+        code, said = tail(c, indexed('b1', patterns_alone(1, keep=False), source=variant('b1v', went)))
+        self.assertEqual((said.count(surplus), said.count(explained)), (0, 1), said)
+        code, said = tail(c, indexed('b3', patterns_alone(2, keep=False), source=variant('b3v', went, alone % 2)))
+        self.assertEqual((said.count(surplus), said.count(explained)), (1, 1), said)
+        # The whole of a build: a record of the index that names no sentence, and an entry that only the index has,
+        # are open, though no sentence lacks its record.
+        code, said = changes(c, indexed('p6', lambda record: record['x'].append({'s': 'x'}), source=c),
+                             '--rulings', root / 'rulings.tsv')
+        self.assertEqual(code, 1, said)
+        self.assertIn('    index: the new build: entry 1: 4 records of the index for 3 examples', said)
+        p7 = root / 'p7'
+        shutil.copytree(c, p7)
+        part = sorted((p7 / 'sources').glob('[0-9]*.json'))[0]
+        data = json.loads(part.read_text(encoding='utf-8'))
+        data['e']['7777'] = {'w': 'x', 'p': 'noun', 'pg': {'de': ['x']}}
+        part.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        code, said = changes(c, p7, '--rulings', root / 'rulings.tsv')
+        self.assertEqual(code, 1, said)
+        self.assertIn('    index: the new build: entry 7777: in the index and not in the database', said)
+        # The README of an archive names its database once, in its field: one without the value is equal to none.
+        b9 = root / 'b9'
+        shutil.copytree(b, b9)
+        name = 'dict-sources-%s.zip' % RELEASE
+        with zipfile.ZipFile(b / name) as z, zipfile.ZipFile(b9 / name, 'w') as out:
+            for member in z.namelist():
+                raw = z.read(member)
+                out.writestr(member, raw.replace(file_sha256(b / 'dict.sqlite').encode(), b'')
+                             if member.endswith('README.txt') else raw)
+        code, said = run('same', a, b9)
+        self.assertEqual(code, 1, said)
+        self.assertIn('FAIL  README.txt names its database once, in its field', said)
+        self.assertIn('FAIL  README.txt, the SHA-256 of the database aside', said)
+
+    def test_index_population(self):
+        # The rows of a database and the records of an index answer each other one for one, or a line says where.
+        def population(statements=(), change=None):
+            db = sqlite3.connect(':memory:')
+            self.addCleanup(db.close)
+            db.executescript(
+                'CREATE TABLE entry (id, lemma, pos, en, ru, freq_rank); CREATE TABLE example (entry_id, ord, de);'
+                'CREATE TABLE government (entry_id, ord, pattern, example_de);'
+                'CREATE TABLE expression (entry_id, ord, de);'
+                "INSERT INTO entry VALUES (1, 'warten', 'verb', 'wait', NULL, 1), (2, 'Bus', 'noun', 'bus', NULL, 2);"
+                "INSERT INTO example VALUES (1, 1, 'Eins.'), (1, 2, 'Zwei.');"
+                "INSERT INTO government VALUES (1, 1, 'auf + Akkusativ', 'Drei.'), (1, 2, 'an + Dativ', NULL);"
+                "INSERT INTO expression VALUES (1, 1, 'Bus'), (1, 2, 'kein Eintrag');")
+            for statement in statements:
+                db.execute(statement)
+            records = {1: {'w': 'warten', 'p': 'verb', 'pg': {'de': ['warten']},
+                           'x': [{'h': sentence_hash(t)[:16]} for t in ('Eins.', 'Zwei.')],
+                           'gv': [{'pt': 'auf + Akkusativ', 'h': sentence_hash('Drei.')[:16]}, {'pt': 'an + Dativ'}],
+                           'xp': [['Bus', 2]]},
+                       2: {'w': 'Bus', 'p': 'noun', 'pg': {'de': ['Bus']}}}
+            if change:
+                change(records)
+            return index.index_population(db, records)
+
+        self.assertEqual(population(), [])
+        for found, statements, change in (
+                ('entry 1: 1 records of the index for 2 examples', (), lambda r: r[1]['x'].pop()),
+                ('entry 1: 3 records of the index for 2 examples', (), lambda r: r[1]['x'].append({'s': 'x'})),
+                ('entry 1: record 2 of its examples is of another sentence or another pattern than row 2', (),
+                 lambda r: r[1]['x'].reverse() or r[1]['x'].reverse() or r[1]['x'][1].update(h='0123456789abcdef')),
+                ('entry 1: record 1 of its government rows is of another sentence or another pattern than row 1', (),
+                 lambda r: r[1]['gv'][0].update(pt='an + Dativ')),
+                ('entry 1: record 2 of its government rows is of another sentence or another pattern than row 2', (),
+                 lambda r: r[1]['gv'][1].update(h=sentence_hash('Drei.')[:16])),
+                # two government rows at one place, with a record for each: the rows are not numbered one by one
+                ('entry 1: its rows of the table government are not numbered from 1 without a gap or a repeat',
+                 ('UPDATE government SET ord = 1',), None),
+                ('entry 1: its rows of the table example are not numbered from 1 without a gap or a repeat',
+                 ('UPDATE example SET ord = 3 WHERE ord = 2',), None),
+                ('entry 3: in the index and not in the database', (), lambda r: r.update({3: dict(r[2])})),
+                ('entry 2: in the database and not in the index', (), lambda r: r.pop(2)),
+                ('entry 2: the index names another headword or part of speech', (), lambda r: r[2].update(p='verb')),
+                ('table example: 1 rows of entry 9, which the database does not have',
+                 ("INSERT INTO example VALUES (9, 1, 'Neun.')",), None),
+                ('entry 1: its links are not those of its expressions', (), lambda r: r[1].update(xp=[])),
+                ('entry 2: its record of the index is no record', (), lambda r: r.update({2: []}))):
+            self.assertIn(found, population(statements, change), found)
+        # A line holds numbers and the names of tables: a number that is none is not printed.
+        said = population(("UPDATE example SET entry_id = 'Anna Beispiel' WHERE ord = 2",))
+        self.assertTrue(said and not any('Anna' in line for line in said), said)
+        # And the field of the README that names the database of an archive.
+        digest = 'ab' * 32
+        readme = 'Words.\nRelease: %s\nDatabase SHA-256: %s\n' % (RELEASE, digest)
+        self.assertEqual(index.readme_without_database(readme, digest),
+                         'Words.\nRelease: %s\nDatabase SHA-256: \n' % RELEASE)
+        for bad in (readme.replace(digest, ''), readme.replace('Database SHA-256: ' + digest + '\n', ''),
+                    readme + 'Database SHA-256: %s\n' % digest, readme + digest + '\n',
+                    readme.replace('Database SHA-256: ', 'Database: '), readme.replace(digest, digest + ' x')):
+            self.assertIsNone(index.readme_without_database(bad, digest), bad)
+        self.assertIsNone(index.readme_without_database(readme, None))
 
     def test_quotation_policy_prints_a_bounded_list(self):
         # A database without its index fails in every example: the first rows of a kind are printed, every one is
@@ -1116,9 +1300,13 @@ class SourcesTest(unittest.TestCase):
         rulings.write_text(head + ''.join(kept).replace(row(QUOTED, 'x'), row(QUOTED, 'x', ruling='entered')))
         policy(open_[0], missing)
         # Nor is a row that keeps a text with a reason that says nothing is decided: it is a ruling by its form only.
-        for reason in ('NOT DECIDED: for the owner', 'read; not decided yet', 'to be decided'):
+        for reason in ('NOT DECIDED: for the owner', 'read; not decided yet', 'to be decided', 'PENDING', 'tbd',
+                       'NOT  DECIDED: two spaces'):
             rulings.write_text(head + ''.join(kept).replace(row(QUOTED, 'x'), row(QUOTED, 'x', reason=reason)))
             policy(open_[0], missing)
+        # The status for it is the ruling `open`: a row that waits for its decision keeps nothing, whatever it says.
+        rulings.write_text(head + ''.join(kept).replace(row(QUOTED, 'x'), row(QUOTED, 'x', ruling='open')))
+        policy(open_[0], missing)
         rulings.write_text(head + ''.join(kept).replace(row(SAYING, 'xp'),
                                                         row(SAYING, 'xp', 'credited', 'UNDECIDED')))
         policy(open_[6], missing)
@@ -1518,6 +1706,8 @@ class SourcesTest(unittest.TestCase):
                     dict(record, format=1), dict(record, content_sha256='abc'), dict(record, db_sha256=7),
                     dict(record, public=without('public')['private']), dict(record, sets={}),
                     dict(record, private={'a.tsv': 'x'}), dict(record, extract_quotations='0'),
+                    dict(record, extract_quotations=-1), dict(record, extract_quotations=True),
+                    dict(record, format=2.0), dict(record, accepted='2026-99-00'),
                     dict(record, accepted='yesterday'), [record], 'accepted'):
             accepted.write_text(json.dumps(bad))
             failed, _ = gate()
@@ -1532,6 +1722,17 @@ class SourcesTest(unittest.TestCase):
                       gate('--accept', '--replace')[1])
         self.assertEqual(gate()[0], [])
         record = json.loads(accepted.read_text())
+        # The count of the comparison with the extracts is held when an acceptance is written again: with the same
+        # content and the same lists it is the same, and another one is no acceptance of the same thing.
+        accepted.write_text(json.dumps(dict(record, extract_quotations=record['extract_quotations'] + 1)))
+        failed, said = gate('--accept')
+        self.assertEqual(failed, ['acceptance: the count of the quotations that only an extract gives with a source '
+                                  '(%d accepted before, %d now): not what was accepted for this release before'
+                                  % (record['extract_quotations'] + 1, record['extract_quotations'])])
+        self.assertIn('the acceptance is not written', said)
+        self.assertIn('acceptance: replaced, after a new review: the count of the quotations',
+                      gate('--accept', '--replace')[1])
+        self.assertEqual(json.loads(accepted.read_text()), record)
 
         # The manifest and the README of the archive are content: with other counts in the manifest, or other words
         # in the README, and new pins, the archive is not what was accepted, and the same command does not accept it
@@ -1574,6 +1775,24 @@ class SourcesTest(unittest.TestCase):
             failed, said = gate('--accept')
             self.assertEqual(failed, [was + 'this release before'])
             self.assertIn('the acceptance is not written', said)
+            restore()
+        self.assertEqual(gate()[0], [])
+        # The README names the database of the archive once, in its field: without the value, or with it twice, it
+        # is no README that the packer wrote, and it is not taken for the accepted one with the value left aside.
+        for change in (lambda manifest, readme: readme.replace(manifest['db_sha256'], ''),
+                       lambda manifest, readme: readme + 'Database SHA-256: %s\n' % manifest['db_sha256']):
+            repack(change)
+            has(gate()[0], 'sources: the README of the sources archive does not name the database of its manifest '
+                'once, in its field')
+            has(gate('--accept')[0], 'sources: the README of the sources archive does not name the database')
+            restore()
+        self.assertEqual(gate()[0], [])
+        # The database and the index answer each other one for one: an example without its record is a failure,
+        # though the sentence needs no credit, and so is a record that names no sentence.
+        for change, found in ((lambda entry: entry['x'].pop(), '1 records of the index for 2 examples'),
+                              (lambda entry: entry['x'].append({'s': 'x'}), '3 records of the index for 2 examples')):
+            repack(chunk=change)
+            has(gate()[0], 'sources: the database and the index: entry %d: %s' % (ids['warten'], found))
             restore()
         self.assertEqual(gate()[0], [])
         # A record of the index answers its government row: the row at its place, of its pattern and its sentence.
@@ -1622,6 +1841,11 @@ class SourcesTest(unittest.TestCase):
                              'number, or an entry with a part of speech that the builder does not write: nothing more '
                              'is read$')
 
+        # Two government rows at one place, each with its record, are not rows numbered one by one.
+        has(other('UPDATE government SET ord = 1 WHERE entry_id = %d' % ids['warten']),
+            'sources: the database and the index: entry %d: its rows of the table government are not numbered from 1 '
+            'without a gap or a repeat' % ids['warten'])
+
         # A pattern that not-government.tsv says is not the word's is no row of its entry.
         (root / 'not-government.tsv').write_text(NOT_GOVERNMENT + 'warten\tverb\tan + Dativ\t-\t2026-12-26\ttest\n')
         failed, _ = gate()
@@ -1639,6 +1863,18 @@ class SourcesTest(unittest.TestCase):
                                   % ids['warten'], 'acceptance: dict-build/not-government.tsv: not what was accepted '
                                   'for release ' + RELEASE])
         (root / 'not-government.tsv').write_text(NOT_GOVERNMENT)
+        self.assertEqual(gate()[0], [])
+        # A ruling on a preposition example names no pattern: it holds for every government row of the entry that
+        # shows the sentence, here under two patterns. The list above decides for one pattern alone.
+        with closing(sqlite3.connect(db)) as conn:
+            places = [o for (o,) in conn.execute('SELECT ord FROM government WHERE entry_id = ? AND example_de = ? '
+                                                 'ORDER BY ord', (ids['warten'], shown))]
+        self.assertEqual(places, [1, 2])
+        rulings.write_text(head + '%s\t%d\tgv\tremoved\ttest\t%s\n' % (sentence_hash(shown), ids['warten'], shown))
+        self.assertEqual([line for line in gate()[0] if line.startswith('taken down: ')],
+                         ['taken down: entry %d gv #%d %s: the rulings take it down, and it is shown'
+                          % (ids['warten'], n, sentence_hash(shown)[:16]) for n in places])
+        rulings.write_text(head)
         self.assertEqual(gate()[0], [])
 
         # A text that was taken down is looked for in the built-in sets by its words too, as a quotation is: three
@@ -1861,7 +2097,8 @@ class SourcesTest(unittest.TestCase):
         root = self.fixture()
         private = root.parent / 'private/dict-build'
         build_, pack, out = root / 'build_dict.py', root / 'sources_release.py', root / 'out'
-        JOINED, SLIP, WRONG = 'Drei. Ein Buch, Seite 3', 'Fünf.', 'Sechs.'
+        JOINED, SLIP, WRONG, PHRASE = 'Drei. Ein Buch, Seite 3', 'Fünf.', 'Sechs.', 'im Zuge'
+        expressions = 'SELECT entry_id, de, en FROM expression ORDER BY entry_id, ord'
         with gzip.open(root / build.SOURCES[0]['path'], 'wt', encoding='utf-8') as f:
             examples = [{'text': TEXT, 'ref': 'test'}, {'text': 'Zwei.'}, {'text': JOINED}]
             f.write(json.dumps({'word': 'warten', 'pos': 'verb',
@@ -1870,11 +2107,12 @@ class SourcesTest(unittest.TestCase):
                 f.write(json.dumps({'word': word, 'pos': 'noun',
                                     'senses': [{'glosses': [word], 'examples': [{'text': text}]}]}) + '\n')
         with gzip.open(root / build.SOURCES[1]['path'], 'wt', encoding='utf-8') as f:
-            f.write(json.dumps({'word': 'Zug', 'pos': 'noun', 'senses': [{'glosses': ['train'], 'examples': [
-                {'text': SLIP, 'translation': 'Fiev.', 'type': 'example'},
-                {'text': WRONG, 'translation': 'Seven.', 'type': 'example'},
-                {'text': 'Sieben.', 'ref': '2001, Anna Beispiel, Ein Buch (with ABC translation)',
-                 'translation': 'Seven of them.', 'type': 'quotation'}]}]}) + '\n')
+            f.write(json.dumps({'word': 'Zug', 'pos': 'noun', 'derived': [{'word': PHRASE, 'english': 'in the train'}],
+                                'senses': [{'glosses': ['train'], 'examples': [
+                                    {'text': SLIP, 'translation': 'Fiev.', 'type': 'example'},
+                                    {'text': WRONG, 'translation': 'Seven.', 'type': 'example'},
+                                    {'text': 'Sieben.', 'ref': '2001, Anna Beispiel, Ein Buch (with ABC translation)',
+                                     'translation': 'Seven of them.', 'type': 'quotation'}]}]}) + '\n')
 
         def make(folder=out, error=None):
             said = self.cli(build_, '--release', RELEASE, '--out', folder, error=error)
@@ -1894,12 +2132,14 @@ class SourcesTest(unittest.TestCase):
         # The English beside a quotation whose reference names a translation is that translation, a parallel text:
         # it carries the name.
         self.assertIn((3, 'Sieben.', 'Seven of them. (ABC)'), shown(root / 'before'))
+        self.assertEqual(shown(root / 'before', expressions), [(3, PHRASE, 'in the train')])
         # A text an extract joined to its source is repaired before anything hashes it; a translation of
         # Wiktionary's that is wrong is corrected or left out. Each row is read, and each must meet what it corrects.
         fixes, wrong = private / 'text-fixes.tsv', private / 'translation-fixes.tsv'
         fixes.write_text('sha256\ttext\treference\tnote\n%s\tDrei.\tEin Buch, Seite 3\ttest\n' % sentence_hash(JOINED))
         wrong.write_text('sha256\tlang\twas\tnow\tnote\n%s\ten\tFiev.\tFive.\ttest\n%s\ten\tSeven.\t-\ttest\n'
-                         % (sentence_hash(SLIP), sentence_hash(WRONG)))
+                         '%s\ten\tin the train\t-\ttest\n'
+                         % (sentence_hash(SLIP), sentence_hash(WRONG), sentence_hash(PHRASE)))
         said = make()
         self.assertIn('texts repaired by hand (text-fixes.tsv)', said)
         rows = shown()
@@ -1907,6 +2147,8 @@ class SourcesTest(unittest.TestCase):
         self.assertNotIn(JOINED, [de for _, de, _ in rows])
         self.assertIn((3, SLIP, 'Five.'), rows)
         self.assertIn((3, WRONG, None), rows)
+        # The list corrects the translation of an expression too, by the SHA-256 of the expression: left out here.
+        self.assertEqual(shown(sql=expressions), [(3, PHRASE, None)])
         record = json.loads((out / 'sources/000.json').read_bytes())['e']['1']
         self.assertEqual([x.get('r') for x in record['x']], ['test', None, 'Ein Buch, Seite 3'])
         inputs = json.loads((out / 'inputs.json').read_bytes())
@@ -1922,6 +2164,14 @@ class SourcesTest(unittest.TestCase):
         wrong.write_text(kept[1] + '%s\tru\tDwadzat.\tDwadzat!\ttest\n' % sentence_hash('Zwanzig.'))
         make(root / 'bad', error='translation-fixes.tsv: 1 rows correct no translation that is shown')
         wrong.write_text(kept[1])
+        # The rows of an expression, as the build hands them over: the row of the list is met, and a translation that
+        # is not the one it corrects stops the build.
+        fix, met = {(sentence_hash('auf Zeit'), 'en'): ('on time', None)}, set()
+        rows = [['auf Zeit', 'on time', 'na wremja', 'idiom'], ['Zeit haben', 'on time', None, 'idiom']]
+        build.fix_translations(1, rows, fix, met)
+        self.assertEqual(rows, [['auf Zeit', None, 'na wremja', 'idiom'], ['Zeit haben', 'on time', None, 'idiom']])
+        self.assertEqual(met, set(fix))
+        self.assertRaises(ValueError, build.fix_translations, 1, [['auf Zeit', 'in time', None, 'idiom']], fix, set())
 
         # An entry a release leaves out keeps its number: it has no row in any table and no record in the index,
         # the count of the entries follows, and every other entry keeps the number it had.

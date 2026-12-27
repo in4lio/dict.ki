@@ -74,6 +74,14 @@ reference names it: "(with ABC translation)". That English is a parallel text, n
 and the two can differ in what they say. The build writes the name after it, "… (ABC)", and leaves the English out
 where the marked text would be longer than an example may be (`build_dict.parallel_translation`).
 
+Other quotations carry the English title of their work in the reference, in square brackets after the German one:
+"Ein Buch [A Book]". The extract gives that title as the translation of the sentence. It is the name of a book and
+no translation, so the build leaves it out: the example keeps its place, its reference and its Russian, and shows
+no English, or the model's English where one was written for the sentence, with its flag
+(`build_dict.title_translation`). The test is exact: the English of the record is the whole text of a bracket of
+its own reference, spaces at the edges aside. A translation that only begins with the title stays, and so does the
+same German sentence at another entry whose record gives a translation.
+
 Each sentence in the index keeps its first six words, the Wiktionary pages it came from, its gloss and Wiktionary's
 reference (`r`). The gloss (`g`) is the sense the example illustrates, in Wiktionary's words. Up to 120 characters it
 is whole. A longer one ends before its first semicolon that leaves at least 40 characters, or else after the last
@@ -113,18 +121,24 @@ by the SHA-256 of the cleaned reference, a reference that quotes an article's op
 prose goes, the author, title, publication, date and locators stay. After a headline, what a newspaper prints under it
 goes when it is a sentence, a question or several sentences; a short subtitle without a verb stays, and so does a note
 of the editor about the quotation. A title stays even when it is a sentence of the dictionary too, as in "Anna
-Beispiel: Wir warten am Bahnhof. Roman.". The build stops on a row of either list that matches nothing. A recovered
+Beispiel: Wir warten am Bahnhof. Roman.". The list also corrects a reference that the page gives damaged or
+misspelt, where the right wording is established, and takes out what a dictionary does not show, as the mail
+address of a writer. A row holds for the reference wherever it stands. Where the same reference is right under one
+sentence and wrong under another (a note on the print that belongs to one passage of the page), the row is keyed
+for one sentence alone: by the SHA-256 of the cleaned reference, a line break and the SHA-256 of the sentence
+(`sources_index.reference_key`). The build stops on a row of either list that matches nothing. A recovered
 reference whose sentence `removed.tsv` takes down stays in its list: the index of a release that shows the sentence,
 built again with `--as-of`, still names its source. Such a build of an earlier release does not stop on a row that
 matches nothing, it counts them: the lists are today's, and a row written for a later release meets nothing there.
 
-Two more private lists correct what an extract gives, each row read against the page. `text-fixes.tsv` repairs a
-text, by the full SHA-256 of the text as the extract gives it: a sentence the extract cut, one with its source joined
-to it, one with a mark of the page left in it. The row holds the repaired text and says what becomes of the
-reference. `translation-fixes.tsv` corrects a translation of Wiktionary's that is wrong, or leaves it out; the German
-sentence is never changed. A row holds the translation that was read, and the build stops when Wiktionary gives
-another one by now. A release stops on a row of either list that meets nothing. A build without the private
-repository shows these texts and translations as the extracts give them.
+Two more private lists correct what an extract gives, each row read against the page. `text-fixes.tsv` repairs a text,
+by the full SHA-256 of the text as the extract gives it: a sentence the extract cut, one with its source joined to it,
+one with a mark of the page left in it. The row holds the repaired text and says what becomes of the reference.
+`translation-fixes.tsv` corrects a translation of Wiktionary's that is wrong, or leaves it out, for an example or an
+expression; the German text is never changed. Where a row leaves the English out and the model wrote one for the text,
+that one is shown, with its flag. A row holds the translation that was read, and the build stops when Wiktionary gives
+another one by now. A release stops on a row of either list that meets nothing. A build without the private repository
+shows these texts and translations as the extracts give them.
 
 The extract also loses references: one whose template it cannot expand, one that repeats an earlier reference by its
 name, one written over several lines. Others it gives in part: of several references after a sentence it keeps the last,
@@ -222,8 +236,9 @@ author, and a saying whose origin nobody could settle. A wrong `quotation` only 
 
 The old index is the archive of the old database. For the release of 2026-12-11 take the one built again with
 today's reader of references (`build_dict.py --as-of 2026-12-11`, packed against the shipped database): the
-comparison then shows what the release changes, not what the reader has learned since. Say in the notes of the
-release which archive the comparison started from.
+comparison then shows what the release changes, not what the reader has learned since. That archive is built
+again, not the one published then. Wherever the notes of a release give figures of this comparison, they say which
+archive it started from; notes that give no such figures need no word about it.
 
 `changes` lists every sentence that is gone, with the row of `removed.tsv` or `not-examples.tsv` or the ruling
 that decided it; every sentence that is new, with what the card shows and what the reviewer checked; every sentence
@@ -237,21 +252,41 @@ the rulings stay in `private/dict-build/`.
 
 What it takes as decided, and no more. A new sentence is decided by a ruling `entered` whose column `card` holds the
 SHA-256 of what the new database and its index show of it: the German text, the translations, the model's flag, the
-Wiktionaries, the sense, the reference and the ending. A reading of another card decides nothing, because what was
-read is not what is shown. A ruling whose reason says that it is not decided ("NOT DECIDED") is open, whatever its
-name. An entry that is gone is decided by its row in `suppressed-entries.tsv` and by nothing else. A changed
-translation and a changed reference are decided by a ruling `changed` or `reference` that names the new card in the
-same way. A reference is compared for every sentence that either index holds, with the same full SHA-256: a record
-that one index lacks is a difference. A reference found by hand (`recovered-references.tsv`, by the sentence) or
-corrected by hand (`reference-fixes.tsv`, by the reference it replaces, which must be the old one) explains a change
-of the reference and its ending only.
+Wiktionaries, the sense, the reference and the ending. A reading of another card decides nothing, because what was read
+is not what is shown. A row whose ruling is `open` waits for its decision and decides nothing: that is the status for
+it. A ruling whose reason says so in words (NOT DECIDED, UNDECIDED, TO BE DECIDED, PENDING, TBD, however cased and
+spaced) decides nothing either, whatever its name; the words are a net under the status, and a reason that says it in
+other words is not caught. An entry that is gone is decided by its row in `suppressed-entries.tsv` and by nothing else.
+A changed translation and a changed reference are decided by a ruling `changed` or `reference` that names the new card
+in the same way. A reference is compared for every sentence that either index holds, with the same full SHA-256: a
+record that one index lacks is a difference. A reference found by hand (`recovered-references.tsv`, by the sentence) or
+corrected by hand (`reference-fixes.tsv`, by the reference it replaces, which must be the old one) explains a change of
+the reference and its ending only.
+
+Before any record is compared, each build is held as a whole (`sources_index.index_population`): its database and
+its index have the same entries with the same headwords; the examples, government rows and expressions of an entry
+are numbered from 1 without a gap or a repeat; an entry has one record for each example and each government row, in
+their order; the record of an example names its sentence, the record of a government row its pattern, and its
+sentence when the row has one and not otherwise. A line for whatever does not answer is open, in the old build as in
+the new. The build and the packer check the same and stop; the ledger and `quotation_policy.py` are given a database
+and an archive by hand, so they ask again.
 
 A preposition example has one identity in the ledger, in `quotation_policy.py` and in the private tool that writes
 the rulings: its sentence, its pattern and its place among the rows of the entry that show the two. The index holds
 one record for each government row, in the order of the rows, and both tools stop when the records do not answer the
 rows of the database one for one. So one sentence under two patterns is two rows, each with its record and its card,
-and so are two rows with the same pattern and sentence. A row that is gone because `not-government.tsv` lists its
-pattern is decided by that list, and so is a sentence that the list takes from under a pattern.
+and so are two rows with the same pattern and sentence: where the record of the second changes, the ledger compares
+it with the record of the second, and a ruling is held against the card of the second. A row that is gone, whether
+its sentence still stands under another pattern or not, is decided for itself: by `not-government.tsv` when the list
+names its pattern or takes the sentence from under it, or as its sentence is. A new row that shows a pattern alone
+is explained by an example of that pattern that went, one row for one example, and a row more than that is open.
+
+Card and pattern are one matter, the words another, and the rulings keep them apart on purpose. A reading of a card
+(`entered`, `changed`, `reference`) is bound to the pattern and the place by the digest of the card. A decision
+about the words of a preposition example (`kept`, `credited`, `removed`, `representation` and the like) names the
+sentence, the entry and the section, and holds for every government row of the entry that shows the sentence, under
+whatever pattern: whether a text may be shown is one question for all of them. Whether a sentence shows a pattern
+is decided for that pattern alone, in `not-government.tsv`.
 
 A table that one database lacks is open, and so is a value of `meta` that differs, unless it follows the build by its
 nature (`built_at`, `release`, `sources_url`, `counts`) or `--meta KEY` names it. `open: 0` says that every
@@ -261,7 +296,8 @@ rulings.
 `same` is for two builds of the same sources, each built with `--release` and packed: the schema, every table,
 `meta` in everything but `built_at`, `inputs.json` in everything but the commit, and the 226 parts of the index
 byte for byte. The SHA-256 of a database changes with `built_at`, so the manifest and the README of the archive
-differ in that value alone.
+differ in that value alone. Each README names its database once, in the field `Database SHA-256:`; one that lacks
+the value, or has it twice, is equal to none.
 
 ## Whether a database may ship
 
@@ -284,7 +320,7 @@ expression has no reference in the index, so it always needs the decision. A tex
 has no reference needs a verdict in `quotations.tsv`, or the same decision: `ordinary` for invented dialogue,
 `quotation` for words that are someone's. The marks are those the builder knows, `„ " » « “ ‚ › ‹`. A text
 the rulings take down fails while it is shown, and so does a text with two decisions that contradict each other. A
-decision to keep whose reason says that it is not decided ("NOT DECIDED") keeps nothing.
+row whose ruling is `open`, or whose reason says in the words above that it is not decided, keeps nothing.
 
 These are signs, not a recognition of every quotation. A sentence that is someone's words and carries none of them is
 not found by this check: a person finds it, and `removed.tsv` takes it down.
@@ -292,13 +328,16 @@ not found by this check: a person finds it, and `removed.tsv` takes it down.
 Nothing of `removed.tsv` is in the database: not as an example, an expression or a headword, and in no other form
 either, unless a ruling `representation` says of that place that it stays. Another form is found by the words alone,
 case, accents and punctuation aside: the same words; a text that holds a removed one of three words or more whole; a
-part of it that has four words or more and at least half of its words; a text of three words or more that is alike
-to three quarters, letter by letter; a text that shares half of its runs of four words. Below these sizes only the
-exact text is found. The texts are read from the rulings, so every hash of `removed.tsv` needs its `removed` row
-there. No line of `not-examples.tsv` is an example of its entry, no pattern of `not-government.tsv` a government
-row of its entry, and no sentence of that list the example of its pattern. No entry of `suppressed-entries.tsv` is
-in the database, and the numbers that no entry has are the ones that `meta.counts.entry_ids_free` names, one for
-each row of that list.
+part of it that has four words or more and at least half of its words; a text of three words or more that is alike to
+three quarters, letter by letter; a text that shares half of its runs of four words. Below these sizes only the exact
+text is found. A text is held against a removed one only when it has all the words of it or shares a run of three words
+with it: the letters are compared after that, not instead of it. So a short text that differs in one word of three, a
+text with a changed word in every run of three, and a text reworded throughout are not found here, though some of them
+would count as alike letter by letter. Searches by a person find those, and each form that stays has its
+`representation`. The texts are read from the rulings, so every hash of `removed.tsv` needs its `removed` row there. No
+line of `not-examples.tsv` is an example of its entry, no pattern of `not-government.tsv` a government row of its entry,
+and no sentence of that list the example of its pattern. No entry of `suppressed-entries.tsv` is in the database, and
+the numbers that no entry has are the ones that `meta.counts.entry_ids_free` names, one for each row of that list.
 
 No text of a built-in set, `demo.*.wortschatz` in the folder of `--sets`, is a quotation of the dictionary or a
 sentence that was taken down. A text is held by its SHA-256, and a text of three words or more also by its words,
@@ -315,7 +354,11 @@ digest of the content of the build. The content is the schema and every table of
 but `built_at`), the 226 parts of the index, the manifest of the archive and its README, the last two without the
 SHA-256 of the database, which changes with the time of the build. A list that changed after the acceptance, another
 database, other content or other sets fail, and so does an acceptance that lacks one of these fields or holds one of
-another kind.
+another kind. The kinds are these: the format is the whole number 2, the release a text, each SHA-256 64 hex digits,
+the private lists and the sets a list of names with a SHA-256 each and not empty, the public lists exactly the five
+above, the count of the comparison with the extracts a whole number from 0, the day of the acceptance a day of the
+calendar. The check holds the shape of these two last values and no more: they say how and when the acceptance was
+written, and the digests say of what.
 
 `--accept` writes it, after the same checks and one more, which reads the three extracts and the list of the
 references read from the wikitext (`raw/dewiktionary-dump/references.tsv`; without that list nothing is accepted):
@@ -331,12 +374,15 @@ above hold them.
 Write it when the review of the release is done and its row stands in `releases.tsv`. It refuses to replace an
 acceptance of other content or other lists unless `--replace` says that a new review stands behind it. For a database
 built again from the same inputs, equal in everything but the time of its build (`release_ledger.py same`), the same
-command writes the acceptance again without it. The content digest holds the same things as `same` compares, apart from
+command writes the acceptance again without it; the count of the comparison with the extracts is the same then, and
+another count is refused like other content. The content digest holds the same things as `same` compares, apart from
 `inputs.json`, which the acceptance does not read: run `same` as well when a build replaces another.
 
 The index is read from the archive of the release, `dict-sources-<release>.zip` in `out/` or in a folder under it:
-the one whose manifest `releases.tsv` and `redactions.tsv` approve, with every part as its manifest names it, and that
-names this database, which `releases.tsv` names too. A ruling counts only when its row is whole: the text and its
+the one whose manifest `releases.tsv` and `redactions.tsv` approve, with every part as its manifest names it, whose
+README names the database once in its field, and that names this database, which `releases.tsv` names too. The
+database and the index answer each other one for one, as the ledger asks it above, or each line of what does not
+is a failure. A ruling counts only when its row is whole: the text and its
 full SHA-256, the entry, the section, a ruling the tool knows and a reason; a decision to keep a text names its entry
 and its section, and one text is not kept and taken down in the same place. A row that is not whole stops the check.
 A missing list, a list with another header, an unreadable file, a private repository that is not mounted, a database
@@ -437,6 +483,20 @@ the removal lists, not of this check.
    sources index names it, and the builds of the app that carry it check both. A sentence leaves the dictionary
    with a new release, built as in step 1 and published under its own name beside the old one, with its own
    sources archive and its own row in `releases.tsv`. Ship an app update with the new database. An installed app
-   keeps the sentence until it updates. Where the database of an old release must itself come down, remove the
-   asset from that release on GitHub and say so in its notes; the redacted sources archive stays, and its manifest
-   still names the digest of the database it was checked against.
+   keeps the sentence until it updates. Where the database of an old release must itself come down, there are two
+   cases, and the question between them is whether anybody may hold a copy that the release is the source of.
+
+   - Copies were distributed: a copy of the app that carried the database was given to somebody, or other work was
+     published that builds on the release. Remove the database from that release on GitHub and say so in its
+     notes. The release, its notes and its redacted sources archive stay: they are the credit and the licence
+     notice of every copy that exists, and the manifest still names the digest of the database it was checked
+     against.
+   - Nothing was distributed with it: no copy of the app that carried the database was given to anybody, and the
+     app is first published with a later release. Then the release is deleted whole, with its notes, its tag and
+     its assets, once the new release is published: no copy depends on it for its credit. A release that was
+     published without a sources archive is deleted the same way. Its row in `releases.tsv` stays: the tools tell
+     that database by its digest, and the ledgers of later releases start from it. Change the links that pointed
+     to the deleted release (the root `README.md`, `NOTICE.md`) in the same step.
+
+   The release of 2026-12-11 is of the second kind: it is deleted whole once the release that follows it is
+   published.
