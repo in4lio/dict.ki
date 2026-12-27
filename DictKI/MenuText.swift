@@ -69,7 +69,8 @@ struct MenuText: View {
         paragraph.lineBreakStrategy = .standard
         // `Text` begins every line at the leading edge. A text view left to itself begins a paragraph whose first
         // word is written right to left at the other edge, and the words would not lie over the ones shown (one
-        // example of the dictionary begins with an Arabic word).
+        // example of the dictionary begins with an Arabic word). The view is in its hierarchy by now, and has its
+        // direction from there.
         paragraph.alignment = view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
         let shown = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.clear, .paragraphStyle: paragraph])
         if !shown.isEqual(to: view.attributedText) { view.attributedText = shown }
@@ -152,8 +153,9 @@ final class SelectionArea: UIView, UITextViewDelegate {
     private func makeTextView() {
         let view = MenuText.textView()
         view.delegate = self
-        MenuText.show(text, font: font, in: view)
+        // Into the hierarchy first: the text is aligned by the layout direction, which the view has from its parent.
         addSubview(view)
+        MenuText.show(text, font: font, in: view)
         textView = view
         setNeedsLayout()
         layoutIfNeeded()

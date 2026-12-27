@@ -45,9 +45,10 @@ private struct SourcesPage: View {
     @State private var sight: CGFloat?
     /// Where VoiceOver stands on the page: it is sent to the row the sheet was opened at.
     @AccessibilityFocusState private var spoken: SourceRow?
-    /// A sheet that comes up takes VoiceOver to its first element by itself, which may happen after the row was laid
-    /// out and VoiceOver sent to it. So for a moment VoiceOver landing outside the rows is sent to the row again:
-    /// once, and not at all when the reader has gone on to another row.
+    /// A sheet that comes up takes VoiceOver to its first element by itself, which may happen before VoiceOver
+    /// follows to the row it was sent to. So the first place VoiceOver comes to is looked at, for a moment: when it
+    /// is not the row, the row is asked for once more. Once VoiceOver has been on the row nothing sends it back:
+    /// whatever moves it then is the reader, to another row, the heading, a link or Done.
     @State private var settling: (row: SourceRow, until: Date)?
     /// The name a section is found by when the page is brought to it.
     private static func block(_ section: SourceRow.Section) -> String { "sources." + section.rawValue }
@@ -90,17 +91,18 @@ private struct SourcesPage: View {
             }
             .task { await load() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)) { note in
+            // The first place VoiceOver comes to ends the waiting, whichever it is.
             guard let waiting = settling else { return }
-            guard Date() < waiting.until else { settling = nil; return }
-            // On the next turn, when `spoken` says where VoiceOver has landed.
-            Task { @MainActor in
-                // On the row: the sheet's own move may still come. Anywhere else the waiting ends: what moves
-                // VoiceOver from now on is the reader, and a reader who went to another row is left there.
-                guard settling != nil, spoken != waiting.row else { return }
-                settling = nil
-                if spoken == nil { spoken = waiting.row }
-            }
+            settling = nil
+            guard Date() < waiting.until else { return }
+            // The row is known by the trait it alone has on the page: it is the selected one. The element itself is
+            // asked, as `spoken` holds the row from the moment VoiceOver was sent there.
+            let focused = note.userInfo?[UIAccessibility.focusedElementUserInfoKey] as? NSObject
+            guard focused?.accessibilityTraits.contains(.selected) != true else { return }
+            // Asked for again: the value has to change for that.
+            spoken = nil
+            Task { @MainActor in spoken = waiting.row }
         }
         .themedGround(theme)
         .navigationTitle(model.t("Источники", "Sources"))

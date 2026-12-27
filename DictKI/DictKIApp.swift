@@ -171,9 +171,12 @@ enum Automation {
         let args = ProcessInfo.processInfo.arguments
         #if targetEnvironment(simulator)
         // `-autodownloading <model:percent>`: the simulator downloads no model, so a download under way can only be
-        // shown there. The status is set again whenever a check of the models writes its own over it.
+        // shown there. The status is set again whenever a check of the models writes its own over it. A percent
+        // that is no number from 0 to 100 is refused: the screens make a whole number of it, and "nan" would stop
+        // the app there.
         if let parts = value("-autodownloading")?.split(separator: ":"), parts.count == 2,
-           let choice = ModelChoice(rawValue: String(parts[0])), let percent = Double(parts[1]) {
+           let choice = ModelChoice(rawValue: String(parts[0])), let percent = Double(parts[1]),
+           percent.isFinite, (0...100).contains(percent) {
             let shown = ModelStatus.downloading(percent / 100)
             Task { @MainActor in
                 while true {
