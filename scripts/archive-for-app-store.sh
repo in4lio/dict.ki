@@ -9,11 +9,13 @@
 #   DictKI/Resources/demo.*.wortschatz    the built-in A1 sets (scripts/build-wortschatz.py --sets private/demo-set)
 #   DictKI/Resources/licenses.json        the licence texts of the libraries; this script writes it
 #   dict-build/out/dict-sources-<release>.zip   the sources archive itself, as attached to the release on GitHub
-# Everything in DictKI/Resources ships. scripts/check-app-resources.sh says what it requires of each file and checks
-# it; the archived app is then compared with what was checked, by SHA-256: never with the folder, which could have
-# changed meanwhile. This script is the only way to make the archive for the App Store: Product > Archive in Xcode
-# would skip the licence texts and every check, so the project refuses an archive without the setting
-# DICTKI_RESOURCES_CHECKED, which is passed below once the checks are through.
+#   dict-build/out/dict.sqlite-<release>.zip    the zip of the database, as attached there under the name dict.sqlite.zip
+# Everything in DictKI/Resources ships. scripts/check-app-resources.sh says what it requires of each file, checks it
+# and writes a receipt. The project's build phase holds the folder to that receipt before anything is copied, and the
+# archived app is then compared with it, by SHA-256: never with the folder, which could have changed meanwhile. This
+# script is the only way to make the archive for the App Store: Product > Archive in Xcode would skip the licence
+# texts and every check, so the project refuses an archive without the receipt's folder, DICTKI_RESOURCES_RECEIPT,
+# which is passed below once the checks are through.
 #
 # The archive has no tools for development: the section "Debugging" of Settings is not in it (DICTKI_DEVELOPMENT_TOOLS).
 #
@@ -53,7 +55,7 @@ rm -rf "$ARCHIVE"
 if ! xcodebuild -project DictKI.xcodeproj -scheme DictKI -configuration Release \
     -destination 'generic/platform=iOS' -derivedDataPath .xcbuild-archive -archivePath "$ARCHIVE" \
     -disableAutomaticPackageResolution -skipMacroValidation -skipPackagePluginValidation -allowProvisioningUpdates \
-    $TEAM DICTKI_DEVELOPMENT_TOOLS=NO DICTKI_RESOURCES_CHECKED=YES archive >"$LOG" 2>&1; then
+    $TEAM DICTKI_DEVELOPMENT_TOOLS=NO DICTKI_RESOURCES_RECEIPT="$layout" archive >"$LOG" 2>&1; then
   grep -m 20 -E "error:" "$LOG" || true
   fail "xcodebuild failed: $LOG"
 fi

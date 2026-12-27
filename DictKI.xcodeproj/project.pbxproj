@@ -133,8 +133,14 @@
 			files = (
 			);
 			inputFileListPaths = (
+				"$(DICTKI_RESOURCES_RECEIPT:default=$(SRCROOT)/scripts)/archive-inputs.xcfilelist",
 			);
 			inputPaths = (
+				"$(SRCROOT)/scripts/check-app-resources.sh",
+				"$(SRCROOT)/DictKI/Resources",
+				"$(SRCROOT)/dict-build/releases.tsv",
+				"$(SRCROOT)/dict-build/redactions.tsv",
+				"$(SRCROOT)/dict-build/removed.tsv",
 			);
 			name = "Refuse an archive made without the checks";
 			outputFileListPaths = (
@@ -143,7 +149,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 1;
 			shellPath = /bin/sh;
-			shellScript = "# Product > Archive would ship whatever lies in DictKI/Resources, unchecked. The scripts that check it pass this\n# setting once their checks are through. The phase runs for install builds only: an archive.\nif [ \"$DICTKI_RESOURCES_CHECKED\" != YES ]; then\n  echo \"error: Make the archive with scripts/archive-for-app-store.sh: it checks what ships in the app (the dictionary, its sources, the built-in sets, the licence texts) and then archives. Product > Archive checks nothing.\"\n  exit 1\nfi\n";
+			shellScript = "# An archive ships whatever lies in DictKI/Resources. The scripts that archive check that folder first and pass the\n# folder of their receipt. Here the folder is held to that receipt, before anything is copied. The phase runs for\n# install builds only: an archive. Its inputs are all it reads of the project.\nif [ -z \"$DICTKI_RESOURCES_RECEIPT\" ]; then\n  echo \"error: Make the archive with scripts/archive-for-app-store.sh: it checks what ships in the app (the dictionary, its sources, the built-in sets, the licence texts) and then archives. Product > Archive checks nothing.\"\n  exit 1\nfi\nsaid=$(/bin/zsh \"$SRCROOT/scripts/check-app-resources.sh\" --receipt \"$DICTKI_RESOURCES_RECEIPT\" --resources 2>&1) || {\n  echo \"error: $said. Make the archive with scripts/archive-for-app-store.sh.\"\n  exit 1\n}\necho \"$said\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

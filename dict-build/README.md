@@ -134,12 +134,14 @@ each compressed with zlib, one row a chunk, beside the manifest and the release,
 database. `sources_sidecar.py` builds it from the archive and the database the app ships:
 
 ```sh
-RELEASE=$(tail -n 1 dict-build/releases.tsv | cut -f 1)   # the newest release, the last row
+# The newest release, as scripts/check-app-resources.sh finds it: by its day, then by the number after the dot.
+RELEASE=$(awk -F'\t' 'NR > 1 { print $1 }' dict-build/releases.tsv | sort -t. -k1,1 -k2,2n | tail -1)
 /usr/bin/python3 -I dict-build/sources_sidecar.py --from dict-build/out/dict-sources-$RELEASE.zip \
     --db DictKI/Resources/dict.sqlite --out DictKI/Resources/dict-sources.sqlite
 /usr/bin/python3 -I dict-build/sources_sidecar.py --check DictKI/Resources/dict-sources.sqlite \
     --db DictKI/Resources/dict.sqlite
-/usr/bin/python3 -I dict-build/sources_sidecar.py --attached dict-build/out/dict-sources-$RELEASE.zip
+/usr/bin/python3 -I dict-build/sources_sidecar.py --attached dict-build/out/dict-sources-$RELEASE.zip \
+    --db-zip dict-build/out/dict.sqlite-$RELEASE.zip
 ```
 
 It takes only the archive and the database `releases.tsv` names for the release, checks every file against the
@@ -151,28 +153,35 @@ archive, or a sentence of `removed.tsv` that the database still holds. A redacti
 database, so a removal reaches the app as a new release.
 
 `--check` holds a built file to the same rules without the archive. It proves what the file holds, not its bytes: a
-file with the same chunks written another way passes. `--attached` asks GitHub whether the archive is the file
-attached to the release `dictionary-<release>` under the name `dict-sources-<release>.zip`, by its SHA-256. It uses
-the public API without credentials. `--unpublished` builds a file to try from an archive `releases.tsv` does not name
-yet, and every check refuses that file.
+file with the same chunks written another way passes. `--attached` asks GitHub whether the release
+`dictionary-<release>` carries both files, each once, by their SHA-256: the archive as `dict-sources-<release>.zip`
+and the zip of the database as `dict.sqlite.zip`. `--db-zip` names the zip that was uploaded. Keep it as
+`dict-build/out/dict.sqlite-<release>.zip`: nothing is downloaded, so this file answers for the asset. Its one
+member must unpack to the database `releases.tsv` names. `gh release upload` names an asset after its file, so the
+zip is uploaded from a copy called `dict.sqlite.zip`. The request uses the public API without credentials.
+`--unpublished` builds a file to try from an archive `releases.tsv` does not name yet, and every check refuses that
+file.
 
 Before an archive of the app, `scripts/check-app-resources.sh` requires the registers to be as committed, the app's
-database to be of the newest release in `releases.tsv`, and the archive to be attached to that release. Then it
-builds the file again from that archive and compares the SHA-256 of the whole file with the one in the app's
-resources: the file that ships is the one this script builds, byte for byte. `dicteval --check-sources` then reads
-it as the app does. The file is not committed. Without it, or with one of another dictionary, the app shows no
-"Sources".
+database to be of the newest release in `releases.tsv`, and the archive and the zip of the database to be attached
+to that release. Then it builds the file again from that archive and compares the SHA-256 of the whole file with the
+one in the app's resources: the file that ships is the one this script builds, byte for byte.
+`dicteval --check-sources` then reads it as the app does, and `quotation_policy.py` must pass: without that command
+nothing ships. What was checked goes into a receipt, a new folder of the caller's. The project archives only with
+that folder (`DICTKI_RESOURCES_RECEIPT`) and holds `DictKI/Resources` to it before it copies anything. The file is
+not committed. Without it, or with one of another dictionary, the app shows no "Sources".
 
 ### Moving the app to another release
 
 The app carries one release, the newest row of `releases.tsv`. That row is the only place to change:
 
-1. Publish the release `dictionary-<release>` on GitHub with its database and its sources archive,
-   `dict-sources-<release>.zip`, and commit its row in `releases.tsv`.
-2. Put that database into `DictKI/Resources/dict.sqlite` and the archive into `dict-build/out/`.
+1. Publish the release `dictionary-<release>` on GitHub with its database, `dict.sqlite.zip`, and its sources
+   archive, `dict-sources-<release>.zip`, and commit its row in `releases.tsv`.
+2. Put that database into `DictKI/Resources/dict.sqlite`, and the archive and the uploaded zip of the database into
+   `dict-build/out/`, the zip as `dict.sqlite-<release>.zip`.
 3. Build `dict-sources.sqlite` again and check it, with the three commands above.
 4. Run `scripts/check-app-resources.sh --receipt "$(mktemp -d)"`: it says whether the database, the file and the
-   published archive belong together.
+   two published files belong together, and whether the quotation policy is met.
 
 The app reads the name of its release from the database, and the link on "Licences and sources" follows it.
 `README.md` and `NOTICE.md` link to the release by its name, for a reader. The first database has no name inside,

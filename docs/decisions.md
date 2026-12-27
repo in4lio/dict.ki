@@ -99,9 +99,11 @@ to their histories, where the authors are listed, open the browser.
   every chunk it reads to the SHA-256 the manifest names, and shows a record only when it names the word and the part
   of speech of the entry on screen.
 - The sources shown must be the published ones. Before an archive for the App Store, `scripts/check-app-resources.sh`
-  asks GitHub whether the sources archive is the file attached to the release, builds `dict-sources.sqlite` from it
-  again and compares the two files whole, and reads the file as the app does (`dicteval --check-sources`). Xcode's
-  own Product > Archive is refused: only a script that ran these checks passes the setting the project asks for.
+  asks GitHub whether the sources archive and the zip of the database are the files attached to the release, builds
+  `dict-sources.sqlite` from the archive again and compares the two files whole, reads the file as the app does
+  (`dicteval --check-sources`), and runs the check of the quotation policy. It writes a receipt of what it checked.
+  The project archives only with that receipt, and holds the files it is about to copy to it: Xcode's own
+  Product > Archive is refused, and so is an archive after anything in `DictKI/Resources` changed.
 - A takedown reaches the app as a new release of the dictionary in an app update. A redaction changes the published
   index, not the database, so the checks refuse to ship a release that anything was taken down from. An app already
   installed keeps the sentence until it updates: an offline dictionary cannot be reached, and we keep it offline.

@@ -1,0 +1,4 @@
+# The files the build phase "Refuse an archive made without the checks" may read. Xcode lets a script phase read only
+# the files a list names. This list names none: it stands in while the project is built without a receipt. An archive
+# is made by scripts/archive-for-app-store.sh, whose receipt carries the list of the checked files under this name
+# (scripts/check-app-resources.sh).

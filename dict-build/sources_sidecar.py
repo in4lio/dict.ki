@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """Build the app's offline copy of a published sources archive, check a copy that was built, or ask GitHub whether
-the archive is the one attached to its release."""
+the archive and the database are the files attached to their release."""
 import argparse
 from contextlib import closing
 import hashlib
@@ -34,12 +34,16 @@ LEVEL = 9
 LARGEST_CHUNK = 4 << 20
 LARGEST_PACKED = 2 << 20
 LARGEST_META = 1 << 20
-# Where a release is published: the archive is attached to the release dictionary-<release> of this repository, under
-# the name ASSET gives it. GitHub's API answers for a public repository without credentials.
+# Where a release is published: the archive and the database are attached to the release dictionary-<release> of this
+# repository, the archive under the name ASSET gives it, the database zipped as DATABASE_ASSET. GitHub's API answers
+# for a public repository without credentials.
 REPOSITORY = 'in4lio/dict.ki'
 API = 'https://api.github.com/repos/%s/releases/tags/dictionary-%s'
 ASSET = 'dict-sources-%s.zip'
+DATABASE_ASSET = 'dict.sqlite.zip'
 LARGEST_ANSWER = 4 << 20
+# The database of release 2026-12-11 is 0.35 GB. A zip that names more than this is not read.
+LARGEST_DATABASE = 4 << 30
 META_KEYS = ('chunk_count', 'compression_format', 'dictionary_built_at', 'dictionary_bytes', 'dictionary_release',
              'dictionary_sha256', 'format_version', 'source_manifest', 'source_manifest_sha256')
 SCHEMA = ('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
@@ -68,6 +72,29 @@ def check_manifest(manifest):
             or not all(type(v) is int and v >= 0 for v in counts.values())):
         raise ValueError('invalid release manifest')
     release_name(manifest['release'])
+
+
+def parse_manifest(raw):
+    """The one reader of a manifest's bytes, for an archive's and for the one a built file carries: no more of them
+    than the app reads, and nothing but a manifest."""
+    if len(raw) > LARGEST_META:
+        raise ValueError('the manifest is larger than the app reads')
+    manifest = json.loads(raw)
+    check_manifest(manifest)
+    return manifest
+
+
+def archive_manifest(archive, path):
+    """The manifest of a sources archive and its bytes. The archive's listing is held to what a sources archive is
+    before anything is unpacked: a member is read whole, up to the size the listing names for it."""
+    members = archive.infolist()
+    if len(members) > len(FILES) + 1 or any(m.file_size > LARGEST_CHUNK for m in members):
+        raise ValueError('%s holds more files than a sources archive does, or one larger than the app reads' % path)
+    if any(m.file_size > LARGEST_META for m in members if m.filename.endswith('/manifest.json')):
+        raise ValueError('the manifest is larger than the app reads')
+    release = read_manifest(archive)['release']   # the members by name, and the release they stand under
+    raw = archive.read(release + '/manifest.json')
+    return parse_manifest(raw), raw
 
 
 def identity(manifest, manifest_sha, db_path, unpublished=False):
@@ -137,9 +164,11 @@ def unpack(data, size, where):
     return raw
 
 
-def read(path):
+def read(path, accept=None):
     """The meta values and the chunks of a built file, each decompressed, as the app reads them. A size is checked
-    before the value it belongs to is taken, so a file that is not one of ours is refused, not read into memory."""
+    before the value it belongs to is taken, so a file that is not one of ours is refused, not read into memory.
+    `accept` gets the meta values and the manifest they carry before any chunk is unpacked, and refuses what it
+    must. Each chunk is then held to that manifest as it is unpacked, so no more is kept than a release holds."""
     with closing(readonly(path)) as db:
         if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
             raise ValueError('%s fails SQLite\'s check' % path)
@@ -154,13 +183,19 @@ def read(path):
         if meta.get('format_version') != str(FORMAT):
             raise ValueError('%s is in format %s, this script knows %d' % (path, meta.get('format_version'), FORMAT))
         if (sorted(meta) != list(META_KEYS) or not all(isinstance(v, str) for v in meta.values())
-                or meta['compression_format'] != COMPRESSION or not re.fullmatch('[1-9][0-9]{0,3}', meta['chunk_count'])):
+                or meta['compression_format'] != COMPRESSION):
             raise ValueError('%s: unexpected meta values' % path)
+        # A release has this many chunks and no other number.
+        if meta['chunk_count'] != str(len(CHUNKS)):
+            raise ValueError('%s: meta counts %s chunks, a release has %d' % (path, meta['chunk_count'][:20], len(CHUNKS)))
+        manifest = parse_manifest(meta['source_manifest'].encode('utf-8'))
+        if accept:
+            accept(meta, manifest)
         sizes = db.execute('SELECT id, uncompressed_size, typeof(compressed_data), length(compressed_data) '
-                           'FROM chunk ORDER BY id').fetchmany(int(meta['chunk_count']) + 1)
-        if len(sizes) != int(meta['chunk_count']):
+                           'FROM chunk ORDER BY id').fetchmany(len(CHUNKS) + 1)
+        if len(sizes) != len(CHUNKS):
             raise ValueError('%s: meta counts %s chunks, the file holds %s' % (
-                path, meta['chunk_count'], 'more' if len(sizes) > int(meta['chunk_count']) else len(sizes)))
+                path, meta['chunk_count'], 'more' if len(sizes) > len(CHUNKS) else len(sizes)))
         chunks = []
         for n, (i, size, kind, packed) in enumerate(sizes):
             if i != n or kind != 'blob' or type(size) is not int:
@@ -168,7 +203,10 @@ def read(path):
             if not 0 < size <= LARGEST_CHUNK or packed > LARGEST_PACKED:
                 raise ValueError('%s: chunk %d is larger than the app reads, or empty' % (path, i))
             data, = db.execute('SELECT compressed_data FROM chunk WHERE id = ?', (i,)).fetchone()
-            chunks.append(unpack(data, size, '%s: chunk %d' % (path, i)))
+            raw = unpack(data, size, '%s: chunk %d' % (path, i))
+            if sha256(raw) != manifest['files'][CHUNKS[i]]:
+                raise ValueError('%s: chunk %s is not the file the manifest names' % (path, CHUNKS[i]))
+            chunks.append(raw)
     return meta, chunks
 
 
@@ -176,17 +214,8 @@ def build(archive_path, db_path, out_path, unpublished=False):
     """Check the archive against its manifest, the register and the database, entry by entry with the packer's own
     check, and write the file from exactly the bytes checked. Returns its meta values and the counts."""
     with zipfile.ZipFile(archive_path) as archive, tempfile.TemporaryDirectory() as stage:
-        # Before anything is unpacked: a member is read whole, up to the size the archive names for it.
-        members = archive.infolist()
-        if len(members) > len(FILES) + 1 or any(m.file_size > LARGEST_CHUNK for m in members):
-            raise ValueError('%s holds more files than a sources archive does, or one larger than the app reads'
-                             % archive_path)
-        manifest = read_manifest(archive)
-        check_manifest(manifest)
+        manifest, raw_manifest = archive_manifest(archive, archive_path)
         prefix = manifest['release'] + '/'
-        raw_manifest = archive.read(prefix + 'manifest.json')
-        if len(raw_manifest) > LARGEST_META:
-            raise ValueError('the manifest is larger than the app reads')
         meta = identity(manifest, sha256(raw_manifest), db_path, unpublished)
         meta['source_manifest'] = raw_manifest.decode('utf-8')
         sources = Path(stage) / 'sources'
@@ -240,19 +269,18 @@ def check(path, db_path):
     names every chunk by its SHA-256, and the packer's check compares each entry with the database. It proves the
     content, not the bytes of the file: the App Store archive builds the file again and compares the two whole.
     Returns its meta values and the counts."""
-    meta, chunks = read(path)
-    raw_manifest = meta['source_manifest'].encode('utf-8')
-    manifest = json.loads(raw_manifest)
-    check_manifest(manifest)
-    expected = identity(manifest, sha256(raw_manifest), db_path)
-    expected['source_manifest'] = meta['source_manifest']
-    if meta != expected:
-        raise ValueError('%s: meta values are not those of this release and database: %s' % (
-            path, ', '.join(sorted(k for k in expected if meta[k] != expected[k]))))
+    def accept(meta, manifest):
+        # The register and the database first: only the chunks of the manifest published for them are unpacked.
+        expected = identity(manifest, sha256(meta['source_manifest'].encode('utf-8')), db_path)
+        expected['source_manifest'] = meta['source_manifest']
+        if meta != expected:
+            raise ValueError('%s: meta values are not those of this release and database: %s' % (
+                path, ', '.join(sorted(k for k in expected if meta[k] != expected[k]))))
+
+    meta, chunks = read(path, accept)
+    manifest = parse_manifest(meta['source_manifest'].encode('utf-8'))
     with tempfile.TemporaryDirectory() as stage:
         for name, raw in zip(CHUNKS, chunks):
-            if sha256(raw) != manifest['files'][name]:
-                raise ValueError('%s: chunk %s is not the file the manifest names' % (path, name))
             (Path(stage) / name).write_bytes(raw)
         counts = check_sources(db_path, stage)
     if counts != manifest['counts']:
@@ -282,19 +310,64 @@ def ask_github(release):
     return answer
 
 
-def attached(archive_path, answer):
-    """Require the archive to be the file attached to the GitHub release dictionary-<release>, where the licence lets
-    anyone take the sources the app shows. `answer` is GitHub's description of that release (ask_github), which names
-    each attached file with its SHA-256. Returns the release and the archive's SHA-256."""
+def zipped_database(db_zip, digest):
+    """Require the zip to hold one file, the database with this SHA-256. It is read as a stream, never unpacked to
+    the disk, and no more of it than the zip's listing names."""
+    with zipfile.ZipFile(db_zip) as z:
+        members = z.infolist()
+        if len(members) != 1 or members[0].is_dir():
+            raise ValueError('%s holds %d files: the database\'s zip holds the database and nothing else'
+                             % (db_zip, len(members)))
+        if members[0].file_size > LARGEST_DATABASE:
+            raise ValueError('%s names a file larger than a dictionary' % db_zip)
+        found = hashlib.sha256()
+        with z.open(members[0]) as stream:
+            for block in iter(lambda: stream.read(1 << 20), b''):
+                found.update(block)
+    if found.hexdigest() != digest:
+        raise ValueError('%s does not hold the database of the release (dict-build/releases.tsv): its file has the '
+                         'SHA-256 %s' % (db_zip, found.hexdigest()))
+
+
+def asset(assets, name, tag, path, what):
+    """The one finished upload of this name among a release's assets, held to the local file by its SHA-256."""
+    found = [a for a in assets if a.get('name') == name]
+    # gh names an asset after its file: a file kept under another name is attached as a copy of the asset's name.
+    upload = ('gh release upload %s %s --repo %s' % (tag, path, REPOSITORY) if path.name == name else
+              'cp %s "$TMPDIR/%s" && gh release upload %s "$TMPDIR/%s" --repo %s' % (path, name, tag, name, REPOSITORY))
+    if not found:
+        raise ValueError(
+            'the %s not published: the release %s on GitHub has no %s (it has: %s). Attach it, then run this '
+            'again:\n  %s' % (what, tag, name, ', '.join(sorted(str(a.get('name')) for a in assets)) or 'nothing', upload))
+    if len(found) > 1 or found[0].get('state') != 'uploaded':
+        raise ValueError('%s of the release %s is not one finished upload: attach it again' % (name, tag))
+    theirs, digest = found[0].get('digest'), file_sha256(path)
+    if not isinstance(theirs, str) or not re.fullmatch('sha256:[0-9a-f]{64}', theirs):
+        raise ValueError('GitHub names no SHA-256 for %s of the release %s: attach the file again' % (name, tag))
+    if theirs != 'sha256:' + digest:
+        raise ValueError(
+            '%s of the release %s is another file than %s (SHA-256 %s there, %s here): the app must ship what is '
+            'published. Take the file from the release, or replace the one attached:\n  %s --clobber'
+            % (name, tag, path, theirs[7:], digest, upload))
+    return digest
+
+
+def attached(archive_path, db_zip, answer):
+    """Require the archive and the database to be the files attached to the GitHub release dictionary-<release>,
+    where the licence lets anyone take the dictionary the app ships and the sources it shows. `answer` is GitHub's
+    description of that release (ask_github), which names each attached file with its SHA-256. The database is
+    attached zipped: `db_zip` is that zip as it was uploaded, and it must hold the database dict-build/releases.tsv
+    names, so GitHub's SHA-256 of the zip answers for the database inside without a download. Returns the release
+    and the SHA-256 of the archive and of the zip."""
     with zipfile.ZipFile(archive_path) as archive:
-        manifest = read_manifest(archive)
-        release = manifest['release']
-        manifest_sha = sha256(archive.read(release + '/manifest.json'))
+        manifest, raw_manifest = archive_manifest(archive, archive_path)
+    release = manifest['release']
     pub = published(release)
-    if not pub or manifest_sha != pub['now']:
+    if not pub or sha256(raw_manifest) != pub['now']:
         raise ValueError('%s is not the archive approved now for %s (dict-build/releases.tsv, '
                          'dict-build/redactions.tsv)' % (archive_path, release))
-    name, tag, digest = ASSET % release, 'dictionary-' + release, file_sha256(archive_path)
+    zipped_database(db_zip, pub['db'])
+    tag = 'dictionary-' + release
     described = json.loads(answer)
     assets = described.get('assets') if isinstance(described, dict) else None
     if (not isinstance(assets, list) or not all(isinstance(a, dict) for a in assets)
@@ -302,25 +375,8 @@ def attached(archive_path, answer):
         raise ValueError('GitHub\'s answer does not describe the release %s' % tag)
     if described.get('draft') is not False:
         raise ValueError('the release %s is a draft on GitHub: publish it' % tag)
-    found = [a for a in assets if a.get('name') == name]
-    if not found:
-        raise ValueError(
-            'the sources are not published: the release %s on GitHub has no %s (it has: %s). Attach the archive, then '
-            'run this again:\n  gh release upload %s %s --repo %s'
-            % (tag, name, ', '.join(sorted(str(a.get('name')) for a in assets)) or 'nothing', tag, archive_path,
-               REPOSITORY))
-    if len(found) > 1 or found[0].get('state') != 'uploaded':
-        raise ValueError('%s of the release %s is not one finished upload: attach it again' % (name, tag))
-    theirs = found[0].get('digest')
-    if not isinstance(theirs, str) or not re.fullmatch('sha256:[0-9a-f]{64}', theirs):
-        raise ValueError('GitHub names no SHA-256 for %s of the release %s: attach the file again' % (name, tag))
-    if theirs != 'sha256:' + digest:
-        raise ValueError(
-            '%s of the release %s is another file than %s (SHA-256 %s there, %s here): the app must show the '
-            'sources as published. Take the archive from the release, or replace the one attached:\n'
-            '  gh release upload %s %s --repo %s --clobber'
-            % (name, tag, archive_path, theirs[7:], digest, tag, archive_path, REPOSITORY))
-    return release, digest
+    return (release, asset(assets, ASSET % release, tag, Path(archive_path), 'sources are'),
+            asset(assets, DATABASE_ASSET, tag, Path(db_zip), 'database is'))
 
 
 def main():
@@ -329,32 +385,37 @@ def main():
     mode.add_argument('--from', dest='archive', type=Path, metavar='ZIP', help='the sources archive of a release')
     mode.add_argument('--check', type=Path, metavar='FILE', help='a file built before, checked without the archive')
     mode.add_argument('--attached', type=Path, metavar='ZIP',
-                      help='the sources archive of a release: require GitHub to hold this very file, attached to the '
-                           'release dictionary-<release>. Needs the network')
+                      help='the sources archive of a release: require GitHub to hold this very file and the '
+                           'database, attached to the release dictionary-<release>. Takes --db-zip. Needs the network')
     parser.add_argument('--db', type=Path, help='the database of that release, as the app ships it')
     parser.add_argument('--out', type=Path, help='with --from: DictKI/Resources/dict-sources.sqlite')
     parser.add_argument('--unpublished', action='store_true',
                         help='with --from: take an archive whose manifest dict-build/releases.tsv does not name yet, '
                              'to try it; the App Store archive refuses the file')
+    parser.add_argument('--db-zip', type=Path, metavar='ZIP',
+                        help='with --attached: the zip of the database as it was attached to the release under the '
+                             'name %s; it is kept as dict-build/out/dict.sqlite-<release>.zip' % DATABASE_ASSET)
     parser.add_argument('--answer', type=Path, metavar='JSON',
                         help='with --attached: GitHub\'s description of the release, saved before, in place of '
                              'asking GitHub (the tests use it)')
     args = parser.parse_args()
     if (args.archive and not (args.out and args.db) or args.check and (args.out or args.unpublished or not args.db)
-            or args.attached and (args.out or args.unpublished or args.db) or args.answer and not args.attached):
-        parser.error('building requires --from, --db and --out; --check takes only --db; --attached only --answer')
+            or args.attached and (args.out or args.unpublished or args.db or not args.db_zip)
+            or not args.attached and (args.answer or args.db_zip)):
+        parser.error('building requires --from, --db and --out; --check takes only --db; '
+                     '--attached takes --db-zip, and --answer')
     if args.out and args.out.resolve() in (args.archive.resolve(), args.db.resolve()):
         parser.error('--out must differ from the input files')
     try:
         if args.attached:
             with zipfile.ZipFile(args.attached) as archive:
-                release = read_manifest(archive)['release']
+                release = archive_manifest(archive, args.attached)[0]['release']
             if args.answer and args.answer.stat().st_size > LARGEST_ANSWER:
                 raise ValueError('%s is longer than a release\'s description' % args.answer)
             answer = args.answer.read_bytes() if args.answer else ask_github(release)
-            release, digest = attached(args.attached, answer)
-            print('%s is attached to the release dictionary-%s of %s\nArchive SHA-256: %s'
-                  % (args.attached, release, REPOSITORY, digest))
+            release, digest, zipped = attached(args.attached, args.db_zip, answer)
+            print('%s and %s are attached to the release dictionary-%s of %s\nArchive SHA-256: %s\n'
+                  'Database zip SHA-256: %s' % (args.attached, args.db_zip, release, REPOSITORY, digest, zipped))
             return
         if args.check:
             path = args.check

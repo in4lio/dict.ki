@@ -216,6 +216,33 @@ class SidecarTest(unittest.TestCase):
         change('not the one published',
                ("UPDATE meta SET value = ? WHERE key = 'source_manifest'", (index.json_bytes(manifest).decode() + '\n',)))
         self.cli(tool, '--check', db, '--db', db, error='is not a sources file')
+        # What a file says of itself is settled before any chunk is unpacked: the number of chunks, which is a
+        # release's and no other, and the manifest, which is the one published for this database.
+        change('meta counts 9999 chunks, a release has 226', ("UPDATE meta SET value = '9999' WHERE key = 'chunk_count'", ()))
+        change('meta counts 1 chunks, a release has 226', ("UPDATE meta SET value = '1' WHERE key = 'chunk_count'", ()),
+               ('DELETE FROM chunk WHERE id > 0', ()))
+        self.here(root)
+        for key, value, error in (('chunk_count', '9999', 'a release has 226'),
+                                  ('dictionary_bytes', '1', 'are not those of this release and database'),
+                                  ('source_manifest', index.json_bytes(manifest).decode() + '\n', 'not the one published'),
+                                  ('source_manifest', '{}', 'invalid release manifest')):
+            shutil.copyfile(built, changed)
+            with closing(sqlite3.connect(changed)) as conn:
+                conn.execute('UPDATE meta SET value = ? WHERE key = ?', (value, key))
+                conn.commit()
+            with mock.patch.object(sidecar, 'unpack', side_effect=AssertionError('a chunk was unpacked')) as unpack:
+                with self.assertRaisesRegex(ValueError, error):
+                    sidecar.check(changed, db)
+                self.assertEqual(unpack.call_count, 0, key)
+        # A chunk that is not the manifest's stops the reading there: the chunks after it are not unpacked.
+        shutil.copyfile(built, changed)
+        with closing(sqlite3.connect(changed)) as conn:
+            conn.execute('UPDATE chunk SET uncompressed_size = ?, compressed_data = ? WHERE id = 0', (len(other), zlib.compress(other)))
+            conn.commit()
+        with mock.patch.object(sidecar, 'unpack', wraps=sidecar.unpack) as unpack:
+            with self.assertRaisesRegex(ValueError, 'chunk 000.json is not the file the manifest names'):
+                sidecar.check(changed, db)
+            self.assertEqual(unpack.call_count, 1)
 
     def test_limits(self):
         # A packed chunk gives the size its row names, and unpacking stops there: 64 MB of zeros stay packed.
@@ -243,6 +270,16 @@ class SidecarTest(unittest.TestCase):
         with zipfile.ZipFile(out / 'more.zip', 'a') as z:
             z.writestr(RELEASE + '/extra.json', '{}')
         self.cli(*build, out / 'more.zip', error='holds more files than a sources archive does')
+        # A manifest longer than the app reads is refused by the size the archive names for it, before it is read.
+        with zipfile.ZipFile(archive) as old, zipfile.ZipFile(out / 'padded.zip', 'w') as new:
+            for name in old.namelist():
+                raw = old.read(name)
+                index.write_member(new, name, raw + b' ' * sidecar.LARGEST_META if name.endswith('/manifest.json') else raw)
+        with mock.patch.object(sidecar, 'read_manifest', side_effect=AssertionError('the manifest was read')):
+            with zipfile.ZipFile(out / 'padded.zip') as padded:
+                with self.assertRaisesRegex(ValueError, 'the manifest is larger than the app reads'):
+                    sidecar.archive_manifest(padded, 'padded.zip')
+        self.cli(*build, out / 'padded.zip', error='the manifest is larger than the app reads')
         self.assertEqual(list((out / 'app').iterdir()), [])
 
     def test_takedown(self):
@@ -305,23 +342,36 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual([p.name for p in built.parent.iterdir()], [built.name])
         self.assertEqual(oct(built.stat().st_mode & 0o777), '0o644')
 
+    def zipped(self, db, target, member='dict.sqlite'):
+        """The database's zip, as it is attached to a release."""
+        with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.write(db, member)
+        return target
+
     def test_attached(self):
         root, db, archive = self.release()
         out = root / 'out'
         tool, answer = root / 'sources_sidecar.py', out / 'answer.json'
         name, tag = 'dict-sources-%s.zip' % RELEASE, 'dictionary-' + RELEASE
-        database = {'name': 'dict.sqlite.zip', 'state': 'uploaded', 'digest': 'sha256:' + '0' * 64}
+        db_zip = self.zipped(db, out / ('dict.sqlite-%s.zip' % RELEASE))
+        database = {'name': 'dict.sqlite.zip', 'state': 'uploaded', 'digest': 'sha256:' + file_sha256(db_zip)}
         sources = {'name': name, 'state': 'uploaded', 'digest': 'sha256:' + file_sha256(archive)}
 
-        def ask(*assets, error=None, **described):
+        def ask(*assets, error=None, zipped=db_zip, **described):
             # GitHub's description of a release, cut down to what the check reads.
             answer.write_text(json.dumps({'tag_name': tag, 'draft': False, 'assets': list(assets), **described}))
-            self.cli(tool, '--attached', archive, '--answer', answer, error=error)
+            self.cli(tool, '--attached', archive, '--db-zip', zipped, '--answer', answer, error=error)
 
         ask(database, sources)
+        ask(sources, database, {'name': 'notes.txt', 'state': 'uploaded'})
         # The release with the database alone: the sources are not published, and the message says what to do.
-        ask(database, error='the release %s on GitHub has no %s (it has: dict.sqlite.zip)' % (tag, name))
-        ask(database, error='gh release upload %s %s' % (tag, archive))
+        ask(database, error='the sources are not published: the release %s on GitHub has no %s (it has: dict.sqlite.zip)'
+            % (tag, name))
+        # gh names an asset after its file: one kept under another name is attached as a copy of the asset's name.
+        ask(database, error='cp %s "$TMPDIR/%s" && gh release upload %s "$TMPDIR/%s"' % (archive, name, tag, name))
+        shutil.copyfile(archive, out / name)
+        self.cli(tool, '--attached', out / name, '--db-zip', db_zip, '--answer', answer,
+                 error='again:\n  gh release upload %s %s --repo' % (tag, out / name))
         ask(error='(it has: nothing)')
         ask(database, dict(sources, digest='sha256:' + '1' * 64), error='is another file than')
         ask(database, dict(sources, digest=None), error='names no SHA-256')
@@ -331,14 +381,59 @@ class SidecarTest(unittest.TestCase):
         ask(database, sources, draft=True, error='is a draft')
         ask(database, sources, tag_name='dictionary-2026-12-11', error='does not describe the release')
         ask('dict.sqlite.zip', error='does not describe the release')
+        # The release with the sources alone: the database is not published. Two of them, an upload that did not
+        # finish, another zip than the one here.
+        ask(sources, error='the database is not published: the release %s on GitHub has no dict.sqlite.zip (it has: %s)'
+            % (tag, name))
+        ask(sources, error='gh release upload %s "$TMPDIR/dict.sqlite.zip"' % tag)
+        ask(sources, database, database, error='dict.sqlite.zip of the release %s is not one finished upload' % tag)
+        ask(sources, dict(database, state='starter'), error='dict.sqlite.zip of the release %s is not one finished' % tag)
+        ask(sources, dict(database, digest='sha256:' + '1' * 64), error='dict.sqlite.zip of the release %s is another file' % tag)
+        ask(sources, dict(database, digest=None), error='GitHub names no SHA-256 for dict.sqlite.zip')
+        # The database's own SHA-256 is not the zip's: an answer that names it for the asset is another file.
+        ask(sources, dict(database, digest='sha256:' + file_sha256(db)), error='dict.sqlite.zip of the release %s is another' % tag)
+        ask(sources, database, draft=True, error='is a draft')
+        # A zip with another database, with two files, with none; a file that is no zip. The zip here is refused
+        # whatever GitHub says of it.
+        other = out / 'other.sqlite'
+        shutil.copyfile(db, other)
+        with closing(sqlite3.connect(other)) as conn:
+            conn.execute("UPDATE example SET en = 'x' WHERE ord = 1")
+            conn.commit()
+
+        def refused(zipped, error):
+            ask(sources, dict(database, digest='sha256:' + file_sha256(zipped)), zipped=zipped, error=error)
+
+        refused(self.zipped(other, out / 'other.zip'), 'does not hold the database of the release')
+        two = self.zipped(db, out / 'two.zip')
+        with zipfile.ZipFile(two, 'a') as z:
+            z.writestr('notes.txt', 'x')
+        refused(two, 'holds 2 files')
+        with zipfile.ZipFile(out / 'empty.zip', 'w'):
+            pass
+        refused(out / 'empty.zip', 'holds 0 files')
+        refused(db, 'sources_sidecar:')
+        # Any name of the one file will do: the bytes decide.
+        refused(self.zipped(db, out / 'named.zip', member='2026/dict.db'), None)
+        with mock.patch.object(sidecar, 'LARGEST_DATABASE', 10), self.assertRaisesRegex(ValueError, 'larger than a dictionary'):
+            sidecar.zipped_database(db_zip, file_sha256(db))
         answer.write_text('<html>')
-        self.cli(tool, '--attached', archive, '--answer', answer, error='sources_sidecar:')
+        self.cli(tool, '--attached', archive, '--db-zip', db_zip, '--answer', answer, error='sources_sidecar:')
         # An archive the register does not name is not the release's, whatever GitHub holds.
         self.repack(archive, out / 'new.zip', lambda record: record['x'][0].update(r='Anna Beispiel: Die Reise.'))
         answer.write_text(json.dumps({'tag_name': tag, 'draft': False, 'assets': [
-            dict(sources, digest='sha256:' + file_sha256(out / 'new.zip'))]}))
-        self.cli(tool, '--attached', out / 'new.zip', '--answer', answer, error='is not the archive')
-        self.cli(tool, '--attached', archive, '--db', db, error='--attached only --answer')
+            database, dict(sources, digest='sha256:' + file_sha256(out / 'new.zip'))]}))
+        self.cli(tool, '--attached', out / 'new.zip', '--db-zip', db_zip, '--answer', answer, error='is not the archive')
+        # The database is part of the question: without its zip nothing is asked.
+        self.cli(tool, '--attached', archive, '--answer', answer, error='--attached takes --db-zip')
+        self.cli(tool, '--attached', archive, '--db-zip', db_zip, '--db', db, error='--attached takes --db-zip')
+        self.cli(tool, '--check', archive, '--db', db, '--db-zip', db_zip, error='--attached takes --db-zip')
+        # The listing of an archive is held to a sources archive before its manifest is read.
+        shutil.copyfile(archive, out / 'more.zip')
+        with zipfile.ZipFile(out / 'more.zip', 'a') as z:
+            z.writestr(RELEASE + '/extra.json', '{}')
+        self.cli(tool, '--attached', out / 'more.zip', '--db-zip', db_zip, '--answer', answer,
+                 error='holds more files than a sources archive does')
 
     def test_ask_github(self):
         # The request: the public address of the release, and nothing that tells who asks.
