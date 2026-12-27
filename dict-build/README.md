@@ -12,15 +12,18 @@ shows no Sources link for it, and the packer and the App Store archive refuse it
 
 For a release, choose a calendar date, with an optional positive number for another build that day: the day of the
 build that is published, so that `meta.release` and `meta.built_at` name the same day.
-The build requires all four dumps, the references read from the wikitext (below), all three apply steps and a
-successful comparison of the index with the final database. Keep `out/inputs.json` with the release notes. It
-records the Git revision, dump sizes and hashes, the scripts of this folder, the files under `ai/`, the editorial and
-removal lists, the list read from the wikitext with the dump it was read from, and any private quotation files used.
+The build requires all four dumps, the references read from the wikitext and the dump they were read from (below),
+all three apply steps and a successful comparison of the index with the final database. Keep `out/inputs.json` with
+the release notes. It records the Git revision, dump sizes and hashes, the scripts of this folder, the files under
+`ai/`, the editorial and removal lists, the list read from the wikitext with the dump it was read from, the private
+lists of references and corrections, and any private quotation files used.
 `releases.tsv` is not among them: the build does not read it, and the row of a release is written after its build.
 The apply step prefers `private/dict-build/ai/*-quotes.tsv` and falls back to ignored copies under `dict-build/ai/`.
 
-`retrieved.tsv` has the day each input was retrieved, by the SHA-256 of the file, and `meta.sources` takes it from
-there: the time of a file says only when this copy was written. A release stops on an input the list does not have.
+`retrieved.tsv` has the day each of the four primary inputs was retrieved, the three Wiktionary extracts and the
+frequency list, by the SHA-256 of the file, and `meta.sources` takes it from there: the time of a file says only when
+this copy was written. A release stops on one of them that the list does not have. The digest says which file it is;
+the day is the one a person wrote down.
 `meta.counts` counts the rows of the finished database, after the apply steps: the patterns the model's list adds
 are in `government`, and `gloss_ai` counts the entries with a gloss of the model.
 
@@ -34,7 +37,8 @@ release=2026-12-27
 ```
 
 `--out DIR` builds and checks in another folder than `out/`, so a release is built beside the files the app is tested
-with. Package against the exact database the app ships. The packager checks the entry IDs, headwords,
+with. `--check` prints each of its checks with PASS or FAIL and the number that fail, and its exit status is 1 when
+one does. Package against the exact database the app ships. The packager checks the entry IDs, headwords,
 parts of speech, patterns, row counts, model flags and sentence hashes.
 
 A release has three SHA-256 digests: of the database (`shasum -a 256 dict-build/out/$release/dict.sqlite`), of the
@@ -57,11 +61,18 @@ second line of the text. `build_dict.english_example` reads such a record as the
 example, the work is its reference. In the other, nothing can be told apart: a work with no sentence, more lines
 than a work and a sentence, a passage the extract cut (a reference and a second text: the text is the passage's
 first lines, a heading or the note of an edition), or a text that holds a request of the editors ("please add …").
+So is a line that is no German sentence: a passage of an English writer who uses the German word, or a verse with
+its translation after a dash on the same line.
 These are left out before the examples of a sense are counted, so the next example takes the place. After the apply
 steps `audit_examples` reads the finished rows: no line that the reader took for a work or left out may be a German
 sentence of an example or a preposition example, and no text or translation may hold a request. The build stops
 otherwise. `--as-of 2026-12-11` reads the records as that release did, every text as given, so its index can be
 built again.
+
+Some quotations of the English Wiktionary stand beside a published translation of the same passage, and the
+reference names it: "(with ABC translation)". That English is a parallel text, no translation of the German words,
+and the two can differ in what they say. The build writes the name after it, "… (ABC)", and leaves the English out
+where the marked text would be longer than an example may be (`build_dict.parallel_translation`).
 
 Each sentence in the index keeps its first six words, the Wiktionary pages it came from, its gloss and Wiktionary's
 reference (`r`). The gloss (`g`) is the sense the example illustrates, in Wiktionary's words. Up to 120 characters it
@@ -106,6 +117,14 @@ Beispiel: Wir warten am Bahnhof. Roman.". The build stops on a row of either lis
 reference whose sentence `removed.tsv` takes down stays in its list: the index of a release that shows the sentence,
 built again with `--as-of`, still names its source. Such a build of an earlier release does not stop on a row that
 matches nothing, it counts them: the lists are today's, and a row written for a later release meets nothing there.
+
+Two more private lists correct what an extract gives, each row read against the page. `text-fixes.tsv` repairs a
+text, by the full SHA-256 of the text as the extract gives it: a sentence the extract cut, one with its source joined
+to it, one with a mark of the page left in it. The row holds the repaired text and says what becomes of the
+reference. `translation-fixes.tsv` corrects a translation of Wiktionary's that is wrong, or leaves it out; the German
+sentence is never changed. A row holds the translation that was read, and the build stops when Wiktionary gives
+another one by now. A release stops on a row of either list that meets nothing. A build without the private
+repository shows these texts and translations as the extracts give them.
 
 The extract also loses references: one whose template it cannot expand, one that repeats an earlier reference by its
 name, one written over several lines. Others it gives in part: of several references after a sentence it keeps the last,
@@ -163,8 +182,8 @@ database and the published manifest.
 The models' translations of quotations stay out of this repository, in `private/dict-build/ai/*-quotes.tsv`, for
 examples, prepositions and cases, and expressions alike. `ai/assemble.py` sends a row there when Wiktionary gives
 the sentence a reference or marks it as a quotation, in an extract or in the list read from the wikitext, when
-`sources_index.names_a_source` sees a credit, a Bible reference or the mark of an excerpt, or when `quotations.tsv`
-calls it a quotation. That list holds the full SHA-256 of each public row a person
+`sources_index.names_a_source` sees a credit, a Bible reference or the mark of an excerpt (an omission mark at any
+length), or when `quotations.tsv` calls it a quotation. That list holds the full SHA-256 of each public row a person
 has read, the verdict (`quotation` or `ordinary`), the signs it showed then and a note. Before a release, list the
 rows nobody has decided yet that show a sign of a citation, read each, and add it to the list:
 
@@ -195,11 +214,16 @@ author, and a saying whose origin nobody could settle. A wrong `quotation` only 
 
 ```sh
 /usr/bin/python3 -I dict-build/release_ledger.py changes \
-    --old DictKI/Resources/dict.sqlite --old-sources dict-build/out/r10/dict-sources-2026-12-11.zip \
+    --old DictKI/Resources/dict.sqlite --old-sources OLD-SOURCES.zip \
     --new "dict-build/out/$release/dict.sqlite" --new-sources "dict-build/out/$release/dict-sources-$release.zip" \
     --rulings private/dict-build/rulings-$release.tsv --out private/dict-build/ledger-$release.txt
 /usr/bin/python3 -I dict-build/release_ledger.py same "dict-build/out/$release" ANOTHER-BUILD-OF-IT
 ```
+
+The old index is the archive of the old database. For the release of 2026-12-11 take the one built again with
+today's reader of references (`build_dict.py --as-of 2026-12-11`, packed against the shipped database): the
+comparison then shows what the release changes, not what the reader has learned since. Say in the notes of the
+release which archive the comparison started from.
 
 `changes` lists every sentence that is gone, with the row of `removed.tsv` or `not-examples.tsv` or the ruling
 that decided it; every sentence that is new, with what the card shows and what the reviewer checked; every sentence
@@ -210,6 +234,18 @@ file is a TSV with the full SHA-256 of the German text, the entry, the section a
 decisions, keyed so that an ordinal that moved changes nothing. A change that no list and no ruling covers is
 OPEN, and the exit status is 1 while one is left. The ledger quotes sentences and references, so its output and
 the rulings stay in `private/dict-build/`.
+
+What it takes as decided, and no more. A new sentence is decided by a ruling `entered` whose column `card` holds the
+SHA-256 of what the new database and its index show of it: the German text, the translations, the model's flag, the
+Wiktionaries, the sense, the reference and the ending. A reading of another card decides nothing, because what was
+read is not what is shown. A ruling whose reason says that it is not decided ("NOT DECIDED") is open, whatever its
+name. An entry that is gone is decided by its row in `suppressed-entries.tsv` and by nothing else. A reference is
+compared for the sentence with the same full SHA-256, and a reference found or corrected by hand explains a change of
+the reference and its ending only. Preposition examples are compared row by row, and one sentence under two patterns
+is two rows, each with its record and its card. A table that one database lacks is open, and so is a value of `meta`
+that differs, unless it follows the build by its nature (`built_at`, `release`, `sources_url`, `counts`) or
+`--meta KEY` names it. `open: 0` says that every difference the ledger lists has a decision behind it; whether a
+decision is right is the reviewer's reading of the rulings.
 
 `same` is for two builds of the same sources, each built with `--release` and packed: the schema, every table,
 `meta` in everything but `built_at`, `inputs.json` in everything but the commit, and the 226 parts of the index
@@ -225,31 +261,64 @@ runs it on the one in `DictKI/Resources/`:
 /usr/bin/python3 -I dict-build/quotation_policy.py --db DictKI/Resources/dict.sqlite --sets DictKI/Resources
 ```
 
-Its exit status is 0 only when three things hold. Every example, preposition example and expression that counts as
-a quotation is accounted for: by a reference or an ending in the sources index of the release, or by a decision in
-`private/dict-build/rulings-<release>.tsv` to keep it, with the reason. A quotation here is a text with the verdict
-`quotation` in `quotations.tsv`, a text whose translation the classifier keeps private, and a text that carries a
-credit itself, "(Anna Beispiel)" at its end or an omission mark. An ending that says only where an editor found the
-line, as "(Internetbeleg)", names no source, and an expression has no reference in the index: both need the
-decision. A text the rulings take down fails while it is shown. Nothing of `removed.tsv` is in the database, and no
-line of `not-examples.tsv` is an example of its entry. And no text of a built-in set, `demo.*.wortschatz` in the
-folder of `--sets`, is a quotation of the dictionary or a sentence that was taken down.
+Its exit status is 0 only when four things hold.
 
-The index is read from the archive of the release, `out/dict-sources-<release>.zip` or the one in `out/<release>/`:
-the one `releases.tsv` approves, with every part as its manifest names it and the database the manifest was checked
-against. A missing list, an unreadable file, a private repository that is not mounted, a database that names no
-release and an archive that is not the approved one are failures, never a pass. Each failure is a line with the
-entry, the section, the ordinal and the first 16 digits of the SHA-256; the tool prints no text. The rulings come
-from the review of a release: one row per text with its full SHA-256, the entry, the section, the ruling (`kept`,
-`credited`, `false-match` and `entered` keep a text; `removed`, `not-example`, `restored` and `left-out` take it
-down) and the reason.
+Every example, preposition example and expression that may be a quotation is accounted for. A reference in the sources
+index of the release is the account of an example. Without one, a text is a quotation when `quotations.tsv` says so,
+when the classifier keeps its translation private, when it carries a credit or an omission mark itself, "(Anna
+Beispiel)" at its end, when the index found an ending in it that may be a credit, or when it says only where an editor
+found it, as "(Internetbeleg)". Such a text needs a decision in `private/dict-build/rulings-<release>.tsv` that it
+stays, for this text in this entry and this section, with the reason. An ending alone accounts for nothing, and an
+expression has no reference in the index, so it always needs the decision. A text that opens with a quotation mark and
+has no reference needs a verdict in `quotations.tsv`, or the same decision: `ordinary` for invented dialogue,
+`quotation` for words that are someone's. A text the rulings take down fails while it is shown, and so does a text with
+two decisions that contradict each other.
 
-What it does not check yet. A ruling is taken at its word: its hash is not compared with its text, and a row with
-no entry or section still counts. Private lists that are empty or left from another release are not told from the
-right ones. The database digest that `releases.tsv` approves is not compared with the database that is read. A
-quoted sentence with no source, no ending and no sign the classifier knows is not seen as a quotation. And an error
-of a list's reader can print the value it could not read. Until these are closed, a pass is needed for a release
-and is not enough for one.
+Nothing of `removed.tsv` is in the database: not as an example, an expression or a headword, and in no other form
+either, the same words in another spelling, a text that holds it or is a part of it, a close one, unless a ruling
+`representation` says of that place that it stays. The texts are read from the rulings, so every hash of `removed.tsv`
+needs its `removed` row there. No line of `not-examples.tsv` is an example of its entry.
+
+No text of a built-in set, `demo.*.wortschatz` in the folder of `--sets`, is a quotation of the dictionary or a
+sentence that was taken down: by its SHA-256, and by its words against every credited sentence and every other
+quotation the database shows.
+
+And all of this was accepted for exactly this database and these lists. The acceptance of a release,
+`private/dict-build/acceptance-<release>.json`, holds the release, the SHA-256 of the database, of the manifest of its
+sources index, of the rulings, of the private lists of quotations, of the public lists (`quotations.tsv`,
+`removed.tsv`, `not-examples.tsv`, `suppressed-entries.tsv`) and of the built-in sets, and a digest of the content of
+the database that leaves out the time of its build. A list that changed after the acceptance, another database or
+other sets fail. `--accept` writes it, after the same checks and one more, which reads the three extracts: every text
+that an extract gives with a source has a reference in the index or the decision above.
+
+```sh
+/usr/bin/python3 -I dict-build/quotation_policy.py --db "dict-build/out/$release/dict.sqlite" \
+    --sets DictKI/Resources --sources "dict-build/out/$release/dict-sources-$release.zip" --accept
+```
+
+Write it when the review of the release is done and its row stands in `releases.tsv`. It refuses to replace an
+acceptance of other content or other lists unless `--replace` says that a new review stands behind it. For a database
+built again from the same inputs, equal in everything but the time of its build (`release_ledger.py same`), the same
+command writes the acceptance again without it.
+
+The index is read from the archive of the release, `dict-sources-<release>.zip` in `out/` or in a folder under it:
+the one whose manifest `releases.tsv` and `redactions.tsv` approve, with every part as its manifest names it, and that
+names this database, which `releases.tsv` names too. A ruling counts only when its row is whole: the text and its
+full SHA-256, the entry, the section, a ruling the tool knows and a reason; a decision to keep a text names its entry
+and its section, and one text is not kept and taken down in the same place. A row that is not whole stops the check.
+A missing list, a list with another header, an unreadable file, a private repository that is not mounted, a database
+that names no release or an invalid one, and an archive that is not the approved one are failures, never a pass. Each
+failure is a line with the entry, the section, the ordinal and the first 16 digits of the SHA-256; of one kind the
+first fifty are printed and all are counted, and `--all` prints every one. The tool prints no text and no value that
+a list, a database or an archive supplies: an error names the file, the line where one is known, and the kind of the
+error. The rulings come from the review of a release: `kept`, `credited` and `false-match`
+keep a text; `removed`, `not-example`, `restored`, `left-out` and `repaired` take it down; `entered`, `changed`,
+`reference`, `representation`, `merged` and `displaced` are records of the ledger and keep no quotation.
+
+What a pass does not say. Whether a text with no source, no ending, no quotation mark and no sign the classifier
+knows is someone's words: nobody was asked. Whether a reason is right: the tool checks that a decision exists for the
+text at its place, and a person reads the reasons. And whether a text is fit for a learner: that is the reading of
+the removal lists, not of this check.
 
 ## Takedown
 
@@ -261,8 +330,15 @@ and is not enough for one.
    the examples of a sense: the next example of the sense takes the place, if Wiktionary has one. It also leaves
    out an expression of that very text. An expression has no sentence in the sources index, so for a line that is
    only an expression the new release is the whole removal: the redaction below finds nothing to take out and says
-   so. A headword is an entry of its own and is decided by hand. `not-examples.tsv` is the other list: a line that
-   is no example of one entry, by headword and part of speech, which stays wherever else it stands.
+   so. `not-examples.tsv` is the other list: a line that is no example of one entry, by headword and part of speech,
+   which stays wherever else it stands.
+
+   A headword is an entry of its own and is decided by hand. Where the entry holds nothing but the text that is
+   taken down, a row of `suppressed-entries.tsv` leaves it out: the full SHA-256 of the headword, the part of
+   speech, the date and a reason. The entry gets no row in any table and no record in the sources index, and its
+   number stays free: every other entry keeps its own number, in the words a user has stored and in the index of
+   every release. `meta.counts` has the number of entries and the free numbers (`entry_ids_free`). The build stops
+   on a row that names no entry or more than one.
 
    A public list under `ai/` may not go on translating a sentence that is taken down. The apply step stops on such
    a row: move it to `private/dict-build/ai/…-quotes.tsv` and give the sentence the verdict `quotation` in

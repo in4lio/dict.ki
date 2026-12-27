@@ -49,10 +49,10 @@ def public_sentences():
 
 
 def check_public(db, removed, not_examples):
-    """A sentence taken down keeps no row in a public list: the row would publish the translation of a quotation the
-    dictionary dropped (a song line had one). Move it to private/dict-build/ai/…-quotes.tsv and give the sentence its
-    verdict in quotations.tsv. A line dropped from one entry (not-examples.tsv) may keep its row only while another
-    entry still shows the sentence."""
+    """A sentence taken down keeps no row in a public list: the row would publish the translation of a text the
+    dictionary dropped (a song line had one). A quotation gets its verdict in quotations.tsv, and ai/assemble.py
+    moves its row to private/dict-build/ai/…-quotes.tsv; any other sentence taken down loses its row there. A line
+    dropped from one entry (not-examples.tsv) may keep its row only while another entry still shows the sentence."""
     public = public_sentences()
     for h in sorted(removed & set(public)):
         raise ValueError('ai/%s:%d translates a sentence that removed.tsv takes down (%s…)' % (*public[h][:2], h[:16]))

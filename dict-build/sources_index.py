@@ -82,6 +82,25 @@ def read_not_examples(path=HERE / 'not-examples.tsv', until=None):
     return found
 
 
+def read_suppressed(path=HERE / 'suppressed-entries.tsv', until=None):
+    """{(SHA-256 of a headword, part of speech)} of the entries a release leaves out: dict-build/suppressed-entries.tsv,
+    with the date and the reason. The entry keeps its number and gets no row in any table and no record in the
+    sources index, so every other entry keeps its own number. `until` as in read_removed."""
+    found = set()
+    with open(path, encoding='utf-8') as f:
+        if f.readline().rstrip('\n') != 'sha256\tpos\tdate\treason':
+            raise ValueError('%s: expected sha256, pos, date and reason columns' % path)
+        for n, line in enumerate(f, 2):
+            fields = line.rstrip('\n').split('\t')
+            if len(fields) != 4 or not re.fullmatch('[0-9a-f]{64}', fields[0]) \
+                    or not re.fullmatch('[a-z]+', fields[1]) or not fields[3].strip() or tuple(fields[:2]) in found:
+                raise ValueError('%s:%d: expected the full SHA-256 of a headword, a part of speech, a date and a '
+                                 'reason, each entry once' % (path, n))
+            if datetime.date.fromisoformat(fields[2]) <= _day(until):
+                found.add((fields[0], fields[1]))
+    return found
+
+
 # A sentence can name its author, work or publication at its end, where Wiktionary often gives no reference:
 # "„…“ (Goethe)", "… – Johann Christoph Gottsched", "„…“ Schiller, Wallensteins Tod III/13". The opening the index
 # keeps would cut that off, so the index keeps the end itself, a piece of the sentence exactly as written
@@ -305,7 +324,10 @@ _TEMPLATE_ERROR = re.compile(r'\s*Fehlender Parameter(?: „[^“]{1,20}“(?: u
                              r'\s*\((?:Please provide [^()]{1,40}|Can we date this quote\?)\)|'
                              r',?\s*\[which page\(s\)\?\]')
 # The second: the extract's link to a template the page calls and Wiktionary does not have, ":Vorlage:Per-Blatt".
-_DAMAGED = re.compile(r'Fehlender Parameter|(?<![\w/]):Vorlage:')
+# The last two: what the template of a book prints where the page gives it no edition or no title. The extract
+# keeps the message as the reference, with or without the fields the page did fill.
+_DAMAGED = re.compile(r'Fehlender Parameter|(?<![\w/]):Vorlage:|Bitte eine Auflage des Werkes angeben|'
+                      r'Zumindest der Titel muss angegeben sein')
 # The label of a link whose address the extract dropped: it says that a source exists, not which.
 _NAMES_NOTHING = re.compile(r'Internet-?[Bb]eleg|Google Books|Google Book Search|Google Buchsuche')
 _ACCESS_DATE = re.compile(r'\(?(?:URL, )?(?:[Aa]bgerufen am \d{1,2}\. [A-ZÄÖÜ][a-zäöü]+ \d{4}|'
@@ -454,6 +476,41 @@ def read_recovered_references(path=None):
     return found
 
 
+def read_text_fixes(path=None):
+    """{SHA-256 of a text as an extract gives it: (the text repaired, its reference or None, whether the reference
+    of the record is replaced)}: private/dict-build/text-fixes.tsv, each row read against the page. For a text that
+    an extract cut, joined to its source or left with a mark of the page in it. The reference is "=" where the
+    record's own stays, "-" where the repaired text has none, else the reference that was joined to the text."""
+    path = path or private_list('text-fixes.tsv')
+    if not path.is_file():
+        return {}
+    fixes = {}
+    for n, row in enumerate(_rows(path, ['sha256', 'text', 'reference', 'note']), 2):
+        if len(row) != 4 or not re.fullmatch('[0-9a-f]{64}', row[0]) or not all(map(is_text, row[1:])) \
+                or row[0] in fixes or sentence_hash(row[1]) == row[0] or row[1] != ' '.join(row[1].split()):
+            raise ValueError('%s:%d: expected the full SHA-256 of the text as given, the text repaired, its reference '
+                             '("=" the record\'s own, "-" none) and a note, each once' % (path, n))
+        fixes[row[0]] = (row[1], None if row[2] in ('=', '-') else row[2], row[2] != '=')
+    return fixes
+
+
+def read_translation_fixes(path=None):
+    """{(SHA-256 of a German sentence, 'en' or 'ru'): (the translation Wiktionary gives, the corrected one or None
+    where it is left out)}: private/dict-build/translation-fixes.tsv, each row read. A translation of Wiktionary's
+    that is wrong is not shown as it stands; the German sentence is never changed. "-" leaves the translation out."""
+    path = path or private_list('translation-fixes.tsv')
+    if not path.is_file():
+        return {}
+    fixes = {}
+    for n, row in enumerate(_rows(path, ['sha256', 'lang', 'was', 'now', 'note']), 2):
+        if len(row) != 5 or not re.fullmatch('[0-9a-f]{64}', row[0]) or row[1] not in ('en', 'ru') \
+                or not all(map(is_text, row[2:])) or row[2] == row[3] or (row[0], row[1]) in fixes:
+            raise ValueError('%s:%d: expected a full SHA-256, en or ru, the translation as it was, the corrected one '
+                             'or "-" and a note, each once' % (path, n))
+        fixes[row[0], row[1]] = (row[2], None if row[3] == '-' else row[3])
+    return fixes
+
+
 WIKITEXT_REFERENCES = HERE / 'raw' / 'dewiktionary-dump' / 'references.tsv'
 WIKITEXT_DUMP = HERE / 'raw' / 'dewiktionary-dump' / 'dewiktionary-20261201-pages-articles.xml.bz2'   # read to write it
 
@@ -516,17 +573,21 @@ _BIBLE = re.compile(r'\b(?:[1-5]\.\s?)?(?:Mose|Psalm|Ps|Matthäus|Mt|Markus|Mk|L
 _SOURCE_WORDS = re.compile(r'\b(?:von|nach|aus|Zitat|Quelle|Titel|Film|Roman|Zeitung|Song)\b|'
                            r'(?:[Ll]ied|[Ss]chlager|[Gg]edicht|[Ss]pruch|[Tt]itel)\b|'
                            r'\b(?:www\.)?[a-z0-9-]+\.(?:de|at|ch|com|org|net|eu|info)\b')
-_EXCERPT = re.compile(r'\[…\]|\(…\)|\[\.\.\.\]|\bWikisource\b|\bQuelle:|\bHrsg\.|Projekt Gutenberg|\^\(\[\d+\]\)')
+# The mark of an omission says that the text is cut from a longer one, whatever its length: "[…] kam er an."
+_OMISSION = re.compile(r'\[…\]|\(…\)|\[\.\.\.\]')
+_EXCERPT = re.compile(r'\bWikisource\b|\bQuelle:|\bHrsg\.|Projekt Gutenberg|\^\(\[\d+\]\)')
 _LEADING_REF = re.compile(r'^\d{3,4}(?: CE)?[,:] ')
 
 
 def names_a_source(text):
     """Whether a sentence looks like a quotation by what it carries: a credit at its end, a Bible reference, the mark
-    of an excerpt, or a reference written in place of the sentence ("1545, Martin Luther, …"). For keeping the
+    of an omission at any length, another mark of an excerpt in eight words or more, or a reference written in place
+    of the sentence ("1545, Martin Luther, …"). For keeping the
     model's translations of quotations out of the public repository, so broad on purpose: a wrong hit only keeps a
     translation private. A reviewed list (dict-build/quotations.tsv) covers what no rule sees."""
     t = text.strip()
-    if _LEADING_REF.match(t) or _BIBLE.search(t) or (_EXCERPT.search(t) and len(t.split()) >= 8):
+    if _LEADING_REF.match(t) or _BIBLE.search(t) or _OMISSION.search(t) \
+            or (_EXCERPT.search(t) and len(t.split()) >= 8):
         return True
     end = _end(t)
     if not end:

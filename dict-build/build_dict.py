@@ -36,8 +36,10 @@ sys.path.insert(0, HERE)  # trusted sibling modules under python -I
 from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, WIKITEXT_DUMP, WIKITEXT_REFERENCES,
                            check_removal_tails, check_sources, file_sha256, government_query, index_reference,
                            joined_sense, json_bytes, opening, private_list, quote_path, read_not_examples,
-                           read_recovered_references, read_reference_fixes, read_removed, read_wikitext_references,
-                           readonly, release_name, sentence_end, sentence_hash, short_sense, write_member)
+                           read_recovered_references, read_reference_fixes, read_removed, read_suppressed,
+                           read_text_fixes, read_translation_fixes, read_wikitext_references, readonly, release_name,
+                           sentence_end,
+                           sentence_hash, short_sense, write_member)
 
 SOURCES = [
     {'key': 'dewikt', 'name': 'German Wiktionary (de.wiktionary.org), German entries, Wiktextract JSONL from kaikki.org',
@@ -1141,6 +1143,22 @@ Source = collections.namedtuple('Source', 'lang page gloss ref text', defaults=(
 Candidate = collections.namedtuple('Candidate', 'text source translation is_example', defaults=(None, False))
 
 
+# {SHA-256 of a text as an extract gives it: (the text repaired, its reference or None, whether the reference is
+# replaced)}: private/dict-build/text-fixes.tsv, set by build() for a release that does not read its records as
+# given. A text that an extract cut, joined to its source or left with a mark of the page is repaired here, before
+# anything compares, counts or hashes it.
+TEXT_FIXES = {}
+
+
+def repaired(text, ref):
+    """The text and the reference of a record, with the repair that text-fixes.tsv holds for this text."""
+    fix = TEXT_FIXES.get(sentence_hash(text)) if TEXT_FIXES and text else None
+    if not fix:
+        return text, ref
+    fix[3].add(sentence_hash(text))
+    return fix[0], fix[1] if fix[2] else ref
+
+
 def extract_de(o, lemma, pos, removed):
     senses = []
     for s in o.get('senses') or []:
@@ -1149,11 +1167,12 @@ def extract_de(o, lemma, pos, removed):
             continue
         ex = []
         for e in s.get('examples') or []:
-            t = clean(e.get('text'))
-            if removed and sentence_hash(t) in removed:
+            given = clean(e.get('text'))
+            t, ref = repaired(given, clean(e.get('ref')) or None)
+            if removed and (sentence_hash(t) in removed or sentence_hash(given) in removed):
                 continue
             if 0 < len(t) <= MAX_EX and len(ex) < 3:
-                ex.append(Candidate(t, Source('de', o['word'], joined_sense(gl), clean(e.get('ref')) or None, t)))
+                ex.append(Candidate(t, Source('de', o['word'], joined_sense(gl), ref, given)))
         senses.append({'idx': clean(s.get('sense_index') or ''), 'de': ': '.join(gl),
                        'tags': join_tags([t for t in (s.get('tags') or ()) if t not in DE_TAG_DROP],
                                          s.get('topics'), s.get('raw_tags')),
@@ -1180,14 +1199,52 @@ _TRANSLATION_REQUEST = re.compile(
 
 
 def own_translation(text):
-    """The translation of an example without Wiktionary's request for one; None when nothing else is left. The
-    candidate keeps what the extract gave, so the choice and the order of the examples do not change."""
+    """The translation of an example without Wiktionary's request for one; None when nothing else is left."""
     return _TRANSLATION_REQUEST.sub(' ', text).strip() or None if text else text
+
+
+# A reference that says whose English stands beside the quotation: "(with ABC translation)", "(with Anna Beispiel's
+# translation)". The English is then the same passage in that translation, a parallel text, and no translation of the
+# German words: the two can differ in what they say.
+_PARALLEL = re.compile(r"\(with ([^()]{1,40}?)(?:['’]s)? translation\)")
+
+
+def parallel_translation(translation, ref):
+    """The English of a quotation whose reference names the translation it is taken from, with that name after it:
+    "… (ABC)". As given where the reference names none; None where the marked text would pass the length an example
+    may have, so that an unmarked parallel text is never shown as the translation."""
+    named = _PARALLEL.search(ref or '') if translation else None
+    if not named:
+        return translation
+    mark = ' (%s)' % named.group(1).strip()
+    marked = translation if translation.endswith(mark) else translation + mark
+    return marked if len(marked) <= MAX_EX else None
 
 
 # A request of Wiktionary's editors that the extract leaves in a text: for a translation, for the German text itself,
 # for the title of the work. "(please add the primary text of this usage example)" stands where the sentence is not.
 _REQUEST = re.compile(r'\((?:please add [^()]{1,70}|Please provide [^()]{1,40})\)')
+
+# The commonest words of English and of German: enough to tell a passage of an English writer, cited for a German
+# word in it, from a German sentence. A dialect line with "a" for "ein" has German words beside it.
+_ENGLISH = frozenset('the and of to a that was is it his her with for as had he she be at by on not this which from '
+                     'were are have has but they you an or their one all would there been its into than them then '
+                     'some what when who will no more out up only can so said if about my me do very our your '
+                     'we'.split())
+_GERMAN = frozenset('der die das und zu den von mit sich des auf für ist im dem nicht ein eine als auch es an er sie '
+                    'wir war daß dass ich du ihr ihm ihn einen einem einer eines noch nur wie so aber oder wenn was '
+                    'wird werden hat haben sind bei nach aus um über vor durch man mir mich dir dich uns euch kein '
+                    'keine zum zur am'.split())
+# A verse and its translation written after it on the same line: "… die Tat. — We are …".
+_BESIDE = re.compile(r'\S(?:\s+\S+){3,} — \S+(?:\s+\S+){3,}')
+
+
+def reads_english(text):
+    """Whether a text is English by its commonest words: three of them or more, and over twice the German ones."""
+    words = re.findall(r'[a-zäöüß]+', text.lower())
+    english = sum(w in _ENGLISH for w in words)
+    return english >= 3 and english > 2 * sum(w in _GERMAN for w in words)
+
 
 # The last release that took an example of the English extract as the extract gives it. `--as-of` builds the sources
 # of such a release as it read them: its index must name the sentences its database shows.
@@ -1205,7 +1262,9 @@ def english_example(e, as_given=False):
     or the work and the sentence as two lines of the text, which `clean` joins. Read as given, the name of a book
     stands in the dictionary as a German sentence, beside the translation of a sentence that is not there. Here the
     work is the reference and the sentence the text. Such a record is left out when its lines cannot be told apart:
-    a work alone, or more lines than a work and a sentence (a verse, or the translation written under it).
+    a work alone, or more lines than a work and a sentence (a verse, or the translation written under it). It is
+    left out too when the line that would be the sentence is no German one: a passage of an English writer who uses
+    the German word, or a verse with its translation after a dash on the same line.
 
     Where the record has a reference of its own and `roman` as well, the extract cut the passage: the text is its
     first lines, its heading, or the words "Translation:" with the English edition, and the last line stands in
@@ -1229,6 +1288,8 @@ def english_example(e, as_given=False):
         elif len(lines) == 2 and not second:
             ref, text = lines
         else:
+            return None
+        if reads_english(text) or _BESIDE.search(text):
             return None
     elif ref and second:
         return None
@@ -1264,7 +1325,7 @@ def audit_examples(db, left):
                            ('expression', ('de', 'en', 'ru'))):
         for row in db.execute('SELECT entry_id, ord, %s FROM %s' % (', '.join(columns), table)):
             texts = [t for t in row[2:] if t]
-            if table != 'expression' and row[2] and sentence_hash(row[2]) in left:
+            if row[2] and sentence_hash(row[2]) in left:
                 found.append('%s %d #%d: the work of a quotation as its sentence: %s' % (table, *row[:3]))
             elif any(_REQUEST.search(t) for t in texts):
                 found.append('%s %d #%d: a request of an editor: %s' % (table, *row[:2], ' | '.join(texts)))
@@ -1290,9 +1351,16 @@ def extract_en(o, lemma, pos, removed, as_given=False):
             t, ref, tr, given = parts
             if removed and (sentence_hash(t) in removed or sentence_hash(given) in removed):
                 continue
+            # Eligible: an example or a quotation that Wiktionary translates, and a quotation whose translation it
+            # still asks for. The second is a German sentence with a credit: it is taken like the first, by its
+            # place on the page, and it carries no translation. What the request stood for is decided here, before
+            # the examples are ranked.
             if 0 < len(t) <= MAX_EX and tr and len(tr) <= MAX_EX and len(ex) < 3:
                 page = o.get('original_title') or o['word']
-                ex.append(Candidate(t, Source('en', page, joined_sense(gl), ref), tr, e.get('type') == 'example'))
+                own = own_translation(tr)
+                if not as_given:
+                    own = parallel_translation(own, ref)
+                ex.append(Candidate(t, Source('en', page, joined_sense(gl), ref), own, e.get('type') == 'example'))
         gov = []
         for it in s.get('info_templates') or []:
             if it.get('name') == '+obj':
@@ -1337,12 +1405,13 @@ def extract_ru(o, lemma, pos, removed):
             continue
         ex = []
         for e in s.get('examples') or []:
-            t = clean(e.get('text'))
-            if removed and sentence_hash(t) in removed:
+            given = clean(e.get('text'))
+            t, ref = repaired(given, clean(e.get('ref')) or None)
+            if removed and (sentence_hash(t) in removed or sentence_hash(given) in removed):
                 continue
             tr = clean_ru(e.get('translation'))
             if 0 < len(t) <= MAX_EX and tr and len(tr) <= MAX_EX and len(ex) < 3:
-                ex.append(Candidate(t, Source('ru', o['word'], gl[-1], clean(e.get('ref')) or None), tr))
+                ex.append(Candidate(t, Source('ru', o['word'], gl[-1], ref), tr))
         g = gl[-1]
         senses.append({'ru': g if len(g) <= 300 else g[:299] + '…', 'tags': join_tags(s.get('raw_tags')), 'ex': ex,
                        'gov': gov_ru_sense(g, s.get('raw_tags'))})
@@ -1361,7 +1430,7 @@ def extract_ru(o, lemma, pos, removed):
 class Entry(object):
     __slots__ = ('lemma', 'pos', 'de', 'en', 'ru', 'mde', 'men', 'mru', 'id', 'gender', 'article', 'key_forms',
                  'table', 'forms', 'freq', 'en_items', 'ru_items', 'en_txt', 'ru_txt', 'solo', 'rich',
-                 'examples', 'government')
+                 'examples', 'government', 'suppressed')
 
     def __init__(self, lemma, pos):
         self.lemma = lemma
@@ -1376,6 +1445,7 @@ class Entry(object):
         self.freq = None
         self.forms = None
         self.solo = True
+        self.suppressed = False
 
     def morph(self):
         ms = []
@@ -1939,7 +2009,8 @@ def build_examples(e):
         for d in records:
             for si, sense in enumerate(d['senses']):
                 for xi, candidate in enumerate(sense['ex']):
-                    rank = (prefer_examples and not candidate.is_example, xi, si, candidate.text, candidate.translation)
+                    rank = (prefer_examples and not candidate.is_example, xi, si, candidate.text,
+                            candidate.translation or '')
                     ranked.append((rank, candidate))
         # Equal ranking keys retain dump order. Page, gloss and ref never break ties.
         return [c for _, c in sorted(ranked, key=lambda x: x[0])]
@@ -1964,7 +2035,7 @@ def build_examples(e):
             rows[key] = [c.text, None, None, []]
         row = rows[key]
         if c.source.lang == 'en' and not row[1]:
-            row[1] = own_translation(c.translation)
+            row[1] = c.translation
         if c.source.lang == 'ru' and not row[2]:
             row[2] = c.translation
         row[3].append(c.source)
@@ -2212,7 +2283,8 @@ def source_record(e, db, gov_sql, chosen, references, stats):
 
 
 def write_sources(entries, chosen, out_dir, as_of=None):
-    stats = dict(entries=len(entries), examples=0, examples_with_ref=0, examples_with_end=0,
+    stats = dict(entries=sum(1 for e in entries if not e.suppressed), examples=0, examples_with_ref=0,
+                 examples_with_end=0,
                  government_examples=0, government_examples_with_ref=0, government_examples_with_end=0,
                  government_examples_ai=0, sentences_without_source=0, total_bytes=0)
     directory = out_dir / 'sources'
@@ -2228,9 +2300,10 @@ def write_sources(entries, chosen, out_dir, as_of=None):
             write_member(archive, 'sources/' + name, data)
 
         for part, name in enumerate(CHUNKS):
-            # Entries are in id order starting at 1. Keep only one file in memory.
+            # Entries are in id order starting at 1, so an entry stands in the part its number gives, also beside
+            # a suppressed entry, which has no record. Keep only one file in memory.
             records = {str(e.id): source_record(e, db, gov_sql, chosen, references, stats)
-                       for e in entries[part::SOURCE_PARTS]}
+                       for e in entries[part::SOURCE_PARTS] if not e.suppressed}
             write(name, json_bytes({'v': 1, 'e': records}))
         write('README.txt', SOURCE_FOOTER.encode('utf-8'))
     references.check_used(as_of)
@@ -2296,8 +2369,10 @@ def inventory(release):
     # Not releases.tsv: the build does not read it, and the row of this very release is written after it. As an
     # input it made the same sources two builds, one before the row and one after.
     files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'not-examples.tsv', 'quotations.tsv',
-                                      'reference-lines.tsv', 'redactions.tsv', 'retrieved.tsv')]
-    files.extend(p for p in map(private_list, ('reference-fixes.tsv', 'recovered-references.tsv')) if p.is_file())
+                                      'reference-lines.tsv', 'redactions.tsv', 'retrieved.tsv',
+                                      'suppressed-entries.tsv')]
+    files.extend(p for p in map(private_list, ('reference-fixes.tsv', 'recovered-references.tsv', 'text-fixes.tsv',
+                                               'translation-fixes.tsv')) if p.is_file())
     # The rules themselves, and the dump the references were read from: a commit names them only when the tree is
     # clean, and the list of references alone does not say which dump it is of.
     files.extend(sorted(root.glob('*.py')))
@@ -2309,6 +2384,20 @@ def inventory(release):
             files.append(path)
     return {'release': release, 'git_commit': commit, 'dumps': dumps,
             'files': {str(p.relative_to(root.parent)): file_sha256(p) for p in files}}
+
+
+def fix_translations(e, fixes, fixed):
+    """Apply translation-fixes.tsv to the chosen examples of an entry. A row holds for the translation that was read:
+    where Wiktionary gives another one by now, the row is out of date and the build stops."""
+    for row in e.examples if fixes else ():
+        for column, lang in ((1, 'en'), (2, 'ru')):
+            fix = fixes.get((sentence_hash(row[0]), lang))
+            if fix:
+                if row[column] != fix[0]:
+                    raise ValueError('translation-fixes.tsv: entry %d, %s of %s…: the translation is no longer the '
+                                     'one the row corrects' % (e.id, lang, sentence_hash(row[0])[:16]))
+                row[column] = fix[1]
+                fixed.add((sentence_hash(row[0]), lang))
 
 
 def build(release=None, as_of=None):
@@ -2341,8 +2430,9 @@ def build_database(out_dir, release, as_of=None):
     retrieved = read_retrieved()
     if release:
         missing = [s['path'] for s in SOURCES if not available[s['key']]]
-        if not WIKITEXT_REFERENCES.is_file():   # the references the extract lost: see wikitext_references.py
-            missing.append(str(WIKITEXT_REFERENCES.relative_to(HERE)))
+        # The references the extract lost (wikitext_references.py), and the dump they were read from: the list
+        # alone does not say which dump it is of, and the inventory of a release names both.
+        missing.extend(str(p.relative_to(HERE)) for p in (WIKITEXT_REFERENCES, WIKITEXT_DUMP) if not p.is_file())
         if missing:
             raise ValueError('missing release inputs: ' + ', '.join(missing))
         inputs = inventory(release)
@@ -2351,6 +2441,10 @@ def build_database(out_dir, release, as_of=None):
             raise ValueError('retrieved.tsv has no day of retrieval for: ' + ', '.join(undated))
     removed = read_removed(until=as_of)
     b = Builder(removed, read_not_examples(until=as_of), bool(as_of) and as_of[:10] <= AS_GIVEN_UNTIL)
+    met = set()     # the rows of text-fixes.tsv that a record met
+    TEXT_FIXES.clear()
+    if not b.as_given:
+        TEXT_FIXES.update({h: fix + (met,) for h, fix in read_text_fixes().items()})
     if available['dewikt']:
         log('reading dewiktionary ...')
         b.load_dewikt(src['dewikt']['abs'])
@@ -2362,6 +2456,10 @@ def build_database(out_dir, release, as_of=None):
         b.load_ruwikt(src['ruwikt']['abs'])
     if all(available[k] for k in ('dewikt', 'enwikt', 'ruwikt')):
         b.check_not_examples()
+        if set(TEXT_FIXES) - met:
+            raise ValueError('text-fixes.tsv: %d rows match no text of an extract, first %s…'
+                             % (len(set(TEXT_FIXES) - met), min(set(TEXT_FIXES) - met)[:16]))
+    b.stats['texts repaired by hand (text-fixes.tsv)'] = len(met)
     log('entries:', len(b.entries), '- morphology ...')
     b.finalize_morph()
     log('resolving %d inflected-form links ...' % len(b.links))
@@ -2377,11 +2475,23 @@ def build_database(out_dir, release, as_of=None):
     order = sorted(range(len(b.entries)),
                    key=lambda i: (norm_de(b.entries[i].lemma), b.entries[i].lemma, pos_rank[b.entries[i].pos], i))
     entries = [b.entries[i] for i in order]
+    # An entry a release leaves out (suppressed-entries.tsv) keeps its number and gets no row: the numbers of all
+    # other entries stay what they are, in the app's stored words and in the sources index of every release.
+    suppressed = read_suppressed(until=as_of)
     for n, e in enumerate(entries, 1):
         e.id = n
+        e.suppressed = (sentence_hash(e.lemma), e.pos) in suppressed
+    left_out = [e for e in entries if e.suppressed]
+    if all(available[k] for k in ('dewikt', 'enwikt', 'ruwikt')) and len(left_out) != len(suppressed):
+        raise ValueError('suppressed-entries.tsv: %d rows, %d entries: each row names one entry by the SHA-256 of '
+                         'its headword and its part of speech' % (len(suppressed), len(left_out)))
+    b.stats['entries suppressed, their numbers kept free'] = len(left_out)
+    fixes, fixed = ({}, set()) if b.as_given else (read_translation_fixes(), set())
     best = {}
     chosen = {}   # lemma -> (id, en, ru) of the entry whose translation an expression of these words shows
     for e in entries:
+        if e.suppressed:
+            continue
         cur = best.get(e.lemma)
         score = (0 if (e.en_txt or e.ru_txt) else 1, e.freq or 10 ** 9)
         if cur is None or score < cur[0]:
@@ -2418,6 +2528,8 @@ def build_database(out_dir, release, as_of=None):
                 del rows[:]
 
     for e in entries:
+        if e.suppressed:
+            continue
         r_entry.append((e.id, e.lemma, e.pos, e.gender, e.article, e.key_forms, e.freq, e.en_txt, e.ru_txt))
         for n, row in enumerate(build_senses(e), 1):
             r_sense.append((e.id, n, row[0], row[1], row[2], row[3]))
@@ -2431,6 +2543,7 @@ def build_database(out_dir, release, as_of=None):
             for n, (label, value) in enumerate(e.table, 1):
                 r_table.append((e.id, n, label, value))
         e.examples = build_examples(e)
+        fix_translations(e, fixes, fixed)
         for n, row in enumerate(e.examples, 1):
             r_ex.append((e.id, n, row[0], row[1], row[2]))
         for n, row in enumerate(build_expressions(e, lookup, b.removed), 1):
@@ -2443,6 +2556,11 @@ def build_database(out_dir, release, as_of=None):
         flush()
     flush(True)
     db.commit()
+    if release and len(fixed) != len(fixes):
+        first = min(set(fixes) - fixed)
+        raise ValueError('translation-fixes.tsv: %d rows correct no translation that is shown, first %s… (%s)'
+                         % (len(fixes) - len(fixed), first[0][:16], first[1]))
+    b.stats['translations of Wiktionary corrected or left out (translation-fixes.tsv)'] = len(fixed)
     log('indexes ...')
     db.executescript(INDEXES)
     log('fuzzy index ...')
@@ -2453,6 +2571,7 @@ def build_database(out_dir, release, as_of=None):
     counts = table_counts(db)
     counts['entry_by_pos'] = dict(db.execute('SELECT pos, count(*) FROM entry GROUP BY pos ORDER BY 2 DESC').fetchall())
     counts['build_stats'] = dict(b.stats)
+    counts['entry_ids_free'] = [e.id for e in left_out]
     counts['forms_table_trimmed_entries'] = trimmed_tables
     sources = []
     for s in SOURCES:
@@ -2522,7 +2641,9 @@ def build_database(out_dir, release, as_of=None):
 # ------------------------------------------------------------------ acceptance checks
 
 def check():
+    """Print the acceptance checks of the database and return how many of them fail: the exit status of --check."""
     db = sqlite3.connect('file:%s?mode=ro' % OUT, uri=True)
+    failed = []
 
     def q(sql, *a):
         return db.execute(sql, a).fetchall()
@@ -2532,33 +2653,40 @@ def check():
         for r in rows:
             print('   ', ' | '.join('' if x is None else str(x) for x in r))
 
+    def verdict(ok, title):
+        print('    ->', 'PASS' if ok else 'FAIL')
+        if not ok:
+            failed.append(title)
+
     show('1. abhängen (verb)', q("SELECT id, lemma, pos, key_forms, en, ru FROM entry WHERE lemma='abhängen' AND pos='verb'"))
     r = q("SELECT key_forms, en, ru FROM entry WHERE lemma='abhängen' AND pos='verb'")
     ok = any(k and 'hängt ab' in k and 'hing ab' in k and 'abgehangen' in k and en and 'depend' in en
              and ru and 'зависеть' in ru for k, en, ru in r)
-    print('    ->', 'PASS' if ok else 'FAIL')
+    verdict(ok, '1. abhängen')
     for nrm, want in (('gegangen', 'gehen'), ('hausern', 'Haus')):
         r = q("SELECT DISTINCT e.id, e.lemma, e.pos, f.form, f.tags FROM form f JOIN entry e ON e.id=f.entry_id "
               "WHERE f.norm=? ORDER BY e.id", nrm)
         show("2. form.norm = '%s'" % nrm, r)
-        print('    ->', 'PASS' if any(x[1] == want for x in r) else 'FAIL')
+        verdict(any(x[1] == want for x in r), "2. form.norm = '%s'" % nrm)
     r = q("SELECT id, lemma, pos, gender, article, key_forms FROM entry WHERE lemma='Mädchen'")
     show('3. Mädchen', r)
-    print('    ->', 'PASS' if any(x[4] == 'das' and x[5] == 'des Mädchens · die Mädchen' for x in r) else 'FAIL')
+    verdict(any(x[4] == 'das' and x[5] == 'des Mädchens · die Mädchen' for x in r), '3. Mädchen')
     r = q("SELECT id, lemma, pos, key_forms, en, ru FROM entry WHERE lemma IN ('essen','Essen') ORDER BY id")
     show('4. essen / Essen', r)
-    print('    ->', 'PASS' if any(x[1] == 'essen' and x[2] == 'verb' for x in r)
-          and any(x[1] == 'Essen' and x[2] == 'noun' for x in r) else 'FAIL')
+    verdict(any(x[1] == 'essen' and x[2] == 'verb' for x in r)
+            and any(x[1] == 'Essen' and x[2] == 'noun' for x in r), '4. essen / Essen')
     for lang, nrm in (('ru', 'зависеть'), ('en', 'depend')):
         r = q("SELECT e.lemma, e.pos, r.weight FROM rev r JOIN entry e ON e.id=r.entry_id WHERE r.lang=? AND r.norm=? "
               "ORDER BY r.weight DESC LIMIT 5", lang, nrm)
         show("5. rev lang='%s' norm='%s' (top 5 by weight)" % (lang, nrm), r)
-        print('    ->', 'PASS' if any(x[0] == 'abhängen' for x in r) else 'FAIL')
+        verdict(any(x[0] == 'abhängen' for x in r), "5. rev lang='%s'" % lang)
+    # As the app asks (DictionaryDB.fuzzyNorms): the words that share a trigram with the misspelling "abhengen"
+    # and are one letter longer or shorter at most. The app ranks them itself, by the letters that differ; the
+    # twenty best by bm25, which this check asked for before, are short words and never held "abhangen".
     r = q("SELECT norm FROM fuzzy WHERE fuzzy MATCH '\"abh\" OR \"bhe\" OR \"hen\" OR \"eng\" OR \"nge\" OR \"gen\"' "
-          "ORDER BY bm25(fuzzy) LIMIT 20")
-    print('6. fuzzy query (top 20 by bm25)')
-    print('   ', ', '.join(x[0] for x in r))
-    print('    ->', 'PASS' if any(x[0] == 'abhangen' for x in r) else 'FAIL')
+          "AND length(norm) BETWEEN 7 AND 9 LIMIT 80000")
+    print('6. fuzzy query (the candidates the app reads for "abhengen", one edit away): %d' % len(r))
+    verdict(any(x[0] == 'abhangen' for x in r), '6. fuzzy query')
     print('7. counts')
     for t in ('entry', 'sense', 'form', 'forms_table', 'example', 'expression', 'government', 'rev', 'fuzzy', 'meta'):
         print('    %-12s %d' % (t, q('SELECT count(*) FROM %s' % t)[0][0]))
@@ -2573,8 +2701,11 @@ def check():
               % ((title, n) + tuple(100.0 * v / max(n, 1) for v in vals)))
     print('    entries with freq_rank:', q('SELECT count(*) FROM entry WHERE freq_rank IS NOT NULL')[0][0])
     print('8. PRAGMA integrity_check:', q('PRAGMA integrity_check')[0][0])
+    verdict(q('PRAGMA integrity_check')[0][0] == 'ok', '8. integrity_check')
     print('    file size: %.1f MB' % (os.path.getsize(OUT) / 1e6))
     print('9. contract self-test (0 = no violations)')
+    # A build without the model's data has no column for it.
+    ai = 'ai' if any(r[1] == 'ai' for r in q('PRAGMA table_info(example)')) else '0'
     tests = [
         ('entry.pos outside the allowed set', "SELECT count(*) FROM entry WHERE pos NOT IN (%s)" % ','.join("'%s'" % p for p in POS_ORDER)),
         ('gender/article on non-nouns', "SELECT count(*) FROM entry WHERE pos<>'noun' AND (gender IS NOT NULL OR article IS NOT NULL)"),
@@ -2584,7 +2715,10 @@ def check():
         ('entry.en / entry.ru with more than 6 items', "SELECT count(*) FROM entry WHERE length(en)-length(replace(en,'; ',''))>10 OR length(ru)-length(replace(ru,'; ',''))>10"),
         ('entries without a form row for the lemma', "SELECT count(*) FROM entry e WHERE NOT EXISTS (SELECT 1 FROM form f WHERE f.entry_id=e.id AND f.form=e.lemma)"),
         ('rows pointing at a missing entry', ' + '.join("(SELECT count(*) FROM %s WHERE entry_id NOT IN (SELECT id FROM entry))" % t for t in ('sense', 'form', 'forms_table', 'example', 'expression', 'government', 'rev')).join(('SELECT ', ''))),
-        ('examples longer than 200 characters', "SELECT count(*) FROM example WHERE length(de)>200 OR length(en)>200 OR length(ru)>200"),
+        # A translation the model wrote is not cut (example.ai: 1 its Russian, 2 its English).
+        ('examples or translations of Wiktionary over 200 characters',
+         "SELECT count(*) FROM example WHERE length(de)>200 OR (length(en)>200 AND NOT %s & 2) "
+         "OR (length(ru)>200 AND NOT %s & 1)" % ((ai,) * 2)),
         ('entries with more than 5 examples', "SELECT count(*) FROM (SELECT 1 FROM example GROUP BY entry_id HAVING count(*)>5)"),
         ('entries with more than 12 expressions', "SELECT count(*) FROM (SELECT 1 FROM expression GROUP BY entry_id HAVING count(*)>12)"),
         ('expression.kind outside idiom/collocation/derived', "SELECT count(*) FROM expression WHERE kind NOT IN ('idiom','collocation','derived')"),
@@ -2594,11 +2728,20 @@ def check():
         ('forms_table rows of entries without freq_rank', "SELECT count(*) FROM forms_table WHERE entry_id IN (SELECT id FROM entry WHERE freq_rank IS NULL)"),
     ]
     for title, sql in tests:
-        print('    %-52s %s' % (title, q(sql)[0][0]))
+        print('    %-58s %s' % (title, q(sql)[0][0]))
+        if q(sql)[0][0]:
+            failed.append('9. ' + title)
     bad = sum(1 for form, nrm in db.execute('SELECT form, norm FROM form') if norm_de(form) != nrm)
-    print('    %-52s %s' % ('form.norm <> norm_de(form)', bad))
+    print('    %-58s %s' % ('form.norm <> norm_de(form)', bad))
+    if bad:
+        failed.append('9. form.norm <> norm_de(form)')
+    print('    %-58s %s' % ("translations of the model over 200 characters (not cut)", q(
+        "SELECT count(*) FROM example WHERE (length(en)>200 AND %s & 2) OR (length(ru)>200 AND %s & 1)"
+        % ((ai,) * 2))[0][0]))
     print('    meta keys:', ', '.join(r[0] for r in q('SELECT key FROM meta ORDER BY key')))
     db.close()
+    print('%d checks fail%s' % (len(failed), ': ' + '; '.join(failed) if failed else ''))
+    return len(failed)
 
 
 # size budget: paradigm tables are written only for entries that have a frequency rank (all `form` rows are kept)
@@ -2619,6 +2762,6 @@ if __name__ == '__main__':
     if args.check_sources:
         print('Sources PASS', check_sources(OUT, SOURCE_DIR))
     elif args.check:
-        check()
+        sys.exit(1 if check() else 0)
     else:
         build(args.release, args.as_of)
