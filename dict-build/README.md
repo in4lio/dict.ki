@@ -397,8 +397,8 @@ zip is uploaded from a copy called `dict.sqlite.zip`. The request uses the publi
 file.
 
 Before an archive of the app, `scripts/check-app-resources.sh` requires the registers, the lists of the
-quotation policy (`quotations.tsv`, `not-examples.tsv`) and the list of the entries left out whole
-(`suppressed-entries.tsv`) to be as committed, the app's database to be of the newest
+quotation policy (`quotations.tsv`, `not-examples.tsv`, `not-government.tsv`) and the list of the entries left out
+whole (`suppressed-entries.tsv`) to be as committed, the app's database to be of the newest
 release in `releases.tsv`, and the archive and the zip of the database to be attached
 to that release. Then it builds the file again from that archive and compares the SHA-256 of the whole file with the
 one in the app's resources: the file that ships is the one this script builds, byte for byte.
@@ -427,8 +427,8 @@ pinned() { git show HEAD:dict-build/releases.tsv | awk -F'\t' -v r="$1" 'NR > 1 
 ```
 
 1. Commit and push every list the release was built with: its row in `releases.tsv`, and `redactions.tsv`,
-   `removed.tsv`, `quotations.tsv`, `not-examples.tsv` and `suppressed-entries.tsv`. The gate takes them as the
-   repository has them, all of them.
+   `removed.tsv`, `quotations.tsv`, `not-examples.tsv`, `not-government.tsv` and `suppressed-entries.tsv`. The gate
+   takes them as the repository has them, all of them.
 2. Check the build, keep the old database, and only then replace the app's two files. Nothing in `DictKI/Resources`
    changes before the database of `NEW` has proved to be the one the committed row names and the app's file of
    sources has been built from its archive and checked, in a folder of this run alone. The database the app carried
