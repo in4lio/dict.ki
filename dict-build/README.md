@@ -492,11 +492,11 @@ the removal lists, not of this check.
      notice of every copy that exists, and the manifest still names the digest of the database it was checked
      against.
    - Nothing was distributed with it: no copy of the app that carried the database was given to anybody, and the
-     app is first published with a later release. Then the release is deleted whole, with its notes, its tag and
-     its assets, once the new release is published: no copy depends on it for its credit. A release that was
-     published without a sources archive is deleted the same way. Its row in `releases.tsv` stays: the tools tell
-     that database by its digest, and the ledgers of later releases start from it. Change the links that pointed
-     to the deleted release (the root `README.md`, `NOTICE.md`) in the same step.
+     app is first published with a later release. Then the release is deleted on GitHub, with its notes and its
+     assets, once the new release is published: no copy depends on it for its credit. A release that was
+     published without a sources archive is deleted the same way. Its tag stays in the repository, where it marks
+     the commit the database was built from, and its row in `releases.tsv` stays: the tools tell that database by
+     its digest, and the ledgers of later releases start from it. Change the links that pointed to the deleted
+     release (the root `README.md`, `NOTICE.md`) in the same step.
 
-   The release of 2026-12-11 is of the second kind: it is deleted whole once the release that follows it is
-   published.
+   The release of 2026-12-11 is of the second kind: it is deleted once the release that follows it is published.
