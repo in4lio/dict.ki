@@ -2510,7 +2510,7 @@ fcd56062c776baddf9ffae5d189aa7393d1e4dfc927e6c759c9f6322798c97a4	ordinary	-	open
 7025662c321a226c55aa53953336dd0e9ab6593d965cda7682a0e25ebd87964a	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: a saying in common use
 299e9b19820c6227e7077e1054ae352c67b5fa810cfd2042553bf0fa13aabc0a	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: a saying in common use
 55afe79b99582fa8c62bb4bce8ac7feee95c25a8c11efd56176190e7fd3aeeda	quotation	-	opens with a quotation mark; read 2026-12-27: a line of a fairy tale of the nineteenth century
-b49257fcba52f812cba4d2372383cc9a0012acf4a8c325e9563a44e2cfdb819b	quotation	-	opens with a quotation mark; read 2026-12-27: a notice that a law prescribes
+b49257fcba52f812cba4d2372383cc9a0012acf4a8c325e9563a44e2cfdb819b	quotation	-	opens with a quotation mark; read 2026-12-27: an everyday paraphrase of the notice that advertising for medicines carries, not the wording of the law
 71b84b64830492e07d3d0f227ebd277784d7ff8eeb6c5f04fa822b3f054b89bb	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: invented dialogue
 b698ce1beda89b773c794c50c37f39171d7f5c909fc0e75eb6449791f7c60e6f	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: invented dialogue
 f1d8d5ec3f66818f0850e8960cf4aacca145b5aedf002d8af2528dbf2a904faf	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: a sentence about a word, a title or a name
@@ -3086,3 +3086,10 @@ ff45012a068f1bee3af31cac359583a216d1489d99807dbf3abb16031e411509	quotation	-	ope
 d403260c2b27a83c7b673f67011953793037d71f9550f8604d013f0c44a21648	quotation	-	opens with a quotation mark and ends with its credit; read 2026-12-27
 c9d5af138321840e3ba903ccbef0d780da5bcbbae7b97f8f001509aa04bcc0d0	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: an editor's own statement
 868d25255be80fbc6ea6752818da5ccf20d8533f450deb7eb210dcda45a8f601	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: a formula of address in common use
+3a44c6ce1a316f5fc5065111031465b2ccf68dce629d4dcad952b78fb32fae7f	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: a sentence about a word, a title or a name; the verdict of the text as the page gives it, which is repaired
+54d0cef384fa385187118c6746efffaa1db81b06738486a8df6a25231be964e2	quotation	-	opens with a quotation mark; read 2026-12-27: a verse whose reference the page gives after its last line; the verdict of the text as the page gives it, which is repaired
+fab1d7d2d52464d5640c7ca56083660da4dd356ee1893d22193c77bd1e4656f1	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: an editor's own statement; the verdict of the text as the page gives it, which is repaired
+0ea3ff1504ff8f861df16e9768cbd8971d2e33341757b2a7051dda2262de15ac	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: an editor's own statement; the verdict of the text as the page gives it, which is repaired
+f6dc2aeb3d9e2b52af33bbf78e1e1c319a47c48b56e30b32ae737b02e80851d1	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: invented dialogue; the verdict of the text as the page gives it, which is repaired
+0fc05a19e1e2452fbd03b453e55a469da1a7b475d429ab697d371fe5060f7307	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: invented dialogue
+e635df74df3ec1bda0eac71c12e169cbf9aaa6ce1ac836a8d46cba50e6223c2d	ordinary	-	opens with a quotation mark and has no source; read 2026-12-27: a sentence of the editors that sets two words in angle marks

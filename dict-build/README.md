@@ -239,13 +239,24 @@ What it takes as decided, and no more. A new sentence is decided by a ruling `en
 SHA-256 of what the new database and its index show of it: the German text, the translations, the model's flag, the
 Wiktionaries, the sense, the reference and the ending. A reading of another card decides nothing, because what was
 read is not what is shown. A ruling whose reason says that it is not decided ("NOT DECIDED") is open, whatever its
-name. An entry that is gone is decided by its row in `suppressed-entries.tsv` and by nothing else. A reference is
-compared for the sentence with the same full SHA-256, and a reference found or corrected by hand explains a change of
-the reference and its ending only. Preposition examples are compared row by row, and one sentence under two patterns
-is two rows, each with its record and its card. A table that one database lacks is open, and so is a value of `meta`
-that differs, unless it follows the build by its nature (`built_at`, `release`, `sources_url`, `counts`) or
-`--meta KEY` names it. `open: 0` says that every difference the ledger lists has a decision behind it; whether a
-decision is right is the reviewer's reading of the rulings.
+name. An entry that is gone is decided by its row in `suppressed-entries.tsv` and by nothing else. A changed
+translation and a changed reference are decided by a ruling `changed` or `reference` that names the new card in the
+same way. A reference is compared for every sentence that either index holds, with the same full SHA-256: a record
+that one index lacks is a difference. A reference found by hand (`recovered-references.tsv`, by the sentence) or
+corrected by hand (`reference-fixes.tsv`, by the reference it replaces, which must be the old one) explains a change
+of the reference and its ending only.
+
+A preposition example has one identity in the ledger, in `quotation_policy.py` and in the private tool that writes
+the rulings: its sentence, its pattern and its place among the rows of the entry that show the two. The index holds
+one record for each government row, in the order of the rows, and both tools stop when the records do not answer the
+rows of the database one for one. So one sentence under two patterns is two rows, each with its record and its card,
+and so are two rows with the same pattern and sentence. A row that is gone because `not-government.tsv` lists its
+pattern is decided by that list, and so is a sentence that the list takes from under a pattern.
+
+A table that one database lacks is open, and so is a value of `meta` that differs, unless it follows the build by its
+nature (`built_at`, `release`, `sources_url`, `counts`) or `--meta KEY` names it. `open: 0` says that every
+difference the ledger lists has a decision behind it; whether a decision is right is the reviewer's reading of the
+rulings.
 
 `same` is for two builds of the same sources, each built with `--release` and packed: the schema, every table,
 `meta` in everything but `built_at`, `inputs.json` in everything but the commit, and the 226 parts of the index
@@ -254,8 +265,8 @@ differ in that value alone.
 
 ## Whether a database may ship
 
-`quotation_policy.py` is the last check before a database goes into the app, and `scripts/check-app-resources.sh`
-runs it on the one in `DictKI/Resources/`:
+`quotation_policy.py` is the last check before a database goes into the app. This is the command for the one in
+`DictKI/Resources/`; a checkout that has `scripts/check-app-resources.sh` runs it from there:
 
 ```sh
 /usr/bin/python3 -I dict-build/quotation_policy.py --db DictKI/Resources/dict.sqlite --sets DictKI/Resources
@@ -271,25 +282,46 @@ found it, as "(Internetbeleg)". Such a text needs a decision in `private/dict-bu
 stays, for this text in this entry and this section, with the reason. An ending alone accounts for nothing, and an
 expression has no reference in the index, so it always needs the decision. A text that opens with a quotation mark and
 has no reference needs a verdict in `quotations.tsv`, or the same decision: `ordinary` for invented dialogue,
-`quotation` for words that are someone's. A text the rulings take down fails while it is shown, and so does a text with
-two decisions that contradict each other.
+`quotation` for words that are someone's. The marks are those the builder knows, `„ " » « “ ‚ › ‹`. A text
+the rulings take down fails while it is shown, and so does a text with two decisions that contradict each other. A
+decision to keep whose reason says that it is not decided ("NOT DECIDED") keeps nothing.
+
+These are signs, not a recognition of every quotation. A sentence that is someone's words and carries none of them is
+not found by this check: a person finds it, and `removed.tsv` takes it down.
 
 Nothing of `removed.tsv` is in the database: not as an example, an expression or a headword, and in no other form
-either, the same words in another spelling, a text that holds it or is a part of it, a close one, unless a ruling
-`representation` says of that place that it stays. The texts are read from the rulings, so every hash of `removed.tsv`
-needs its `removed` row there. No line of `not-examples.tsv` is an example of its entry.
+either, unless a ruling `representation` says of that place that it stays. Another form is found by the words alone,
+case, accents and punctuation aside: the same words; a text that holds a removed one of three words or more whole; a
+part of it that has four words or more and at least half of its words; a text of three words or more that is alike
+to three quarters, letter by letter; a text that shares half of its runs of four words. Below these sizes only the
+exact text is found. The texts are read from the rulings, so every hash of `removed.tsv` needs its `removed` row
+there. No line of `not-examples.tsv` is an example of its entry, no pattern of `not-government.tsv` a government
+row of its entry, and no sentence of that list the example of its pattern. No entry of `suppressed-entries.tsv` is
+in the database, and the numbers that no entry has are the ones that `meta.counts.entry_ids_free` names, one for
+each row of that list.
 
 No text of a built-in set, `demo.*.wortschatz` in the folder of `--sets`, is a quotation of the dictionary or a
-sentence that was taken down: by its SHA-256, and by its words against every credited sentence and every other
-quotation the database shows.
+sentence that was taken down. A text is held by its SHA-256, and a text of three words or more also by its words,
+case, accents and punctuation aside, against every credited sentence, every other quotation the database shows, every
+private translation and every text that `removed.tsv` takes down. The words must be the same: a set text that only
+resembles a quotation is not found, and a shorter text is held by its SHA-256 alone, because two words are a phrase of
+the language.
 
 And all of this was accepted for exactly this database and these lists. The acceptance of a release,
 `private/dict-build/acceptance-<release>.json`, holds the release, the SHA-256 of the database, of the manifest of its
 sources index, of the rulings, of the private lists of quotations, of the public lists (`quotations.tsv`,
-`removed.tsv`, `not-examples.tsv`, `suppressed-entries.tsv`) and of the built-in sets, and a digest of the content of
-the database that leaves out the time of its build. A list that changed after the acceptance, another database or
-other sets fail. `--accept` writes it, after the same checks and one more, which reads the three extracts: every text
-that an extract gives with a source has a reference in the index or the decision above.
+`removed.tsv`, `not-examples.tsv`, `not-government.tsv`, `suppressed-entries.tsv`) and of the built-in sets, and a
+digest of the content of the build. The content is the schema and every table of the database (of `meta` everything
+but `built_at`), the 226 parts of the index, the manifest of the archive and its README, the last two without the
+SHA-256 of the database, which changes with the time of the build. A list that changed after the acceptance, another
+database, other content or other sets fail, and so does an acceptance that lacks one of these fields or holds one of
+another kind.
+
+`--accept` writes it, after the same checks and one more, which reads the three extracts and the list of the
+references read from the wikitext (`raw/dewiktionary-dump/references.tsv`; without that list nothing is accepted):
+every example and every preposition example that an extract gives with a source has a reference in the index or the
+decision above. Expressions are not part of this comparison, because the extracts give them no source: the signs
+above hold them.
 
 ```sh
 /usr/bin/python3 -I dict-build/quotation_policy.py --db "dict-build/out/$release/dict.sqlite" \
@@ -299,7 +331,8 @@ that an extract gives with a source has a reference in the index or the decision
 Write it when the review of the release is done and its row stands in `releases.tsv`. It refuses to replace an
 acceptance of other content or other lists unless `--replace` says that a new review stands behind it. For a database
 built again from the same inputs, equal in everything but the time of its build (`release_ledger.py same`), the same
-command writes the acceptance again without it.
+command writes the acceptance again without it. The content digest holds the same things as `same` compares, apart from
+`inputs.json`, which the acceptance does not read: run `same` as well when a build replaces another.
 
 The index is read from the archive of the release, `dict-sources-<release>.zip` in `out/` or in a folder under it:
 the one whose manifest `releases.tsv` and `redactions.tsv` approve, with every part as its manifest names it, and that
@@ -311,9 +344,13 @@ that names no release or an invalid one, and an archive that is not the approved
 failure is a line with the entry, the section, the ordinal and the first 16 digits of the SHA-256; of one kind the
 first fifty are printed and all are counted, and `--all` prints every one. The tool prints no text and no value that
 a list, a database or an archive supplies: an error names the file, the line where one is known, and the kind of the
-error. The rulings come from the review of a release: `kept`, `credited` and `false-match`
-keep a text; `removed`, `not-example`, `restored`, `left-out` and `repaired` take it down; `entered`, `changed`,
-`reference`, `representation`, `merged` and `displaced` are records of the ledger and keep no quotation.
+error. The numbers of a line are the whole numbers of the database: a database whose rows name an entry or a place
+with anything else, or an entry with a part of speech the builder does not write, is refused with a count before a
+line is printed. This holds for what the tool prints itself; an error of Python that it does not catch is not covered.
+
+The rulings come from the review of a release: `kept`, `credited` and `false-match` keep a text; `removed`,
+`not-example`, `restored`, `left-out` and `repaired` take it down; `entered`, `changed`, `reference`,
+`representation`, `merged` and `displaced` are records of the ledger and keep no quotation.
 
 What a pass does not say. Whether a text with no source, no ending, no quotation mark and no sign the classifier
 knows is someone's words: nobody was asked. Whether a reason is right: the tool checks that a decision exists for the
@@ -331,7 +368,12 @@ the removal lists, not of this check.
    out an expression of that very text. An expression has no sentence in the sources index, so for a line that is
    only an expression the new release is the whole removal: the redaction below finds nothing to take out and says
    so. `not-examples.tsv` is the other list: a line that is no example of one entry, by headword and part of speech,
-   which stays wherever else it stands.
+   which stays wherever else it stands. `not-government.tsv` is the same for a preposition and its case: a pattern
+   that the word does not have, by headword, part of speech and pattern, with `-` in the column `sentence`. The row
+   of the pattern goes, and its sentence stays wherever else it stands, also in the same entry. With the SHA-256 of
+   a sentence in that column, the row says that this sentence holds the preposition in another use: the pattern
+   keeps its row, the row takes the next sentence that shows it or stands alone, and the sentence stays an example.
+   The build stops on a row that matches nothing.
 
    A headword is an entry of its own and is decided by hand. Where the entry holds nothing but the text that is
    taken down, a row of `suppressed-entries.tsv` leaves it out: the full SHA-256 of the headword, the part of

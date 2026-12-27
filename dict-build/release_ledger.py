@@ -6,8 +6,8 @@
     /usr/bin/python3 -I dict-build/release_ledger.py same BUILD_A BUILD_B
 
 `changes` reads two databases, their sources archives (or, of a build not yet packed, its sources folder), the
-removal lists (removed.tsv, not-examples.tsv), the private lists of references and the rulings of a reviewer. It
-lists
+removal lists (removed.tsv, not-examples.tsv, not-government.tsv), the private lists of references and the rulings
+of a reviewer. It lists
 
   1. every sentence that is gone, with the removal decided for it;
   2. every sentence that is new, with what the card shows of it and what the reviewer checked;
@@ -32,25 +32,35 @@ What it takes as decided, and no more:
   - A new sentence is decided by a ruling `entered` whose `card` is the SHA-256 of what the new database and its
     index show of it (card_digest: the German text, the translations, the flag, and of the index the Wiktionaries,
     the sense, the reference and the ending). A record of a reading that names another card, or none, decides
-    nothing: what was read is not what is shown.
+    nothing: what was read is not what is shown. A ruling `changed` or `reference` is bound to the new card in the
+    same way, and it names its entry and its section.
   - A ruling whose reason says that it is not decided ("NOT DECIDED", "UNDECIDED", "TO BE DECIDED") decides nothing,
     whatever its name.
+  - A preposition example is a sentence under a pattern at its place among the rows that show the two: the index
+    writes one record for each government row, in the order of the rows, and a record is found by that place
+    (government_records). An index that does not answer the rows one for one is open.
+  - Every sentence the new database shows has its record in the new index and every record its sentence, in every
+    entry, whether the entry changed or not.
   - A reference is compared for the sentence with the same full SHA-256 in both databases. A reference found by
-    hand or corrected by hand explains a change of the reference and its ending, and no other change of the record.
-  - Government rows are compared one by one: two rows with the same pattern and the same example are two rows.
+    hand for this sentence explains a change of the reference and its ending, and so does a correction by hand of
+    the very reference the old index shows (reference-fixes.tsv is keyed by the reference it replaces); no other
+    change of the record is explained so.
+  - Government rows are compared one by one: two rows with the same pattern and the same example are two rows. A
+    row that is gone is decided by its row in not-government.tsv (the pattern, or this sentence under it), or as
+    its sentence is.
 
 A rulings file is a TSV whose columns include sha256, entry_id, section, ruling and reason. `sha256` is the full
 SHA-256 of the German text the row is about, `entry_id` the entry or `-` for every entry, `section` one of x
 (examples), xp (expressions), gv (government examples) or `-`. The rulings the ledger takes as a decision:
 
   gone        restored, left-out, removed, not-example, merged, displaced, repaired
-  new         entered
-  changed     changed
-  reference   reference        (the sentence whose reference changed)
+  new         entered          (with the card)
+  changed     changed          (with the card)
+  reference   reference        (the sentence whose reference changed, with the card)
   other form  representation   (the text that was found, in the entry where it was found)
 
-Rows with another ruling are a reviewer's notes and decide nothing here. An optional column `card` holds the
-SHA-256 of the card a ruling `entered` was read on.
+Rows with another ruling are a reviewer's notes and decide nothing here. The column `card` holds the SHA-256 of the
+card a ruling `entered`, `changed` or `reference` was read on.
 
 `same` compares two builds of the same sources, each a folder written by build_dict.py --release and packed by
 sources_release.py. The schema and every table must be equal, `meta` in everything but built_at, inputs.json in
@@ -74,8 +84,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # trusted sibling modules under python -I
 from build_dict import _REQUEST, _TRANSLATION_REQUEST, own_translation   # noqa: E402
-from sources_index import (CHUNKS, file_sha256, read_recovered_references, read_reference_fixes,   # noqa: E402
-                           read_suppressed, readonly, sentence_hash)
+from sources_index import (CHUNKS, clean_reference, file_sha256, read_not_government,   # noqa: E402
+                           read_recovered_references, read_reference_fixes, read_suppressed, readonly, sentence_hash)
 
 csv.field_size_limit(10 ** 7)
 SECTIONS = {'x': ('example', 'de', ('en', 'ru', 'ai')),
@@ -130,20 +140,61 @@ class Build:
         for raw in index_parts(archive):
             for i, record in json.loads(raw)['e'].items():
                 self.index[int(i)] = record
+        self.paired = {}        # entry -> the records of its government rows, or the error that there are none
 
-    def item(self, entry, section, text):
-        """What the index says of a sentence: its record among the entry's examples or government examples."""
+    def government_records(self, entry):
+        """The record of the index for each government row of the entry, in the order of the rows; ValueError when
+        the index does not answer the rows one for one."""
+        if entry not in self.paired:
+            try:
+                self.paired[entry] = government_records([(r[1], r[2]) for r in self.government.get(entry, ())],
+                                                        self.index.get(entry, {}).get('gv'))
+            except ValueError as error:
+                self.paired[entry] = error
+        if isinstance(self.paired[entry], ValueError):
+            raise self.paired[entry]
+        return self.paired[entry]
+
+    def item(self, entry, section, text, pattern=None, nth=1):
+        """What the index says of a sentence: its record among the entry's examples, or the record of the `nth`
+        government row of the entry that shows the sentence under the pattern. An index that does not answer the
+        government rows says nothing of them."""
         if section == 'xp':     # an expression has no record of its own: the index only links it to an entry
             return {}
+        if section == 'gv':
+            try:
+                records = self.government_records(entry)
+            except ValueError:
+                return {}
+            rows = self.government.get(entry, ())
+            met = [record for row, record in zip(rows, records) if (row[1], row[2]) == (pattern, text)]
+            return met[nth - 1] if 0 < nth <= len(met) else {}
         h = sentence_hash(text)[:16]
         return next((x for x in self.index.get(entry, {}).get(section, ()) if x.get('h') == h), {})
 
 
-def card_digest(build, entry, section, text, fields):
+def government_records(rows, records):
+    """The record of the index for each government row of an entry: `rows` are (pattern, example or None) in the
+    order of the table, `records` the list the index holds for the entry. The index writes one record for each row,
+    in that order, with the pattern and, where the row has an example, the first 16 digits of its SHA-256. So a
+    preposition example has one identity everywhere: its sentence, its pattern and its place among the rows of the
+    entry that show the two. A sentence may stand under two patterns, each with its own sense and source, and its
+    record is never found by the sentence alone. ValueError when the index does not answer the rows one for one."""
+    records = list(records or ())
+    if len(records) != len(rows):
+        raise ValueError('%d records of the index for %d government rows' % (len(records), len(rows)))
+    for n, ((pattern, text), record) in enumerate(zip(rows, records), 1):
+        if record.get('pt') != pattern or record.get('h') != (sentence_hash(text)[:16] if text else None):
+            raise ValueError('record %d of the index is of another pattern or another sentence than row %d' % (n, n))
+    return records
+
+
+def card_digest(build, entry, section, text, fields, nth=1):
     """The SHA-256 of what a build shows of a sentence: its text, the other fields of its row (the translations, the
-    flag; for a government example its pattern too) and what the index says of it. A record of a reading names it,
-    so that the reading holds for this card and for no later one."""
-    item = build.item(entry, section, text) if text else {}
+    flag; for a government example its pattern first) and what the index says of it. A record of a reading names it,
+    so that the reading holds for this card and for no later one. `nth` tells two government rows of an entry that
+    show the same sentence under the same pattern."""
+    item = build.item(entry, section, text, fields[0] if section == 'gv' else None, nth) if text else {}
     shown = [section, text] + list(fields) + [item.get(k) for k in ('f', 'g', 'r', 'end')]
     return hashlib.sha256(json.dumps(shown, ensure_ascii=False).encode('utf-8')).hexdigest()
 
@@ -177,6 +228,11 @@ class Decisions:
                         for n, r in read_tsv(HERE / 'removed.tsv')}
         self.not_examples = {(r['lemma'], r['pos'], r['sha256']): 'not-examples.tsv:%d %s' % (n, r['note'])
                              for n, r in read_tsv(HERE / 'not-examples.tsv')}
+        read_not_government()       # the list is well formed, or this stops
+        # A row of that list leaves out a pattern (its column `sentence` is "-") or one sentence under a pattern.
+        self.not_government = {(r['lemma'], r['pos'], r['pattern'], r['sentence']):
+                               'not-government.tsv:%d %s' % (n, r['note'])
+                               for n, r in read_tsv(HERE / 'not-government.tsv')}
         self.rulings = collections.defaultdict(list)
         self.undecided = collections.defaultdict(list)
         self.texts = {}     # the text of a sentence a ruling removes, where the file gives it: full SHA-256 -> text
@@ -203,21 +259,27 @@ class Decisions:
                 return note
         return None
 
-    def entered(self, text, entry, section, card):
-        """(the record of the reading of a new sentence, None) when it was read on this card; (None, why not) else.
-        A reading is of one sentence of one entry, so a row for every entry or every section is none."""
+    def read_on(self, kind, text, entry, section, card):
+        """(the ruling of this kind that was read on this card, None); (None, why not) else. `kind` is 'new',
+        'changed' or 'reference'. A reading is of one sentence of one entry, so a row for every entry or every
+        section is none, and a reading of another card is none: what was read is not what is shown."""
         h = sentence_hash(text)
-        rows = [(e, s, note, read) for e, s, ruling, note, read in self.rulings.get(h, ())
-                if ruling in DECIDES['new'] and e == str(entry) and s == section]
-        for e, s, note, read in rows:
+        rows = [(e, s, ruling, note, read) for e, s, ruling, note, read in self.rulings.get(h, ())
+                if ruling in DECIDES[kind] and e == str(entry) and s == section]
+        for e, s, ruling, note, read in rows:
             if read == card:
-                self.used.add((h, e, s, 'entered'))
+                self.used.add((h, e, s, ruling))
                 return note, None
         if rows:
-            self.used.update((h, e, s, 'entered') for e, s, _, _ in rows)
+            self.used.update((h, e, s, ruling) for e, s, ruling, _, _ in rows)
             return None, 'it was read on another card (%s): %s' % (
-                ', '.join(sorted({read[:16] or 'none named' for _, _, _, read in rows})), rows[0][2])
-        return None, 'no record of a reading'
+                ', '.join(sorted({read[:16] or 'none named' for _, _, _, _, read in rows})), rows[0][3])
+        return None, 'no record of a reading' if kind == 'new' else 'no ruling `%s` for this sentence of this entry' % (
+            sorted(DECIDES[kind])[0])
+
+    def entered(self, text, entry, section, card):
+        """The record of the reading of a new sentence on this card: see read_on."""
+        return self.read_on('new', text, entry, section, card)
 
     def not_decided(self, text, entry, section):
         return [note for e, s, note in self.undecided.get(sentence_hash(text), ())
@@ -276,16 +338,22 @@ def other_forms(taken, new_db, lists=True):
         for g in grams(ws, 3):
             by_gram[g].append(text)
 
+    def number(value):
+        # A place is printed: it holds nothing but the name of a table and whole numbers.
+        if type(value) is not int:
+            raise ValueError('a row of the database names its entry or its place with something that is no number')
+        return value
+
     def places():
         with closing(readonly(new_db)) as db:
             for i, o, t in db.execute('SELECT entry_id, ord, de FROM example'):
-                yield 'example %d #%d' % (i, o), i, 'x', t
+                yield 'example %d #%d' % (number(i), number(o)), i, 'x', t
             for i, o, t in db.execute('SELECT entry_id, ord, de FROM expression'):
-                yield 'expression %d #%d' % (i, o), i, 'xp', t
+                yield 'expression %d #%d' % (number(i), number(o)), i, 'xp', t
             for i, o, t in db.execute('SELECT entry_id, ord, example_de FROM government WHERE example_de IS NOT NULL'):
-                yield 'government %d #%d' % (i, o), i, 'gv', t
-            for i, t, pos in db.execute('SELECT id, lemma, pos FROM entry'):
-                yield 'headword %d (%s)' % (i, pos), i, '-', t
+                yield 'government %d #%d' % (number(i), number(o)), i, 'gv', t
+            for i, t in db.execute('SELECT id, lemma FROM entry'):
+                yield 'headword %d' % number(i), i, '-', t
         if lists:
             for name, column in PUBLIC_LISTS:
                 if (HERE / name).is_file():
@@ -539,19 +607,35 @@ def changes(args):
         diff = [(n, a, b) for n, a, b in zip(names, was, now) if a != b and n != 'ord']
         # Wiktionary's request for a translation, taken out of the translation: nothing else of it changes.
         request = all(n == 'en' and isinstance(a, str) and own_translation(a) == b for n, a, b in diff)
-        why = 'the old translation was, or held, the request of an editor: it is taken out' if request else \
-            decided.ruling('changed', text, entry, section)
+        digest = card_digest(new, entry, section, text, now[1:])
+        why, problem = ('the old translation was, or held, the request of an editor: it is taken out', None) \
+            if request else decided.read_on('changed', text, entry, section, digest)
         counts['changed', 'request' if request else 'ruling' if why else OPEN] += 1
         line('- %s %s #%d%s  %s' % (section, where(new, entry), was[0], '' if was[0] == now[0] else ' -> #%d' % now[0],
                                    sentence_hash(text)))
         line('      de: %s' % text)
         for n, a, b in diff:
             line('      %s: %s\n       -> %s' % (n, show(a), show(b)))
-        line('      -> %s' % (why or mark('changed', '%s %d #%d' % (section, entry, was[0]))))
+        line('      card %s' % digest)
+        line('      -> %s' % (why or '%s: %s' % (mark('changed', '%s %d #%d' % (section, entry, was[0])), problem)))
     line()
 
     # 5: government
     line('## 5. Government rows that changed')
+    line()
+    # The index answers the government rows of an entry one for one, in both builds: a card is read from the record
+    # of its own row.
+    for build, name in ((old, 'old'), (new, 'new')):
+        unpaired = []
+        for entry in sorted(set(build.government) | {i for i, r in build.index.items() if r.get('gv')}):
+            try:
+                build.government_records(entry)
+            except ValueError:
+                unpaired.append(entry)
+        line('  the %s index answers the government rows of each entry one for one: %s' % (
+            name, 'yes' if not unpaired else 'NO, %d entries, first %s: %s' % (
+                len(unpaired), unpaired[:10], mark('government', 'the %s index and the rows of %d entries'
+                                                   % (name, len(unpaired))))))
     line()
     n_gov = 0
     for entry in entries:
@@ -573,25 +657,32 @@ def changes(args):
         for key, r in before.items():
             if key in after:
                 if r[3:] != after[key][3:]:
-                    why = decided.ruling('changed', r[2] or r[1], entry, 'gv')
-                    line('      changed #%d %s | %s: %s -> %s: %s' % (
-                        r[0], r[1], show(r[2]), r[3:], after[key][3:],
-                        why or mark('government', '%d #%d' % (entry, r[0]))))
+                    now = after[key]
+                    digest = card_digest(new, entry, 'gv', now[2], (now[1],) + tuple(now[3:]), key[2])
+                    why, problem = decided.read_on('changed', r[2], entry, 'gv', digest) if r[2] else \
+                        (None, 'a row without an example')
+                    line('      changed #%d %s | %s: %s -> %s | card %s\n        -> %s' % (
+                        r[0], r[1], show(r[2]), r[3:], now[3:], digest,
+                        why or '%s: %s' % (mark('government', '%d #%d' % (entry, r[0])), problem)))
                 elif r[0] != after[key][0]:
                     line('      moved #%d -> #%d %s | %s' % (r[0], after[key][0], r[1], show(r[2])))
                 continue
-            why = decided.gone(r[2], entry, lemma, pos, 'gv') if r[2] else None
+            # A pattern that is not the word's goes with its row, whatever sentence it showed; a sentence that
+            # does not show its pattern goes from that row; any other row goes as its sentence does.
+            why = decided.not_government.get((lemma, pos, r[1], '-')) \
+                or (r[2] and decided.not_government.get((lemma, pos, r[1], sentence_hash(r[2])))) \
+                or (decided.gone(r[2], entry, lemma, pos, 'gv') if r[2] else None)
             if why and (why.startswith('removed.tsv') or ' removed: ' in why):
                 taken[r[2]] = why
             line('      gone #%d %s | %s\n        -> %s' % (r[0], r[1], show(r[2]),
                                                            why or mark('government', 'gone %d #%d' % (entry, r[0]))))
         for key, r in after.items():
             if key not in before:
-                digest = card_digest(new, entry, 'gv', r[2], (r[1],) + tuple(r[3:]))
+                digest = card_digest(new, entry, 'gv', r[2], (r[1],) + tuple(r[3:]), key[2])
                 why, problem = decided.entered(r[2], entry, 'gv', digest) if r[2] else \
                     ('the pattern alone: its example is gone', None) if any(k[0] == key[0] for k in before) \
                     else (None, 'no decision')
-                item = new.item(entry, 'gv', r[2]) if r[2] else {}
+                item = new.item(entry, 'gv', r[2], r[1], key[2]) if r[2] else {}
                 line('      new  #%d %s | %s | ru: %s | en: %s | ai: %s%s%s\n        -> %s' % (
                     r[0], r[1], show(r[2]), show(r[3]), show(r[4]), show(r[5]),
                     ''.join(' | %s: %s' % (k, item[k]) for k in ('f', 'g', 'r', 'end') if k in item),
@@ -611,8 +702,6 @@ def changes(args):
     n_ref = collections.Counter()
     for entry in entries:
         a, b = old.index.get(entry, {}), new.index.get(entry, {})
-        if a == b:
-            continue
         for key in ('w', 'p', 'pg'):
             if a.get(key) != b.get(key):
                 n_ref['pages'] += 1
@@ -620,63 +709,86 @@ def changes(args):
                                                 mark('index', 'the pages of %d' % entry)))
         for section in ('x', 'gv'):
             # The index names a sentence by 16 digits of its SHA-256, and a government example by its pattern too:
-            # one sentence may show two patterns, and each row has its record. A record is compared with the
-            # record of the same sentence, by its full SHA-256 in both databases: two sentences of an entry that
-            # share a name, or records that the rows of the database do not answer one for one, are open.
+            # one sentence may show two patterns, and each row has its record. The names the database gives and
+            # the names the index holds are walked together, in every entry: a sentence without its record and a
+            # record without its sentence are open, whether the entry changed or not. Then a record is compared
+            # with the record of the same sentence, by its full SHA-256 in both databases.
             def name(x):
-                return x['h'], x.get('pt') if section == 'gv' else None
+                return x['h'], (x.get('pt') or '') if section == 'gv' else ''
 
             def by_name(build):
                 found = collections.defaultdict(list)
                 if section == 'x':
-                    for t in build.rows['x'].get(entry, {}):
-                        found[sentence_hash(t)[:16], None].append(t)
+                    for t, fields in build.rows['x'].get(entry, {}).items():
+                        found[sentence_hash(t)[:16], ''].append((t, fields[1:]))
                 else:
                     for r in build.government.get(entry, []):
                         if r[2]:
-                            found[sentence_hash(r[2])[:16], r[1]].append(r[2])
+                            found[sentence_hash(r[2])[:16], r[1] or ''].append((r[2], (r[1],) + tuple(r[3:])))
                 return found
 
-            was, now = by_name(old), by_name(new)
-            before, after = collections.defaultdict(list), collections.defaultdict(list)
-            for records, found in ((a, before), (b, after)):
+            def by_record(records):
+                found = collections.defaultdict(list)
                 for x in records.get(section, ()):
                     if 'h' in x:
                         found[name(x)].append(x)
-            for key, records in after.items():
-                x = records[0]
-                if len(set(now[key])) != 1 or len(records) != len(now[key]):
+                return found
+
+            now, after = by_name(new), by_record(b)
+            if not now and not after:
+                continue
+            answered = []
+            for key in sorted(set(now) | set(after)):
+                rows, records = now.get(key, []), after.get(key, [])
+                if len({t for t, _ in rows}) != 1 or len(records) != len(rows):
                     n_ref[OPEN] += 1
-                    line('- %s %s  %s: %s' % (section, where(new, entry), x['h'], mark(
+                    line('- %s %s  %s: %s' % (section, where(new, entry), key[0], mark(
                         'index', '%s %d %s: %d records of the index for %d sentences in %d rows of the entry' % (
-                            section, entry, x['h'], len(records), len(set(now[key])), len(now[key])))))
-                    continue
-                text = now[key][0]
-                if set(was[key]) != {text}:
+                            section, entry, key[0], len(records), len({t for t, _ in rows}), len(rows)))))
+                else:
+                    answered.append(key)
+            if a.get(section) == b.get(section):
+                continue
+            was, before = by_name(old), by_record(a)
+            for key in answered:
+                records, x = after[key], after[key][0]
+                text, fields = now[key][0]
+                if {t for t, _ in was.get(key, ())} != {text}:
                     continue        # not a sentence that stayed: it is new, and sections 1, 2 and 5 have it
-                if len(before[key]) != len(was[key]):
+                if len(before.get(key, ())) != len(was[key]):
                     n_ref[OPEN] += 1
                     line('- %s %s  %s: %s' % (section, where(new, entry), x['h'], mark(
                         'index', '%s %d %s: the first index has %d records for the %d rows of this sentence' % (
-                            section, entry, x['h'], len(before[key]), len(was[key])))))
+                            section, entry, x['h'], len(before.get(key, ())), len(was[key])))))
                     continue
                 y = before[key][0]
                 if records == before[key]:
                     continue
                 h = sentence_hash(text)
                 diff = sorted(k for k in set(x) | set(y) if x.get(k) != y.get(k))
-                if recovered.get(h) and x.get('r') == recovered[h] and set(diff) <= {'r', 'end', 'ej'}:
+                reference_only = set(diff) <= {'r', 'end', 'ej'}
+                # reference-fixes.tsv is keyed by the reference it replaces: the correction explains this change
+                # when that reference is the one the old index shows, as it stands or as it is cleaned today.
+                replaced = {hashlib.sha256(r.encode('utf-8')).hexdigest()
+                            for r in (y.get('r'), clean_reference(y.get('r') or '')) if r}
+                corrected = [fixes[k] for k in sorted(replaced) if k in fixes]
+                digest, problem = None, None
+                if reference_only and recovered.get(h) and x.get('r') == recovered[h]:
                     why = 'recovered-references.tsv: found by hand for this sentence'
-                elif x.get('r') in fixed and set(diff) <= {'r', 'end', 'ej'}:
-                    why = 'reference-fixes.tsv: the reference as corrected by hand'
+                elif reference_only and corrected and x.get('r') == corrected[0]:
+                    why = 'reference-fixes.tsv: the reference the old index shows, as corrected by hand'
                 else:
-                    why = decided.ruling('reference', text, entry, section)
+                    digest = card_digest(new, entry, section, text, fields)
+                    why, problem = decided.read_on('reference', text, entry, section, digest)
                 n_ref[OPEN if not why else 'recovered' if why.startswith('recovered') else
                       'fixed' if why.startswith('reference-fixes') else 'ruling'] += 1
                 line('- %s %s  %s  %s' % (section, where(new, entry), h, text[:100]))
                 for k in diff:
                     line('      %s: %s\n       -> %s' % (k, show(y.get(k)), show(x.get(k))))
-                line('      -> %s' % (why or mark('index', '%s %d %s' % (section, entry, h[:16]))))
+                if digest:
+                    line('      card %s' % digest)
+                line('      -> %s' % (why or '%s: %s' % (mark('index', '%s %d %s' % (section, entry, h[:16])),
+                                                        problem)))
         if a.get('xp') != b.get('xp'):
             texts = set(new.rows['xp'].get(entry, {}))
             for pair in b.get('xp', ()):

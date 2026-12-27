@@ -17,7 +17,8 @@ import csv, os, sqlite3, sys
 
 AI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ai')
 sys.path.insert(0, os.path.dirname(AI))  # trusted sibling modules under python -I
-from sources_index import quote_path, read_not_examples, read_removed, release_name, sentence_hash
+from sources_index import (quote_path, read_not_examples, read_not_government, read_removed, release_name,
+                           sentence_hash)
 
 csv.field_size_limit(10 ** 7)
 
@@ -133,9 +134,15 @@ def apply(path, as_of=None):
 
     n = miss = 0
     order = {}
+    wrong = read_not_government(until=as_of)    # a pattern that is not the word's is not added by this list either
+    unfit = read_not_government(until=as_of, sentences=True)
     for r in rows('government.tsv'):
         if removed and sentence_hash(r['example_de']) in removed:
             continue
+        if r['pattern'] in wrong.get((r['lemma'], r['pos']), ()):
+            continue
+        if sentence_hash(r['example_de']) in unfit.get((r['lemma'], r['pos']), {}).get(r['pattern'], ()):
+            continue                        # nor a sentence that a person found not to show the pattern
         ids = entry_ids(db, r)
         miss += not ids
         for i in ids:

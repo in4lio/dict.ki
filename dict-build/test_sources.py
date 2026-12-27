@@ -34,6 +34,7 @@ HEADER = 'sha256\tdate\treason\n'
 NOT_EXAMPLES = 'lemma\tpos\tsha256\tdate\tnote\n'
 RETRIEVED = 'sha256\tdate\tfile\n'
 SUPPRESSED = 'sha256\tpos\tdate\treason\n'
+NOT_GOVERNMENT = 'lemma\tpos\tpattern\tsentence\tdate\tnote\n'
 WORK = '2001, Anna Beispiel, Ein Buch, page 3:'    # as the English extract gives the work of a quotation
 # Invented templates that work as the reference templates of the German Wiktionary do.
 TEMPLATES = {
@@ -905,6 +906,86 @@ class SourcesTest(unittest.TestCase):
         self.assertIn('  open: 0', said)
         code, said = tail(p, c, '--meta', 'ai_data')
         self.assertNotIn('records of the index', said)
+        # The record of the second row changes in the index and nothing else does: the card of that row is another
+        # one, so its reading decides nothing any more. A lookup by the sentence alone would find the first record
+        # and print the old card.
+        def indexed(name, change, source=p):
+            folder = root / name
+            shutil.copytree(source, folder)
+            for path in sorted((folder / 'sources').glob('[0-9]*.json')):
+                data = json.loads(path.read_text(encoding='utf-8'))
+                if '1' in data['e']:
+                    change(data['e']['1'])
+                    path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+            return folder
+
+        def second_row(record):
+            self.assertEqual([x['pt'] for x in record['gv']], ['auf + Akkusativ', '+ Dativ'])
+            record['gv'][1]['g'] = 'another sense'
+
+        code, said = tail(c, indexed('p2', second_row), '--meta', 'ai_data', '--rulings', rulings)
+        self.assertEqual(code, 1, said)
+        self.assertIn('-> OPEN: it was read on another card (%s)' % cards[0][:16], said)
+        self.assertNotIn(' | card %s\n' % cards[0], said)
+        # An index that does not answer the government rows one for one gives no card at all.
+        code, said = tail(c, indexed('p3', lambda record: record['gv'].reverse()), '--meta', 'ai_data',
+                          '--rulings', rulings)
+        self.assertEqual(code, 1, said)
+        self.assertIn('the new index answers the government rows of each entry one for one: NO, 1 entries', said)
+        self.assertIn('  open: 1\n    government: the new index and the rows of 1 entries', said)
+        # A sentence that stayed and has no record in the new index is open, though no record of the new index
+        # differs from its record in the old one: the names of the database and of the index are walked together.
+        def without_one(record):
+            record['x'] = [x for x in record['x'] if x['h'] != sentence_hash('Drei.')[:16]]
+
+        code, said = changes(c, indexed('p4', without_one, source=c), '--rulings', root / 'rulings.tsv')
+        self.assertEqual(code, 1, said)
+        self.assertIn('x 1 %s: 0 records of the index for 1 sentences in 1 rows of the entry'
+                      % sentence_hash('Drei.')[:16], said)
+        # A record of the index that no sentence of the entry answers is open too.
+        def one_more(record):
+            record['x'].append(dict(record['x'][0], h='0123456789abcdef'))
+
+        code, said = changes(c, indexed('p5', one_more, source=c), '--rulings', root / 'rulings.tsv')
+        self.assertEqual(code, 1, said)
+        self.assertIn('x 1 0123456789abcdef: 1 records of the index for 0 sentences in 0 rows of the entry', said)
+        # A reference changes. reference-fixes.tsv explains the change only where the reference it is keyed by is the
+        # one the old index shows: a row for another reference with the same new value explains nothing. A ruling
+        # `reference` decides it when it names the card that the new build shows, and only then.
+        fixes = root.parent / 'private/dict-build/reference-fixes.tsv'
+
+        def cited(record):
+            for x in record['x']:
+                if x['h'] == sentence_hash('Drei.')[:16]:
+                    x['r'] = 'Anna Beispiel: Ein Buch'
+
+        q = indexed('q', cited, source=c)
+        fixes.write_text('sha256\treference\tnote\n%s\tAnna Beispiel: Ein Buch\ttest\n'
+                         % hashlib.sha256('Ein Heft'.encode()).hexdigest())
+        code, said = changes(c, q, '--rulings', root / 'rulings.tsv')
+        self.assertEqual(code, 1, said)
+        self.assertNotIn('reference-fixes.tsv: the reference the old index shows', said)
+        card = re.search(r'\n      card ([0-9a-f]{64})\n      -> OPEN: no ruling `reference`', said).group(1)
+        fixes.write_text('sha256\treference\tnote\n%s\tAnna Beispiel: Ein Buch\ttest\n'
+                         % hashlib.sha256('test'.encode()).hexdigest())
+        code, said = changes(c, q, '--rulings', root / 'rulings.tsv')
+        self.assertEqual(code, 0, said)
+        self.assertIn('reference-fixes.tsv: the reference the old index shows, as corrected by hand', said)
+        fixes.write_text('sha256\treference\tnote\n')
+        both = root / 'both.tsv'
+        for read, code in (('-', 1), (card[:60] + 'abcd', 1), (card, 0)):
+            both.write_text((root / 'rulings.tsv').read_text() + '%s\t1\tx\treference\tread: the book is its source'
+                            '\t%s\n' % (sentence_hash('Drei.'), read))
+            self.assertEqual(changes(c, q, '--rulings', both)[0], code)
+        # The same for a sentence whose translation changed: the ruling `changed` names the new card.
+        t = variant('t3', "UPDATE example SET en = 'Three!' WHERE de = 'Drei.'")
+        code, said = changes(c, t, '--rulings', root / 'rulings.tsv')
+        self.assertEqual(code, 1, said)
+        card = re.search(r'\n      card ([0-9a-f]{64})\n      -> OPEN: no ruling `changed`', said).group(1)
+        for read, code in (('-', 1), (card[:60] + 'abcd', 1), (card, 0)):
+            both.write_text((root / 'rulings.tsv').read_text()
+                            + '%s\t1\tx\tchanged\tread: a better translation\t%s\n' % (sentence_hash('Drei.'), read))
+            self.assertEqual(changes(c, t, '--rulings', both)[0], code)
 
     def test_quotation_policy_prints_a_bounded_list(self):
         # A database without its index fails in every example: the first rows of a kind are printed, every one is
@@ -1034,6 +1115,13 @@ class SourcesTest(unittest.TestCase):
         policy(open_[5], missing)
         rulings.write_text(head + ''.join(kept).replace(row(QUOTED, 'x'), row(QUOTED, 'x', ruling='entered')))
         policy(open_[0], missing)
+        # Nor is a row that keeps a text with a reason that says nothing is decided: it is a ruling by its form only.
+        for reason in ('NOT DECIDED: for the owner', 'read; not decided yet', 'to be decided'):
+            rulings.write_text(head + ''.join(kept).replace(row(QUOTED, 'x'), row(QUOTED, 'x', reason=reason)))
+            policy(open_[0], missing)
+        rulings.write_text(head + ''.join(kept).replace(row(SAYING, 'xp'),
+                                                        row(SAYING, 'xp', 'credited', 'UNDECIDED')))
+        policy(open_[6], missing)
         line = len(kept) + 2
         for bad in (row(PLAIN, 'x').replace(PLAIN, QUOTED),
                     row(PLAIN, 'x').replace(sentence_hash(PLAIN), sentence_hash(PLAIN).upper()),
@@ -1149,13 +1237,14 @@ class SourcesTest(unittest.TestCase):
         kept.append(row(LOST, 'x'))
         rulings.write_text(head + ''.join(kept))
         said = policy(more=['--accept'])
-        self.assertIn('extracts                  1 more texts that an extract gives with a source', said)
+        self.assertIn('extracts                  1 more examples that an extract gives with a source', said)
         self.assertIn('acceptance: written to private/dict-build/acceptance-%s.json' % RELEASE, said)
         record = json.loads(accepted.read_text())
         self.assertEqual((record['release'], record['db_sha256'], record['rulings_sha256']),
                          (RELEASE, file_sha256(db), file_sha256(rulings)))
-        self.assertEqual(sorted(record['public']), ['not-examples.tsv', 'quotations.tsv', 'removed.tsv',
-                                                    'suppressed-entries.tsv'])
+        self.assertEqual(sorted(record['public']), ['not-examples.tsv', 'not-government.tsv', 'quotations.tsv',
+                                                    'removed.tsv', 'suppressed-entries.tsv'])
+        self.assertEqual(record['format'], quotation_policy.FORMAT)
         self.assertIn('0 failures: the database may ship as far as its quotations go', policy())
         # A list that changed after the acceptance fails, whichever it is; so do other sets. The stale review is
         # replaced only when the command says that a new review stands behind it.
@@ -1230,6 +1319,7 @@ class SourcesTest(unittest.TestCase):
         (root / 'releases.tsv').write_text('release\tdb_sha256\tmanifest_sha256\n')
         (root / 'redactions.tsv').write_text('release\tmanifest_sha256\tdate\n')
         (root / 'suppressed-entries.tsv').write_text(SUPPRESSED)
+        (root / 'not-government.tsv').write_text(NOT_GOVERNMENT)
         (root / 'ai').mkdir()
         (root / 'ai/government.tsv').write_text(
             'lemma\tpos\tarticle\tkey_forms\twikt_ru\twikt_en\tpattern\texample_de\texample_ru\texample_en\n'
@@ -1269,6 +1359,299 @@ class SourcesTest(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn(error, proc.stderr)
         return proc.stderr
+
+    def test_not_government(self):
+        # A pattern that is not the word's gets no row, and nothing else changes: the sentence that stood under it
+        # stays under the other pattern and among the examples.
+        root = self.fixture()
+        dewikt = next(root / s['path'] for s in build.SOURCES if s['key'] == 'dewikt')
+        with gzip.open(dewikt, 'wt', encoding='utf-8') as f:
+            sense = {'glosses': ['warten'], 'examples': [{'text': TEXT, 'ref': 'test'}],
+                     'categories': ['Verb mit Präposition auf + Akkusativ', 'Verb mit Präposition an + Dativ']}
+            f.write(json.dumps({'word': 'warten', 'pos': 'verb', 'senses': [sense]}) + '\n')
+        listed = root / 'not-government.tsv'
+
+        def make(name, rows='', error=None):
+            listed.write_text(NOT_GOVERNMENT + rows)
+            self.cli(root / 'build_dict.py', '--release', RELEASE, '--out', root / name, error=error)
+            if error:
+                return None
+            with closing(sqlite3.connect(root / name / 'dict.sqlite')) as conn:
+                return (conn.execute('SELECT pattern, example_de FROM government ORDER BY ord').fetchall(),
+                        [de for de, in conn.execute('SELECT de FROM example')],
+                        json.loads(conn.execute("SELECT value FROM meta WHERE key = 'counts'").fetchone()[0]))
+
+        rows, examples, _ = make('a')
+        self.assertEqual(rows, [('auf + Akkusativ', TEXT), ('an + Dativ', TEXT)])
+        wrong = 'warten\tverb\tan + Dativ\t-\t2026-12-26\ttest\n'
+        rows, shown, counts = make('b', wrong)
+        self.assertEqual((rows, shown), ([('auf + Akkusativ', TEXT)], examples))
+        self.assertEqual(counts['build_stats']['patterns of government left out as wrong (not-government.tsv)'], 1)
+        self.assertIn('dict-build/not-government.tsv', json.loads((root / 'b/inputs.json').read_text())['files'])
+        # The row of the model's list is not added in place of a pattern that the list says is wrong: an entry whose
+        # patterns of Wiktionary are all left out gets the model's rows, and this one is none of them.
+        rows, _, _ = make('c', wrong + 'warten\tverb\tauf + Akkusativ\t-\t2026-12-26\ttest\n')
+        self.assertEqual(rows, [])
+        # The ledger decides the row that is gone by the list, and the sentence is not a sentence taken down.
+        for name in ('a', 'b'):
+            self.cli(root / 'sources_release.py', '--release', RELEASE, '--db', root / name / 'dict.sqlite',
+                     '--sources', root / name / 'sources', '--out', root / name / ('dict-sources-%s.zip' % RELEASE))
+        listed.write_text(NOT_GOVERNMENT + wrong)
+        proc = subprocess.run([sys.executable, '-I', root / 'release_ledger.py', 'changes', '--old',
+                               root / 'a/dict.sqlite', '--old-sources', root / 'a' / ('dict-sources-%s.zip' % RELEASE),
+                               '--new', root / 'b/dict.sqlite', '--new-sources', root / 'b/sources'],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn('-> not-government.tsv:2 test', proc.stdout)
+        self.assertIn('  gone 0, new 0, moved 0, changed 0, entries with changed government rows 1', proc.stdout)
+        self.assertIn('  open: 0', proc.stdout)
+        # A row of the list that meets no pattern of its entry stops the build, and so does a list that is no list.
+        make('d', 'warten\tverb\tin + Dativ\t-\t2026-12-26\ttest\n',
+             error='not-government.tsv: 1 rows match no pattern of their entry')
+        make('d', 'Zug\tnoun\tan + Dativ\t-\t2026-12-26\ttest\n',
+             error='not-government.tsv: 1 rows match no pattern of their entry')
+        # A sentence that holds the preposition and does not show the pattern is passed over for that pattern alone:
+        # the row stands without it, the other pattern keeps it, and it stays an example.
+        unfit = 'warten\tverb\tan + Dativ\t%s\t2026-12-26\ttest\n' % hashlib.sha256(TEXT.encode()).hexdigest()
+        rows, shown, counts = make('e', unfit)
+        self.assertEqual((rows, shown), ([('auf + Akkusativ', TEXT), ('an + Dativ', None)], examples))
+        self.assertEqual(counts['build_stats']['sentences passed over for a pattern of government '
+                                               '(not-government.tsv)'], 1)
+        self.cli(root / 'sources_release.py', '--release', RELEASE, '--db', root / 'e/dict.sqlite',
+                 '--sources', root / 'e/sources', '--out', root / 'e' / ('dict-sources-%s.zip' % RELEASE))
+        proc = subprocess.run([sys.executable, '-I', root / 'release_ledger.py', 'changes', '--old',
+                               root / 'a/dict.sqlite', '--old-sources', root / 'a' / ('dict-sources-%s.zip' % RELEASE),
+                               '--new', root / 'e/dict.sqlite', '--new-sources', root / 'e/sources'],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn('-> not-government.tsv:2 test', proc.stdout)
+        self.assertIn('-> the pattern alone: its example is gone', proc.stdout)
+        self.assertIn('  open: 0', proc.stdout)
+        # A row that names a sentence which its pattern would not show stops the build: a sentence of another
+        # entry, or a sentence that does not hold the preposition.
+        make('d', 'warten\tverb\tan + Dativ\t%s\t2026-12-26\ttest\n' % ('0' * 64),
+             error='not-government.tsv: 1 rows name a sentence that their pattern would not show')
+        for bad in (wrong + wrong, 'warten\tverb\tan + Dativ\t-\t2026-12-26\n', unfit + wrong, wrong + unfit,
+                    'warten\tVerb\tan + Dativ\t-\t2026-12-26\tx\n', 'warten\tverb\t\t-\t2026-12-26\ttest\n',
+                    'warten\tverb\tan + Dativ\t-\tyesterday\ttest\n', 'warten\tverb\tan + Dativ\t2026-12-26\ttest\n',
+                    'warten\tverb\tan + Dativ\tabc\t2026-12-26\ttest\n', unfit + unfit):
+            make('d', bad, error='not-government.tsv')
+        listed.write_text('lemma\tpos\tpattern\tdate\tnote\n')
+        self.cli(root / 'build_dict.py', '--release', RELEASE, '--out', root / 'd', error='not-government.tsv')
+
+    def test_quotation_policy_holds_what_it_reads(self):
+        # The gaps that a review of the gate found, one by one, on a small release that passes.
+        root = self.fixture()
+        private = root.parent / 'private/dict-build'
+        ANGLED = '›Wartest du schon lange?‹ fragte sie.'
+        dewikt = next(root / s['path'] for s in build.SOURCES if s['key'] == 'dewikt')
+        with gzip.open(dewikt, 'wt', encoding='utf-8') as f:
+            sense = {'glosses': ['warten'], 'examples': [{'text': TEXT, 'ref': 'test'}, {'text': ANGLED}],
+                     'categories': ['Verb mit Präposition auf + Akkusativ', 'Verb mit Präposition an + Dativ']}
+            f.write(json.dumps({'word': 'warten', 'pos': 'verb', 'senses': [sense]}) + '\n')
+            f.write(json.dumps({'word': 'Zug', 'pos': 'noun', 'senses': [
+                {'glosses': ['Zug'], 'examples': [{'text': 'Der Zug kommt bald.'}]}]}) + '\n')
+        (private / 'ai/expressions-quotes.tsv').write_text('de\tru\ten\n')
+        sets = root / 'sets'
+        sets.mkdir()
+        (sets / 'demo.test.wortschatz').write_text(json.dumps({'units': [{'de': 'warten', 'sDe': 'Wir lernen gern.'}]}))
+        db, archive = root / 'out/dict.sqlite', root / 'out' / ('dict-sources-%s.zip' % RELEASE)
+        rulings, accepted = private / ('rulings-%s.tsv' % RELEASE), private / ('acceptance-%s.json' % RELEASE)
+        head = 'sha256\tentry_id\tsection\truling\treason\tde\n'
+        self.cli(root / 'build_dict.py', '--release', RELEASE)
+        self.cli(root / 'sources_release.py', '--release', RELEASE, '--db', db, '--sources', root / 'out/sources',
+                 '--out', archive)
+
+        def pin(database=db):
+            with zipfile.ZipFile(archive) as z:
+                manifest = hashlib.sha256(z.read(RELEASE + '/manifest.json')).hexdigest()
+            (root / 'releases.tsv').write_text('release\tdb_sha256\tmanifest_sha256\n%s\t%s\t%s\n'
+                                               % (RELEASE, file_sha256(database), manifest))
+
+        def gate(*more, database=db):
+            proc = subprocess.run([sys.executable, '-I', root / 'quotation_policy.py', '--db', database,
+                                   '--sets', sets, *more], capture_output=True, text=True)
+            self.assertEqual(proc.stderr, '', proc.stderr)
+            failed = [line[6:] for line in proc.stdout.splitlines() if line.startswith('FAIL  ')]
+            self.assertEqual(proc.returncode, 1 if failed else 0, proc.stdout)
+            self.assertFalse(any(t in proc.stdout for t in (ANGLED, 'Anna', str(root))), proc.stdout)
+            return failed, proc.stdout
+
+        def has(failed, start):
+            self.assertTrue(any(line.startswith(start) for line in failed), '%s\n%s' % (start, '\n'.join(failed)))
+
+        with closing(sqlite3.connect(db)) as conn:
+            ids = dict(conn.execute('SELECT lemma, id FROM entry'))
+            place = conn.execute('SELECT entry_id, ord FROM example WHERE de = ?', (ANGLED,)).fetchone()
+        pin()
+        rulings.write_text(head)
+        # A text that opens with a single angled quotation mark is a text in quotation marks: it needs its verdict.
+        failed, _ = gate()
+        self.assertEqual(failed[:1], ['no verdict: entry %d x #%d %s: opens with a quotation mark and has no '
+                                      'reference, no verdict in quotations.tsv and no decision in the rulings'
+                                      % (*place, sentence_hash(ANGLED)[:16])])
+        self.assertEqual(len(failed), 2, failed)
+        verdicts = root / 'quotations.tsv'
+        verdicts.write_text(verdicts.read_text() + '%s\tordinary\t-\tinvented dialogue\n' % sentence_hash(ANGLED))
+        # The list of the references read from the wikitext is an input of the acceptance: without it nothing is
+        # accepted, though every other check passes.
+        cited = root / 'raw/dewiktionary-dump/references.tsv'
+        shutil.move(cited, root / 'kept.tsv')
+        failed, said = gate('--accept')
+        self.assertEqual(failed, ['extracts: dict-build/raw/dewiktionary-dump/references.tsv is missing: the '
+                                  'sentences that only the wikitext cites cannot be told (wikitext_references.py '
+                                  'writes the list)'])
+        self.assertIn('the acceptance is not written', said)
+        self.assertFalse(accepted.exists())
+        shutil.move(root / 'kept.tsv', cited)
+        self.assertEqual(gate('--accept')[0], [])
+        self.assertEqual(gate()[0], [])
+        record = json.loads(accepted.read_text())
+
+        # An acceptance without one of its fields, or with one of another kind, or of an earlier format, is none: the
+        # ordinary gate fails, and only a new review writes another one.
+        def without(key):
+            return {k: v for k, v in record.items() if k != key}
+
+        none = 'acceptance: the acceptance of release %s is none: it ' % RELEASE
+        for bad in (without('content_sha256'), without('extract_quotations'), without('sets'), without('accepted'),
+                    dict(record, format=1), dict(record, content_sha256='abc'), dict(record, db_sha256=7),
+                    dict(record, public=without('public')['private']), dict(record, sets={}),
+                    dict(record, private={'a.tsv': 'x'}), dict(record, extract_quotations='0'),
+                    dict(record, accepted='yesterday'), [record], 'accepted'):
+            accepted.write_text(json.dumps(bad))
+            failed, _ = gate()
+            self.assertEqual(len(failed), 1, failed)
+            has(failed, none + 'lacks a field that an acceptance of format 2 holds')
+            failed, said = gate('--accept')
+            has(failed, 'acceptance: the acceptance on file is none: it lacks a field')
+            self.assertIn('the acceptance is not written: --replace says that a new review stands behind it', said)
+        accepted.write_text('{')
+        has(gate()[0], none + 'cannot be read (JSONDecodeError')
+        self.assertIn('acceptance: replaced, after a new review: the acceptance on file was none',
+                      gate('--accept', '--replace')[1])
+        self.assertEqual(gate()[0], [])
+        record = json.loads(accepted.read_text())
+
+        # The manifest and the README of the archive are content: with other counts in the manifest, or other words
+        # in the README, and new pins, the archive is not what was accepted, and the same command does not accept it
+        # as the same content built again.
+        def repack(change=None, chunk=None):
+            shutil.copyfile(archive, root / 'kept.zip')
+            folder = RELEASE + '/'
+            with zipfile.ZipFile(root / 'kept.zip') as z, zipfile.ZipFile(archive, 'w') as out:
+                manifest = json.loads(z.read(folder + 'manifest.json'))
+                members = {name[len(folder):]: z.read(name) for name in z.namelist()}
+                if chunk:
+                    for name in index.CHUNKS:
+                        data = json.loads(members[name])
+                        if str(ids['warten']) in data['e']:
+                            chunk(data['e'][str(ids['warten'])])
+                            members[name] = json.dumps(data, ensure_ascii=False).encode('utf-8')
+                            manifest['files'][name] = hashlib.sha256(members[name]).hexdigest()
+                if change:
+                    members['README.txt'] = change(manifest, members['README.txt'].decode('utf-8')).encode('utf-8')
+                    manifest['files']['README.txt'] = hashlib.sha256(members['README.txt']).hexdigest()
+                members['manifest.json'] = json.dumps(manifest, sort_keys=True).encode('utf-8')
+                for name in z.namelist():
+                    out.writestr(name, members[name[len(folder):]])
+            pin()
+
+        def restore():
+            shutil.move(root / 'kept.zip', archive)
+            pin()
+
+        def counts(manifest, readme):
+            manifest['counts']['examples'] += 1
+            return readme
+
+        was = 'acceptance: the content of the database and its archive: not what was accepted for '
+        for change in (counts, lambda manifest, readme: readme + 'Another word.\n'):
+            repack(change)
+            failed, _ = gate()
+            self.assertEqual(failed, ['acceptance: the sources archive: not what was accepted for release ' + RELEASE,
+                                      was + 'release ' + RELEASE])
+            failed, said = gate('--accept')
+            self.assertEqual(failed, [was + 'this release before'])
+            self.assertIn('the acceptance is not written', said)
+            restore()
+        self.assertEqual(gate()[0], [])
+        # A record of the index answers its government row: the row at its place, of its pattern and its sentence.
+        repack(chunk=lambda entry: entry['gv'].reverse())
+        has(gate()[0], 'sources: entry %d: the index does not answer its government rows one for one' % ids['warten'])
+        restore()
+
+        # An entry that suppressed-entries.tsv leaves out is not in the database, and the numbers that no entry has
+        # are the ones that `meta` names, as many as the list leaves out.
+        (root / 'suppressed-entries.tsv').write_text(SUPPRESSED + '%s\tnoun\t2026-12-26\ttest\n' % sentence_hash('Zug'))
+        failed, _ = gate()
+        self.assertEqual(failed, [
+            'suppressed: entry %d: suppressed-entries.tsv leaves this entry out, and it is in the database'
+            % ids['Zug'],
+            'suppressed: 0 numbers have no entry, and suppressed-entries.tsv leaves out 1 entries',
+            'acceptance: dict-build/suppressed-entries.tsv: not what was accepted for release ' + RELEASE])
+        (root / 'suppressed-entries.tsv').write_text(SUPPRESSED)
+
+        def other(*statements):
+            shutil.copyfile(db, root / 'other.sqlite')
+            with closing(sqlite3.connect(root / 'other.sqlite')) as conn:
+                for statement in statements:
+                    conn.execute(*statement) if isinstance(statement, tuple) else conn.execute(statement)
+                conn.commit()
+            return gate(database=root / 'other.sqlite')[0]
+
+        with closing(sqlite3.connect(db)) as conn:
+            meta = json.loads(conn.execute("SELECT value FROM meta WHERE key = 'counts'").fetchone()[0])
+        self.assertEqual(meta['entry_ids_free'], [])
+        named = ("UPDATE meta SET value = ? WHERE key = 'counts'", (json.dumps(dict(meta, entry_ids_free=[7])),))
+        has(other(named), 'suppressed: meta.counts.entry_ids_free does not name the 0 numbers that no entry has')
+        first = min(ids.values())
+        failed = other('DELETE FROM example WHERE entry_id = %d' % first,
+                       'DELETE FROM government WHERE entry_id = %d' % first, 'DELETE FROM entry WHERE id = %d' % first)
+        has(failed, 'suppressed: meta.counts.entry_ids_free does not name the 1 numbers that no entry has')
+        has(failed, 'suppressed: 1 numbers have no entry, and suppressed-entries.tsv leaves out 0 entries')
+        # A number that is no number, and a part of speech that the builder does not write, are counted before a
+        # line could print them: nothing of them is printed (gate() looks for the name in every output).
+        for statement in ("UPDATE example SET ord = 'Anna Beispiel' WHERE entry_id = %d" % first,
+                          "UPDATE government SET entry_id = 'Anna Beispiel' WHERE ord = 1",
+                          "UPDATE entry SET pos = 'Anna Beispiel' WHERE id = %d" % first,
+                          "UPDATE example SET ord = 1.5 WHERE entry_id = %d" % first):
+            failed = other(statement)
+            self.assertEqual(len(failed), 1, failed)
+            self.assertRegex(failed[0], r'^database: \d rows name an entry or a place with something that is no whole '
+                             'number, or an entry with a part of speech that the builder does not write: nothing more '
+                             'is read$')
+
+        # A pattern that not-government.tsv says is not the word's is no row of its entry.
+        (root / 'not-government.tsv').write_text(NOT_GOVERNMENT + 'warten\tverb\tan + Dativ\t-\t2026-12-26\ttest\n')
+        failed, _ = gate()
+        self.assertEqual(failed, ['removed: entry %d gv #2: not-government.tsv: no pattern of this entry'
+                                  % ids['warten'], 'acceptance: dict-build/not-government.tsv: not what was accepted '
+                                  'for release ' + RELEASE])
+        # Nor is a sentence that the list says does not show a pattern the example of that pattern.
+        with closing(sqlite3.connect(db)) as conn:
+            shown, = conn.execute('SELECT example_de FROM government WHERE entry_id = ? AND ord = 2',
+                                  (ids['warten'],)).fetchone()
+        (root / 'not-government.tsv').write_text(NOT_GOVERNMENT + 'warten\tverb\tan + Dativ\t%s\t2026-12-26\ttest\n'
+                                                 % sentence_hash(shown))
+        failed, _ = gate()
+        self.assertEqual(failed, ['removed: entry %d gv #2: not-government.tsv: no sentence of this pattern'
+                                  % ids['warten'], 'acceptance: dict-build/not-government.tsv: not what was accepted '
+                                  'for release ' + RELEASE])
+        (root / 'not-government.tsv').write_text(NOT_GOVERNMENT)
+        self.assertEqual(gate()[0], [])
+
+        # A text that was taken down is looked for in the built-in sets by its words too, as a quotation is: three
+        # words or more, whatever the capitals and the punctuation. Two words are no finding.
+        TAKEN = 'Wir fahren morgen früh.'
+        (root / 'removed.tsv').write_text(HEADER + sentence_hash(TAKEN) + '\t2026-12-26\ttest\n')
+        rulings.write_text(head + '%s\t-\t-\tremoved\ttest\t%s\n' % (sentence_hash(TAKEN), TAKEN))
+        for text, found in ((TAKEN, True), ('wir fahren morgen früh', True), ('WIR FAHREN — morgen früh!', True),
+                            ('Wir fahren', False)):
+            (sets / 'demo.more.wortschatz').write_text(json.dumps({'units': [{'de': 'fahren', 'sDe': text}]}))
+            failed = [line for line in gate()[0] if line.startswith('sets: ')]
+            self.assertEqual(failed, ['sets: set 1 of the folder holds a text that is a quotation of the dictionary or '
+                                      'was taken down: %s' % sentence_hash(text)[:16]] if found else [], text)
 
     def test_quotation_review(self):
         root = self.fixture()

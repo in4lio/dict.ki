@@ -19,18 +19,26 @@ The exit status is 0 only when all of this holds:
      A text that opens with a quotation mark and has no reference needs a verdict in quotations.tsv, or the same
      decision: `ordinary` for invented dialogue, `quotation` for words that are someone's.
      A text that the rulings take down and that is still shown fails, and so does a text with two decisions that
-     contradict each other. A record that a sentence entered (`entered`) is no decision to keep a quotation.
+     contradict each other. A record that a sentence entered (`entered`) is no decision to keep a quotation, and
+     a decision whose reason says that it is not decided ("NOT DECIDED") keeps nothing.
+     These are signs, not a recognition of every quotation: a sentence that is someone's and carries none of them
+     is not found here. A person finds it, and removed.tsv takes it down.
   2. No sentence of removed.tsv is in the database: not as an example, an expression or a headword, and no other
      form of it either (the same words in another spelling, a text that holds it or is a part of it, a close
      one), unless a ruling `representation` says of that place that it stays. The texts are read from the
      rulings, so every hash of removed.tsv needs its `removed` row there. No line of not-examples.tsv is an example
-     of its entry.
+     of its entry, no pattern of not-government.tsv a government row of its entry and no sentence of that list the
+     example of its pattern, no entry of suppressed-entries.tsv an entry of the database, and the numbers that no
+     entry has are the ones that meta.counts.entry_ids_free names, one for each row of that list.
   3. No text of a built-in set (--sets: the folder with demo.*.wortschatz) is a quotation of the dictionary or a
-     sentence that was taken down: by its SHA-256, and by its words against every credited sentence and every
-     other quotation the database shows.
+     sentence that was taken down: by its SHA-256, and, for a text of three words or more, by its words (case,
+     accents and punctuation aside) against every credited sentence, every other quotation the database shows,
+     every private translation and every text that removed.tsv takes down. A shorter text is held by its SHA-256
+     alone: two words are a phrase of the language.
   4. The acceptance of the release, private/dict-build/acceptance-<release>.json, names this database, the sources
      archive, the rulings, the private lists of quotations, the public lists and the built-in sets by their
-     SHA-256. A list that changed after the acceptance, another database or other sets fail.
+     SHA-256, and the content of the build by one more. A list that changed after the acceptance, another database,
+     other content or other sets fail, and so does an acceptance that lacks one of its fields.
 
 The sources index is the archive of the release, dict-sources-<release>.zip in dict-build/out/ or in a folder
 under it: the one whose manifest releases.tsv and redactions.tsv approve, whose members are the ones its manifest
@@ -40,11 +48,15 @@ rulings are private/dict-build/rulings-<release>.tsv, keyed by the full SHA-256 
 SHA-256.
 
 `--accept` writes the acceptance after the same checks and one more, which needs the three extracts under
-dict-build/raw/: every text that an extract gives with a source (a reference, the mark of a quotation, a reference
-in the wikitext of the German page) has a reference in the index or the decision of point 1. It refuses to replace
-an acceptance of other content or other lists unless `--replace` says that a new review stands behind it. The
-acceptance of a database built again from the same inputs, equal in everything but the time of its build, is
-written without it:
+dict-build/raw/ and the list of the references read from the wikitext (raw/dewiktionary-dump/references.tsv; without
+it nothing is accepted): every example and every preposition example that an extract gives with a source (a
+reference, the mark of a quotation, a reference in the wikitext of the German page) has a reference in the index or
+the decision of point 1. Expressions are not part of this comparison: the extracts give them no source, and point 1
+holds them by their signs. It refuses to replace an acceptance of other content or other lists unless `--replace`
+says that a new review stands behind it. The content is the schema and every table of the database (of `meta`
+everything but built_at), the parts of the index, the manifest of the archive and its README, in both the SHA-256 of
+the database aside. The acceptance of a database built again from the same inputs, equal in everything but the time
+of its build, is written without `--replace`:
 
     /usr/bin/python3 -I dict-build/quotation_policy.py --db BUILD/dict.sqlite --sets DictKI/Resources \\
         --sources BUILD/dict-sources-RELEASE.zip --accept
@@ -53,7 +65,9 @@ Whatever is missing or cannot be read is a failure, never a pass. Each failure i
 section (x an example, gv a preposition example, xp an expression), the ordinal and the first 16 digits of the
 SHA-256 of the text. Of one kind the first fifty are printed and all are counted; `--all` prints every one. No text
 is printed, and no value that a list, a database or an archive supplies: an error names the file, the line where
-one is known, and the kind of the error.
+one is known, and the kind of the error. The numbers of a line are whole numbers of the database: a database whose
+rows name an entry or a place with anything else, or an entry with a part of speech the builder does not write, is
+refused before a line is printed.
 """
 import argparse
 import collections
@@ -70,11 +84,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # trusted sibling modules under python -I
-from release_ledger import UNDECIDED, content_digest, fold, other_forms   # noqa: E402
-from sources_index import (CHUNKS, _NAMES_NOTHING, check_removal_tails, file_sha256, names_a_source,   # noqa: E402
-                           private_list, published, quote_path, read_not_examples, read_removed, read_suppressed,
-                           read_verdicts, read_wikitext_citations, readonly, registered, release_name,
-                           sentence_hash)
+from build_dict import POS_ORDER   # noqa: E402
+from release_ledger import UNDECIDED, content_digest, fold, government_records, other_forms   # noqa: E402
+from sources_index import (CHUNKS, OPENING_MARKS, WIKITEXT_REFERENCES, _NAMES_NOTHING,   # noqa: E402
+                           check_removal_tails, file_sha256, names_a_source, private_list, published, quote_path,
+                           read_not_examples, read_not_government, read_removed, read_suppressed, read_verdicts,
+                           read_wikitext_citations, readonly, registered, release_name, sentence_hash)
 from sources_release import read_manifest   # noqa: E402
 
 csv.field_size_limit(10 ** 7)
@@ -83,14 +98,16 @@ ROWS = (('x', 'example', 'de'), ('gv', 'government', 'example_de'), ('xp', 'expr
 QUOTES = (('examples-quotes.tsv', 'de', ['de', 'ru', 'en'], True),
           ('expressions-quotes.tsv', 'de', ['de', 'ru', 'en'], True),
           ('government-quotes.tsv', 'example_de', None, False))
-PUBLIC = ('quotations.tsv', 'removed.tsv', 'not-examples.tsv', 'suppressed-entries.tsv')
+PUBLIC = ('quotations.tsv', 'removed.tsv', 'not-examples.tsv', 'not-government.tsv', 'suppressed-entries.tsv')
 KEEPS = {'kept', 'credited', 'false-match'}                           # a decision that a quotation stays
 TAKES_DOWN = {'removed', 'not-example', 'restored', 'left-out', 'repaired'}   # a decision that it is not shown
 NOTES = {'entered', 'changed', 'reference', 'representation', 'merged', 'displaced'}   # records, no decision here
 SECTIONS = ('x', 'gv', 'xp')
 FIRST_RELEASE = '2026-12-11'     # the only release whose database has no meta.release
-OPENING = '„"»«“‚'               # a text that opens with one of these is in quotation marks
+OPENING = OPENING_MARKS          # a text that opens with one of these is in quotation marks
+FORMAT = 2                       # of an acceptance: 2 binds the manifest and the README of the archive too
 HEX64 = re.compile('[0-9a-f]{64}')
+DAY = re.compile(r'\d{4}-\d{2}-\d{2}')
 LINE = re.compile(r'\bline (\d+)\b|\.tsv:(\d+)')
 
 
@@ -157,11 +174,13 @@ class Rulings:
 
     def decision(self, text, entry, section):
         """'keep', 'down', 'both' or None for a text of an entry: what the rulings say of it there. To keep, a row
-        names this entry and this section; to take down, a row may speak for every entry."""
+        names this entry and this section and has decided it; to take down, a row may speak for every entry, and it
+        takes down also where its reason says that the decision is still to come."""
         said = set()
-        for e, s, ruling, _ in self.rows.get(sentence_hash(text), ()):
+        for e, s, ruling, undecided in self.rows.get(sentence_hash(text), ()):
             if ruling in KEEPS and e == str(entry) and s == section:
-                said.add('keep')
+                if not undecided:       # "kept: NOT DECIDED" is a note that somebody has to decide, no decision
+                    said.add('keep')
             elif ruling in TAKES_DOWN and e in ('-', str(entry)) and s in ('-', section):
                 said.add('down')
         return 'both' if len(said) == 2 else said.pop() if said else None
@@ -172,9 +191,25 @@ class Rulings:
                    for e, s, ruling, undecided in self.rows.get(sentence_hash(text), ()))
 
 
+def archive_parts(manifest, readme):
+    """{name: SHA-256} of what an archive holds beside the database it names: the parts of the index, the manifest
+    without the SHA-256 of the database and of the README, and the README without the SHA-256 of the database that
+    the manifest names. Two builds of the same inputs differ in the moment of the build, so in the SHA-256 of the
+    database, and in nothing else here: counts, the format, redactions and the words of the README are content."""
+    parts = {name: manifest['files'][name] for name in CHUNKS}
+    rest = {key: value for key, value in manifest.items() if key != 'db_sha256'}
+    rest['files'] = {name: digest for name, digest in manifest['files'].items() if name != 'README.txt'}
+    parts['manifest.json'] = hashlib.sha256(json.dumps(rest, sort_keys=True).encode('utf-8')).hexdigest()
+    named = manifest.get('db_sha256')
+    if isinstance(named, str) and HEX64.fullmatch(named):
+        readme = readme.replace(named, '')
+    parts['README.txt'] = hashlib.sha256(readme.encode('utf-8')).hexdigest()
+    return parts
+
+
 def read_index(policy, archive, release, db_path):
     """({entry id: its record}, SHA-256 of the manifest, {part: its SHA-256}) of the sources archive of the release;
-    (None, None, None) when there is none that can be trusted."""
+    (None, None, None) when there is none that can be trusted. The parts are those of archive_parts."""
     approved = None
     try:
         approved = published(release) if release else None
@@ -213,6 +248,7 @@ def read_index(policy, archive, release, db_path):
                     if name in CHUNKS:
                         for i, record in json.loads(part)['e'].items():
                             index[int(i)] = record
+                parts = archive_parts(manifest, z.read(folder + '/README.txt').decode('utf-8'))
         except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as error:
             policy.fail('sources', 'the sources archive cannot be read as one (%s)' % kind(error))
             return None, None, None
@@ -227,7 +263,7 @@ def read_index(policy, archive, release, db_path):
             ok = False
             policy.fail('sources', 'the sources archive was checked against another database than the one that is '
                         'read')
-        return index, digest if ok else None, {name: manifest['files'][name] for name in CHUNKS}
+        return index, digest if ok else None, parts
     policy.fail('sources', 'no approved sources archive of the release of the database%s' % (
         '' if archive else ': looked in dict-build/out/ and in the folders under it'))
     return None, None, None
@@ -274,7 +310,7 @@ def acceptance(release, db_path, manifest_digest, rulings_path, sets):
         return file_sha256(path) if path and Path(path).is_file() else None
 
     return {
-        'format': 1,
+        'format': FORMAT,
         'release': release,
         'db_sha256': file_sha256(db_path),
         'sources_manifest_sha256': manifest_digest,
@@ -291,7 +327,8 @@ def check(args):
     # ---- the lists
     lists = {}
     for name, read in (('quotations.tsv', read_verdicts), ('removed.tsv', read_removed),
-                       ('not-examples.tsv', read_not_examples), ('suppressed-entries.tsv', read_suppressed)):
+                       ('not-examples.tsv', read_not_examples), ('not-government.tsv', read_not_government),
+                       ('suppressed-entries.tsv', read_suppressed)):
         try:
             lists[name] = read()
         except (OSError, ValueError) as error:
@@ -327,8 +364,20 @@ def check(args):
             entries = {i: (lemma, pos) for i, lemma, pos in db.execute('SELECT id, lemma, pos FROM entry')}
             rows = {section: db.execute('SELECT entry_id, ord, %s FROM %s WHERE %s IS NOT NULL ORDER BY entry_id, ord'
                                         % (column, table, column)).fetchall() for section, table, column in ROWS}
+            government = db.execute('SELECT entry_id, ord, pattern, example_de FROM government '
+                                    'ORDER BY entry_id, ord').fetchall()
     except (OSError, sqlite3.Error) as error:
         policy.fail('database', 'the database cannot be read (%s)' % kind(error))
+        return finish(policy)
+    # What a line of this check prints of the database is the number of an entry and of a place. A column of SQLite
+    # holds whatever was written into it, so the numbers are held to be numbers, and the parts of speech to be the
+    # builder's, before anything is printed: a count says how many are not, and nothing of what they are.
+    odd = sum(type(i) is not int or pos not in POS_ORDER for i, (_, pos) in entries.items()) \
+        + sum(type(r[0]) is not int or type(r[1]) is not int for section in rows for r in rows[section]) \
+        + sum(type(r[0]) is not int or type(r[1]) is not int for r in government)
+    if odd:
+        policy.fail('database', '%d rows name an entry or a place with something that is no whole number, or an '
+                    'entry with a part of speech that the builder does not write: nothing more is read' % odd)
         return finish(policy)
     release = meta.get('release')
     if release:     # a development build has an empty one, the first release none
@@ -363,6 +412,23 @@ def check(args):
     counted = collections.Counter()
     credited = set()    # the quotations the database shows, as words: with a reference, or kept by a decision
     undecided = []      # (section, entry, ordinal, text) with neither a reference nor a sign: for --accept
+    # A preposition example is found in the index as release_ledger.government_records finds it: by its row, which
+    # is a sentence under a pattern at a place, never by the sentence alone. An index that does not answer the rows
+    # of an entry one for one says nothing of them.
+    of_row = {}     # (entry, ordinal) -> the record of the index for that government row
+    if index is not None:
+        by_entry = collections.defaultdict(list)
+        for entry, ordinal, pattern, text in government:
+            by_entry[entry].append((ordinal, pattern, text))
+        for entry in sorted(set(by_entry) | {i for i, record in index.items() if record.get('gv')}):
+            own = by_entry.get(entry, [])
+            try:
+                records = government_records([(pattern, text) for _, pattern, text in own],
+                                             index.get(entry, {}).get('gv'))
+            except ValueError:
+                policy.fail('sources', 'entry %d: the index does not answer its government rows one for one' % entry)
+                continue
+            of_row.update(((entry, ordinal), record) for (ordinal, _, _), record in zip(own, records))
     for section, _, _ in ROWS:
         items = {}
         for entry, ordinal, text in rows[section]:
@@ -373,7 +439,9 @@ def check(args):
             elif said == 'down':
                 policy.row('taken down', entry, section, ordinal, text, 'the rulings take it down, and it is shown')
             item = {}
-            if section != 'xp' and index is not None:
+            if section == 'gv':
+                item = of_row.get((entry, ordinal), {})
+            elif section == 'x' and index is not None:
                 if entry not in items:
                     items[entry] = {x.get('h'): x for x in index.get(entry, {}).get(section, ())}
                 item = items[entry].get(h[:16], {})
@@ -387,10 +455,11 @@ def check(args):
                 'a label in the text' if _NAMES_NOTHING.search(text) else \
                 'an ending that may be a credit' if item.get('end') else None
             if not why:
-                if text[:1] in OPENING and h not in verdicts and said != 'keep':
+                opens = text.lstrip()[:1]
+                if opens and opens in OPENING and h not in verdicts and said != 'keep':
                     policy.row('no verdict', entry, section, ordinal, text, 'opens with a quotation mark and has no '
                                'reference, no verdict in quotations.tsv and no decision in the rulings')
-                elif text[:1] in OPENING:
+                elif opens and opens in OPENING:
                     counted[section, 'in quotation marks, read as ordinary'] += 1
                 undecided.append((section, entry, ordinal, text, said))
                 continue
@@ -422,6 +491,35 @@ def check(args):
     for entry, (lemma, _) in sorted(entries.items()):
         if sentence_hash(lemma) in removed:
             policy.fail('removed', 'entry %d: its headword is a text that removed.tsv takes down' % entry)
+    # A pattern that is not the word's is no row of its entry; an entry that is left out is not in the database, its
+    # number is free, and meta says so.
+    not_government = lists.get('not-government.tsv', {})
+    try:
+        unfit = read_not_government(sentences=True) if 'not-government.tsv' in lists else {}
+    except (OSError, ValueError):
+        unfit = {}      # the list could not be read, and that has failed above
+    for entry, ordinal, pattern, text in government:
+        if pattern in not_government.get(entries.get(entry), ()):
+            policy.fail('removed', 'entry %d gv #%d: not-government.tsv: no pattern of this entry' % (entry, ordinal))
+        elif text and sentence_hash(text) in unfit.get(entries.get(entry), {}).get(pattern, ()):
+            policy.fail('removed', 'entry %d gv #%d: not-government.tsv: no sentence of this pattern'
+                        % (entry, ordinal))
+    suppressed = lists.get('suppressed-entries.tsv', set())
+    for entry, (lemma, pos) in sorted(entries.items()):
+        if (sentence_hash(lemma), pos) in suppressed:
+            policy.fail('suppressed', 'entry %d: suppressed-entries.tsv leaves this entry out, and it is in the '
+                        'database' % entry)
+    free = sorted(set(range(1, max(entries, default=0) + 1)) - set(entries))
+    try:
+        named = json.loads(meta.get('counts') or '{}').get('entry_ids_free', [])
+    except (AttributeError, TypeError, ValueError):
+        named = None
+    if named != free:
+        policy.fail('suppressed', 'meta.counts.entry_ids_free does not name the %d numbers that no entry has'
+                    % len(free))
+    if 'suppressed-entries.tsv' in lists and len(free) != len(suppressed):
+        policy.fail('suppressed', '%d numbers have no entry, and suppressed-entries.tsv leaves out %d entries'
+                    % (len(free), len(suppressed)))
     if rulings:
         unknown = sorted(removed - set(rulings.removed))
         if unknown:
@@ -443,7 +541,11 @@ def check(args):
     if not files:
         policy.fail('sets', 'no built-in set in the folder of the sets (demo.*.wortschatz)')
     hashes = quotations | removed | {sentence_hash(text) for text in private}
+    # By their words: the quotations that are shown, the private translations, and the texts that were taken down,
+    # which the rulings hold (a text of removed.tsv without its row there has failed above).
     words = credited | {' '.join(fold(text)) for text in private}
+    if rulings:
+        words |= {' '.join(fold(text)) for h, text in rulings.removed.items() if h in removed}
     texts = 0
     for path in files:
         try:
@@ -469,26 +571,52 @@ def check(args):
     # ---- 4. the acceptance
     now = acceptance(release, args.db, manifest_digest, rulings_path, files) if release else None
     path = private_list('acceptance-%s.json' % release) if release else None
-    old = None
+    old, unread = None, None    # the acceptance on file; why the file is none
     if path and path.is_file():
         try:
             old = json.loads(path.read_text(encoding='utf-8'))
-            if not isinstance(old, dict) or old.get('format') != 1:
-                raise ValueError('format')
+            if not well_formed(old):
+                old, unread = None, 'it lacks a field that an acceptance of format %d holds, or a field is of ' \
+                    'another kind' % FORMAT
         except (OSError, ValueError) as error:
-            old = None
-            policy.fail('acceptance', 'the acceptance of the release cannot be read (%s)' % kind(error))
+            old, unread = None, 'it cannot be read (%s)' % kind(error)
     if args.accept:
-        return accept(policy, args, now, old, path, parts, undecided)
+        return accept(policy, args, now, old, unread, path, parts, undecided)
     if not release:
         policy.fail('acceptance', 'no release, so no acceptance')
+    elif unread:
+        policy.fail('acceptance', 'the acceptance of release %s is none: %s' % (release, unread))
     elif old is None:
         policy.fail('acceptance', 'release %s has no acceptance (private/dict-build/acceptance-%s.json): '
                     'quotation_policy.py --accept writes it after the review' % (release, release))
     else:
         for part in differing(old, now):
             policy.fail('acceptance', '%s: not what was accepted for release %s' % (part, release))
+        # The content is held too, not the SHA-256 of the database alone: an acceptance names what was read.
+        if parts is not None and old['content_sha256'] != content_digest(args.db, parts):
+            policy.fail('acceptance', 'the content of the database and its archive: not what was accepted for '
+                        'release %s' % release)
     return finish(policy)
+
+
+def well_formed(record):
+    """Whether a record is an acceptance as this check writes one: every field it binds is there and of its kind.
+    A record without one of them, or of an earlier format, binds less than a pass says."""
+    def digest(value):
+        return isinstance(value, str) and bool(HEX64.fullmatch(value))
+
+    def digests(value, names=None):
+        return isinstance(value, dict) and bool(value) and all(isinstance(k, str) and digest(v)
+                                                               for k, v in value.items()) \
+            and (names is None or set(value) == set(names))
+
+    return isinstance(record, dict) and record.get('format') == FORMAT \
+        and isinstance(record.get('release'), str) \
+        and all(digest(record.get(key)) for key in ('db_sha256', 'sources_manifest_sha256', 'rulings_sha256',
+                                                    'content_sha256')) \
+        and digests(record.get('private')) and digests(record.get('public'), PUBLIC) and digests(record.get('sets')) \
+        and type(record.get('extract_quotations')) is int \
+        and isinstance(record.get('accepted'), str) and bool(DAY.fullmatch(record['accepted']))
 
 
 PARTS = {'release': 'the release', 'db_sha256': 'the database', 'sources_manifest_sha256': 'the sources archive',
@@ -513,15 +641,21 @@ def differing(old, now, build=True):
     return parts
 
 
-def accept(policy, args, now, old, path, parts, undecided):
-    """Write the acceptance of the release: after every check above, and after the texts that the extracts give
-    with a source are held against the index and the rulings."""
-    try:
-        keys, norm = extract_quotations()
-    except (OSError, ValueError, KeyError) as error:
-        keys = None
-        policy.fail('extracts', 'the extracts under dict-build/raw/ cannot be read (%s): the acceptance is not '
-                    'written' % kind(error))
+def accept(policy, args, now, old, unread, path, parts, undecided):
+    """Write the acceptance of the release: after every check above, and after the examples and the preposition
+    examples that the extracts give with a source are held against the index and the rulings. The list of the
+    references read from the wikitext is one of the three signs of a source: without it the comparison would pass
+    for every sentence that only the page cites, so without it nothing is accepted."""
+    keys = None
+    if not WIKITEXT_REFERENCES.is_file():
+        policy.fail('extracts', 'dict-build/raw/dewiktionary-dump/references.tsv is missing: the sentences that only '
+                    'the wikitext cites cannot be told (wikitext_references.py writes the list)')
+    else:
+        try:
+            keys, norm = extract_quotations()
+        except (OSError, ValueError, KeyError) as error:
+            policy.fail('extracts', 'the extracts under dict-build/raw/ cannot be read (%s): the acceptance is not '
+                        'written' % kind(error))
     found = 0
     if keys is not None:
         for section, entry, ordinal, text, said in undecided:
@@ -530,17 +664,22 @@ def accept(policy, args, now, old, path, parts, undecided):
                 if said != 'keep':
                     policy.row('no decision', entry, section, ordinal, text, 'an extract gives it with a source, the '
                                'index has no reference for it, and no decision in the rulings says that it stays here')
-        print('%-20s %6d more texts that an extract gives with a source and the index without: each kept by a ruling'
-              % ('extracts', found))
-    if sum(policy.failures.values()) or now is None:
+        print('%-20s %6d more examples that an extract gives with a source and the index without: each kept by a '
+              'ruling' % ('extracts', found))
+    if sum(policy.failures.values()) or now is None or parts is None:
         return finish(policy, 'the acceptance is not written')
     now['content_sha256'] = content_digest(args.db, parts)
     now['extract_quotations'] = found
     now['accepted'] = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    if old is not None:
+    if unread:      # a file that is no acceptance says nothing of what was accepted: only a new review replaces it
+        if not args.replace:
+            policy.fail('acceptance', 'the acceptance on file is none: %s' % unread)
+            return finish(policy, 'the acceptance is not written: --replace says that a new review stands behind it')
+        print('acceptance: replaced, after a new review: the acceptance on file was none')
+    elif old is not None:
         parts = differing(old, now, build=False)
         if old.get('content_sha256') != now['content_sha256']:
-            parts.insert(0, 'the content of the database')
+            parts.insert(0, 'the content of the database and its archive')
         if parts and not args.replace:
             for part in parts:
                 policy.fail('acceptance', '%s: not what was accepted for this release before' % part)

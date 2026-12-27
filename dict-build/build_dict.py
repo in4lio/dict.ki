@@ -36,6 +36,7 @@ sys.path.insert(0, HERE)  # trusted sibling modules under python -I
 from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, WIKITEXT_DUMP, WIKITEXT_REFERENCES,
                            check_removal_tails, check_sources, file_sha256, government_query, index_reference,
                            joined_sense, json_bytes, opening, private_list, quote_path, read_not_examples,
+                           read_not_government,
                            read_recovered_references, read_reference_fixes, read_removed, read_suppressed,
                            read_text_fixes, read_translation_fixes, read_wikitext_references, readonly, release_name,
                            sentence_end,
@@ -2051,21 +2052,36 @@ PREP_CONTR = {('an', 'Dativ'): ('am',), ('an', 'Akkusativ'): ('ans',), ('auf', '
               ('hinter', 'Akkusativ'): ('hinters',)}
 
 
-def gov_example(pattern, texts, more):
+def gov_example(pattern, texts, more, unfit=(), met=None):
+    """The sentence that shows a pattern: the first of the sense, or the first of the entry, that holds the
+    preposition. A sentence holds it in another use too ("Auf dem Internat ..." for "auf + Akkusativ"): `unfit` are
+    the SHA-256 of the sentences a person has read and found not to show the pattern (not-government.tsv). They
+    are passed over, and `met` notes each one that would have been taken."""
+    def fits(candidate):
+        if unfit and sentence_hash(candidate.text) in unfit:
+            if met is not None:
+                met.add(sentence_hash(candidate.text))
+            return False
+        return True
+
     if pattern.startswith('+'):
-        return first(texts)
+        return next((c for c in texts if fits(c)), None)
     prep, _, case = pattern.partition(' + ')
     alts = set((prep, 'da' + prep, 'dar' + prep, 'wo' + prep, 'wor' + prep))
     for (p, c), words in PREP_CONTR.items():
         if p == prep and (not case or c == case):
             alts.update(words)
     for candidate in texts + more:
-        if alts & set(re.findall(r'[a-zäöüß]+', candidate.text.lower())):
+        if alts & set(re.findall(r'[a-zäöüß]+', candidate.text.lower())) and fits(candidate):
             return candidate
     return None
 
 
-def build_government(e):
+def build_government(e, wrong=(), met=None, unfit=None, met_unfit=None):
+    """The patterns of government of an entry, each with a sentence that shows it where one is found. `wrong` are the
+    patterns that not-government.tsv says are not the word's: they get no row, and `met` notes each one found.
+    `unfit` are, for a pattern, the sentences that the list says do not show it: {pattern: {SHA-256}}; `met_unfit`
+    notes each (headword, part of speech, pattern, SHA-256) that was passed over."""
     rows = []        # (pattern, selected candidate or None)
     de = [e.de] if e.de else []
     pool = [c for d in de + e.en + e.ru for sense in d['senses'] for c in sense['ex'] if len(c.text) <= 120]
@@ -2076,7 +2092,11 @@ def build_government(e):
                 for pattern in sense['gov']:
                     if not any(r[0] == pattern for r in rows):
                         local = [c for c in sense['ex'] if len(c.text) <= 120]
-                        rows.append((pattern, gov_example(pattern, local, pool)))
+                        passed = set()
+                        rows.append((pattern, gov_example(pattern, local, pool, (unfit or {}).get(pattern, ()),
+                                                          passed)))
+                        if met_unfit is not None:
+                            met_unfit.update((e.lemma, e.pos, pattern, h) for h in passed)
 
     add(e.en)
     add(de)
@@ -2084,6 +2104,10 @@ def build_government(e):
         add(e.ru)
     full = set(r[0].split(' + ')[0] for r in rows if ' + ' in r[0] and not r[0].startswith('+'))
     rows = [r for r in rows if not (r[0] in full)]       # drop bare 'auf' when 'auf + Akkusativ' exists
+    if wrong:
+        if met is not None:
+            met.update((e.lemma, e.pos, r[0]) for r in rows if r[0] in wrong)
+        rows = [r for r in rows if r[0] not in wrong]
     return rows[:8]
 
 
@@ -2368,8 +2392,8 @@ def inventory(release):
     dumps = {s['path']: {'sha256': file_sha256(s['abs']), 'size': os.path.getsize(s['abs'])} for s in SOURCES}
     # Not releases.tsv: the build does not read it, and the row of this very release is written after it. As an
     # input it made the same sources two builds, one before the row and one after.
-    files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'not-examples.tsv', 'quotations.tsv',
-                                      'reference-lines.tsv', 'redactions.tsv', 'retrieved.tsv',
+    files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'not-examples.tsv', 'not-government.tsv',
+                                      'quotations.tsv', 'reference-lines.tsv', 'redactions.tsv', 'retrieved.tsv',
                                       'suppressed-entries.tsv')]
     files.extend(p for p in map(private_list, ('reference-fixes.tsv', 'recovered-references.tsv', 'text-fixes.tsv',
                                                'translation-fixes.tsv')) if p.is_file())
@@ -2487,6 +2511,8 @@ def build_database(out_dir, release, as_of=None):
                          'its headword and its part of speech' % (len(suppressed), len(left_out)))
     b.stats['entries suppressed, their numbers kept free'] = len(left_out)
     fixes, fixed = ({}, set()) if b.as_given else (read_translation_fixes(), set())
+    not_government, met_government = read_not_government(until=as_of), set()
+    unfit, met_unfit = read_not_government(until=as_of, sentences=True), set()
     best = {}
     chosen = {}   # lemma -> (id, en, ru) of the entry whose translation an expression of these words shows
     for e in entries:
@@ -2548,7 +2574,8 @@ def build_database(out_dir, release, as_of=None):
             r_ex.append((e.id, n, row[0], row[1], row[2]))
         for n, row in enumerate(build_expressions(e, lookup, b.removed), 1):
             r_expr.append((e.id, n, row[0], row[1], row[2], row[3]))
-        e.government = build_government(e)
+        e.government = build_government(e, not_government.get((e.lemma, e.pos), ()), met_government,
+                                        unfit.get((e.lemma, e.pos)), met_unfit)
         for n, (pattern, candidate) in enumerate(e.government, 1):
             r_gov.append((e.id, n, pattern, candidate.text if candidate else None))
         for lang, k, w in build_rev(e):
@@ -2561,6 +2588,18 @@ def build_database(out_dir, release, as_of=None):
         raise ValueError('translation-fixes.tsv: %d rows correct no translation that is shown, first %s… (%s)'
                          % (len(fixes) - len(fixed), first[0][:16], first[1]))
     b.stats['translations of Wiktionary corrected or left out (translation-fixes.tsv)'] = len(fixed)
+    stale = sorted((lemma, pos, pattern) for (lemma, pos), own in not_government.items() for pattern in own
+                   if (lemma, pos, pattern) not in met_government)
+    if stale and all(available[k] for k in ('dewikt', 'enwikt', 'ruwikt')):
+        raise ValueError('not-government.tsv: %d rows match no pattern of their entry, first %s' % (
+            len(stale), ' | '.join(stale[0])))
+    b.stats['patterns of government left out as wrong (not-government.tsv)'] = len(met_government)
+    stale = sorted((lemma, pos, pattern, h) for (lemma, pos), own in unfit.items() for pattern, hashes in own.items()
+                   for h in hashes if (lemma, pos, pattern, h) not in met_unfit)
+    if stale and all(available[k] for k in ('dewikt', 'enwikt', 'ruwikt')):
+        raise ValueError('not-government.tsv: %d rows name a sentence that their pattern would not show, first %s…'
+                         % (len(stale), ' | '.join(stale[0])[:-48]))
+    b.stats['sentences passed over for a pattern of government (not-government.tsv)'] = len(met_unfit)
     log('indexes ...')
     db.executescript(INDEXES)
     log('fuzzy index ...')

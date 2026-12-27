@@ -60,6 +60,12 @@ def _day(release):
     return datetime.date.fromisoformat(release[:10]) if release else datetime.date.max
 
 
+# The marks a text in quotation marks opens with: German, Swiss and French ones, double and single, and the straight
+# one. A text that opens with one and has no source is read by a person (quotations.tsv): invented dialogue, or words
+# that are someone's. The check of a release (quotation_policy.py) and every list of texts to read use this one set.
+OPENING_MARKS = '„"»«“‚›‹'
+
+
 def read_not_examples(path=HERE / 'not-examples.tsv', until=None):
     """{(headword, part of speech): the SHA-256 of each line a person has read and found to be no example of that
     entry}: the words that introduce a quotation which follows on the page ("Ein Vers:"), or an example of another
@@ -80,6 +86,45 @@ def read_not_examples(path=HERE / 'not-examples.tsv', until=None):
             if datetime.date.fromisoformat(fields[3]) <= _day(until):
                 found.setdefault((fields[0], fields[1]), set()).add(fields[2])
     return found
+
+
+def read_not_government(path=HERE / 'not-government.tsv', until=None, sentences=False):
+    """{(headword, part of speech): the patterns of government a person has read and found not to be the word's}:
+    a case that a Wiktionary names by mistake, so that the row taught it and showed a sentence of another pattern
+    under it. dict-build/not-government.tsv: headword, part of speech as the dictionary names it, the pattern as the
+    dictionary writes it ("an + Akkusativ"), "-" in the column `sentence`, the date and a note. The row is left out;
+    its sentence stays wherever else it stands, as an example and under the patterns it does illustrate.
+
+    With `sentences`, the other rows of the list: {(headword, part of speech): {pattern: {SHA-256 of a sentence}}}.
+    The column `sentence` of such a row has the full SHA-256 of a sentence of the entry that holds the preposition
+    in another use and does not show the pattern. The pattern keeps its row, and the row takes the next sentence
+    that shows it or stands alone; the sentence stays an example. `until` as in read_removed."""
+    patterns, unfit, seen = {}, {}, set()
+    with open(path, encoding='utf-8') as f:
+        if f.readline().rstrip('\n') != 'lemma\tpos\tpattern\tsentence\tdate\tnote':
+            raise ValueError('%s: expected lemma, pos, pattern, sentence, date and note columns' % path)
+        for n, line in enumerate(f, 2):
+            fields = line.rstrip('\n').split('\t')
+            try:
+                day = datetime.date.fromisoformat(fields[4]) if len(fields) == 6 else None
+            except ValueError:
+                day = None
+            if day is None or not fields[0].strip() or not re.fullmatch('[a-z]+', fields[1]) \
+                    or not fields[2].strip() or fields[2] != ' '.join(fields[2].split()) or not fields[5].strip() \
+                    or not re.fullmatch('-|[0-9a-f]{64}', fields[3]) or tuple(fields[:4]) in seen \
+                    or (fields[0], fields[1], fields[2], '-') in seen \
+                    or fields[3] == '-' and any(s[:3] == tuple(fields[:3]) for s in seen):
+                raise ValueError('%s:%d: expected a headword, a part of speech, a pattern, "-" or the SHA-256 of a '
+                                 'sentence, a date and a note, each row once, and a pattern either as a whole or '
+                                 'for its sentences' % (path, n))
+            seen.add(tuple(fields[:4]))
+            if day > _day(until):
+                continue
+            if fields[3] == '-':
+                patterns.setdefault((fields[0], fields[1]), set()).add(fields[2])
+            else:
+                unfit.setdefault((fields[0], fields[1]), {}).setdefault(fields[2], set()).add(fields[3])
+    return unfit if sentences else patterns
 
 
 def read_suppressed(path=HERE / 'suppressed-entries.tsv', until=None):
