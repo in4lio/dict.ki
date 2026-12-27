@@ -66,6 +66,10 @@ struct Theme {
     /// A quiet shape standing on the ground itself: the learner's own question, a notice. Munich's well has the
     /// colour of its ground, so there the shape is white.
     var bubble: Color { isMunich ? surface : well }
+    /// The words of a failure on a row of Settings: red, and readable. The system's red stood at 3.2 to 3.6:1 on the
+    /// rows' surface in light. These are the reds of the article "die" (`articleInk`), at 5.4:1 or more on the
+    /// surface of both looks in both appearances.
+    var errorInk: Color { Color(light: 0xBE1E2D, dark: 0xFF8A8A) }
     /// The grey words of an empty field. The system's own placeholder stood at 1.7:1 on the light fields.
     var placeholder: Color { Color(light: 0x5B6B78, dark: 0x8494A3) }
     /// Everything that can be tapped.

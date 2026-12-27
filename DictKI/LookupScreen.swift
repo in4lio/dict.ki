@@ -95,8 +95,11 @@ struct LookupScreen: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            // Closing Settings cancels a download under way (SetCatalog.cancelDownloads).
-            .sheet(isPresented: $showSettings, onDismiss: { catalog.cancelDownloads(arrivalsUpTo: settingsClosedAt) }) {
+            // Closing Settings cancels a download of a set under way (SetCatalog.cancelDownloads). A failure line of
+            // a model is read in Settings, and once Settings is closed it is old news (the owner, 26 December 2026:
+            // "will it hang there for good?"). It goes here, when the sheet is dismissed: a page opening inside
+            // Settings, or a view of it going out of sight, is not that.
+            .sheet(isPresented: $showSettings, onDismiss: { catalog.cancelDownloads(arrivalsUpTo: settingsClosedAt); model.forgetModelNotes() }) {
                 SettingsScreen().environment(\.theme, theme).tint(theme.controlTint)
             }
             // "Sources" of a card, or of a row from its selection menu. What was opened meanwhile is taken once the
@@ -510,9 +513,13 @@ struct LookupScreen: View {
                     .font(.footnote)
             }
             if case .downloading(let f)? = model.statuses[model.modelChoice] {
-                ProgressView(value: f)
-                Text(model.t("Можно заблокировать телефон или перейти в другое приложение: загрузка продолжится.",
-                             "You can lock the phone or switch to another app: the download goes on.")).font(.footnote)
+                // Grey while it waits for a network, as the model's row in Settings: the download does not run, and
+                // nothing here says that it goes on.
+                ProgressView(value: f).tint(model.network.online ? nil : model.theme.secondaryInk)
+                if model.network.online {
+                    Text(model.t("Можно заблокировать телефон или перейти в другое приложение: загрузка продолжится.",
+                                 "You can lock the phone or switch to another app: the download goes on.")).font(.footnote)
+                }
             }
         }
         .font(.subheadline)
@@ -635,8 +642,9 @@ struct ModelStatusLine: View {
         case .ready?: return model.t("Модель: \(name)", "Model: \(name)")
         case .notNeeded?: return model.t("Без модели: только поиск по словарям", "No model: dictionary search only")
         case .needsDownload?: return model.t("Модель \(name) не скачана. Откройте настройки.", "Model \(name) is not downloaded. Open settings.")
+        // Short: the line under the question field has one line's room. The words of the model's row in Settings.
         case .downloading(let f)? where !model.network.online:
-            return model.t("Загрузка модели \(name) ждёт сети: \(Int(f * 100))%", "The download of \(name) is waiting for the network: \(Int(f * 100))%")
+            return model.t("\(name): ждёт сети, \(Int(f * 100))%", "\(name): waiting for the network, \(Int(f * 100))%")
         case .downloading(let f)?: return model.t("Модель \(name) скачивается: \(Int(f * 100))%", "Downloading \(name): \(Int(f * 100))%")
         case .unavailable(let why)?: return "\(name): \(ModelReason.text(why, model.lang))"
         case nil: return model.t("Проверяю модель…", "Checking the model…")

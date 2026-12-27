@@ -180,9 +180,6 @@ struct SettingsScreen: View {
                 }
             }
         }
-        // On the whole of Settings, so that the page of licences opening inside does not count: a failure line is read
-        // here, and once Settings is closed it is old news (the owner, 26 December 2026: "will it hang there for good?").
-        .onDisappear { model.forgetModelNotes() }
     }
 }
 
@@ -245,7 +242,7 @@ struct ModelRow: View {
                 }
                 // Red, like the caption of a word set in trouble: in the ink of the captions it read as the beginning
                 // of the model's description under it (the owner, 26 December 2026).
-                if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(Color.red) }
+                if let failed = model.modelNotes[choice] { Text(failed).font(.caption).foregroundStyle(theme.errorInk) }
                 if let note = choice.note { Text(model.lang == .ru ? note.ru : note.en).font(.caption).foregroundStyle(theme.secondaryInk) }
                 // Grey while it waits for a network, as the bar of a download that stopped: it does not run.
                 if case .downloading(let f)? = status { ProgressView(value: f).tint(model.network.online ? nil : theme.secondaryInk) }

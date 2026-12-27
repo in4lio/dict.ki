@@ -16,7 +16,9 @@ final class NetworkWatch {
     init() {
         guard online else { return }
         monitor.pathUpdateHandler = { [weak self] path in
-            let online = path.status == .satisfied
+            // Offline only when the system says that no path can be had. A path that needs a connection made first
+            // may well carry the download, and "waits" over a running download is the worse mistake.
+            let online = path.status != .unsatisfied
             Task { @MainActor in
                 // Only a change is written: the system reports a path more often than its status changes.
                 if let self, self.online != online { self.online = online }
