@@ -4,8 +4,8 @@ import XCTest
 /// A small regression suite for "Sources": the ways into the sheet, taken as a finger takes them. It drives the app
 /// installed in the simulator, which `scripts/ui-tests.sh` builds and installs, and needs the dictionary and its
 /// sources in that build. The words it looks up are common ones; the rows it presses are found on screen, not named
-/// here, so the suite holds for any release of the dictionary. The simulator speaks English, as the system's own menu
-/// items are found by their English names.
+/// here, so the suite holds for any release of the dictionary. One test rests on a row of the data and says so. The
+/// simulator speaks English, as the system's own menu items are found by their English names.
 final class SourcesTests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -114,9 +114,9 @@ final class SourcesTests: XCTestCase {
     // MARK: What the sheet says
 
     /// A block of the feed keeps the translations of the language it was made in, and the sheet opened from one of
-    /// its rows says of a translation what that row shows, also after the language has changed (the expression
-    /// "in Absprache mit" has a translation from Wiktionary in one language and a model's in the other; were the
-    /// two ever alike, this would still pass, and tell nothing).
+    /// its rows says of a translation what that row shows, also after the language has changed. The test rests on
+    /// one row of the dictionary: the first expression of "Absprache" has Wiktionary's translation in English and a
+    /// model's in Russian. It says so itself, so that a release without that row fails here and not silently.
     func testAChangeOfLanguageKeepsWhatABlockSaysOfItsTranslation() {
         let titles = ["en": "Sources", "ru": "Источники"]
         /// Whether the sheet names a language model in the row it was opened at.
@@ -135,23 +135,41 @@ final class SourcesTests: XCTestCase {
             return line.label.contains("language model") || line.label.contains("языковой моделью")
         }
         let english = namesAModel(made: "en", then: nil), russian = namesAModel(made: "ru", then: nil)
+        XCTAssertFalse(english, "the English translation of the row is Wiktionary's: no model is named")
+        XCTAssertTrue(russian, "the Russian one is a model's, and the sheet says so")
         XCTAssertEqual(namesAModel(made: "en", then: "ru"), english, "a block made in English, opened in Russian")
         XCTAssertEqual(namesAModel(made: "ru", then: "en"), russian, "a block made in Russian, opened in English")
     }
 
-    /// Copy of a selected word stays the system's: the pasteboard gets text, one item.
+    /// Copy of a selected word stays the system's: the pasteboard gets that word, as text, one item. A test may not
+    /// read what another app copied, so the word is pasted where a reader would paste it, into the app's own field,
+    /// and read there. The pasteboard is not emptied first: its count of changes says that Copy wrote to it.
     func testCopyOfASelectedWord() {
-        UIPasteboard.general.items = []
         let app = launch(["-autoinput", "kommen", "-autoshortcut", "examples"])
         let row = firstRow(app)
         XCTAssertTrue(row.text.waitForExistence(timeout: 10))
-        row.text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 10)).press(forDuration: 1.0)
+        // The first word of the sentence, pressed in its middle. A press selects the word without the marks around it.
+        let first = String(row.sentence.prefix { $0 != " " })
+        let word = first.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        XCTAssertFalse(word.isEmpty, "the sentence begins with a word: \(row.sentence)")
+        let width = (first as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .body)]).width
+        let changes = UIPasteboard.general.changeCount
+        row.text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: width / 2, dy: 10)).press(forDuration: 1.0)
         let copy = app.menuItems["Copy"]
         XCTAssertTrue(copy.waitForExistence(timeout: 5), "the system's menu comes up with Copy")
         copy.tap()
         XCTAssertTrue(app.menuItems["Copy"].waitForNonExistence(timeout: 5), "the menu goes")
+        XCTAssertNotEqual(UIPasteboard.general.changeCount, changes, "Copy wrote to the pasteboard")
         XCTAssertEqual(UIPasteboard.general.numberOfItems, 1, "one item on the pasteboard")
         XCTAssertTrue(UIPasteboard.general.hasStrings, "and it is text")
+        // Into the emptied word field, by the system's own Paste.
+        app.buttons["Clear text"].tap()
+        let field = app.textFields["wordField"]
+        field.press(forDuration: 1.0)
+        let paste = app.menuItems["Paste"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "the field offers Paste")
+        paste.tap()
+        XCTAssertEqual(field.value as? String, word, "the word that was selected")
     }
 
     /// How to ask for the removal of a quotation stands on "Licences and sources", with both ways to write.
