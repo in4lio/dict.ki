@@ -51,6 +51,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   -automodel <choice>   select a model before start
 ///   -autotest             run the self-test and write Documents/selftest.txt
 ///   -autooffline          as if the phone had no network: a download says that it waits (NetworkWatch)
+///   -autodownloading <model:percent> in the simulator only, where no model downloads: show the model as downloading
+///                         at that percent ("gemma4_e4b:37"), to see its row and the line under the question field
 ///   -autoinput <text>     look a word up
 ///   -autotype             with -autoinput: type the text letter by letter and put the keyboard down after the
 ///                         search, as a learner would, for a screen recording
@@ -167,6 +169,20 @@ enum Automation {
         let args = ProcessInfo.processInfo.arguments
         if let text = value("-autospeak") {
             // Nothing on the Mac can hear the phone or the simulator, so the check is what the synthesizer reports.
+        #if targetEnvironment(simulator)
+        // `-autodownloading <model:percent>`: the simulator downloads no model, so a download under way can only be
+        // shown there. The status is set again whenever a check of the models writes its own over it.
+        if let parts = value("-autodownloading")?.split(separator: ":"), parts.count == 2,
+           let choice = ModelChoice(rawValue: String(parts[0])), let percent = Double(parts[1]) {
+            let shown = ModelStatus.downloading(percent / 100)
+            Task { @MainActor in
+                while true {
+                    if model.statuses[choice] != shown { model.statuses[choice] = shown }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
+        }
+        #endif
             let url = URL.documentsDirectory.appending(path: "speak.txt")
             var lines: [String] = []
             var readings = 1
