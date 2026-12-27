@@ -2,12 +2,12 @@
 """What changed between two builds of the dictionary, row by row, and whether each change was decided.
 
     /usr/bin/python3 -I dict-build/release_ledger.py changes --old OLD.sqlite --old-sources OLD.zip \\
-        --new NEW.sqlite --new-sources NEW.zip [--rulings FILE]... [--out LEDGER.txt]
+        --new NEW.sqlite --new-sources NEW.zip [--rulings FILE]... [--meta KEY]... [--out LEDGER.txt]
     /usr/bin/python3 -I dict-build/release_ledger.py same BUILD_A BUILD_B
 
 `changes` reads two databases, their sources archives (or, of a build not yet packed, its sources folder), the
-removal lists (removed.tsv, not-examples.tsv), the private lists of references and the rulings of a reviewer. It
-lists
+removal lists (removed.tsv, not-examples.tsv, not-government.tsv), the private lists of references and the rulings
+of a reviewer. It lists
 
   1. every sentence that is gone, with the removal decided for it;
   2. every sentence that is new, with what the card shows of it and what the reviewer checked;
@@ -22,17 +22,45 @@ lists
 A change that no list and no ruling covers is marked OPEN, and the exit status is 1 while one is left. The ledger
 quotes sentences and references: keep it with the private lists.
 
+What it takes as decided, and no more:
+
+  - An entry that is gone is decided by its row in suppressed-entries.tsv, and by nothing else; every other
+    difference of the entries is open. Its rows in the other tables follow it.
+  - A table that only one of the databases has is open. A value of `meta` that differs is open unless it follows
+    the build by its nature (built_at, release, sources_url, counts) or `--meta KEY` names it: the ledger prints
+    what was named.
+  - A new sentence is decided by a ruling `entered` whose `card` is the SHA-256 of what the new database and its
+    index show of it (card_digest: the German text, the translations, the flag, and of the index the Wiktionaries,
+    the sense, the reference and the ending). A record of a reading that names another card, or none, decides
+    nothing: what was read is not what is shown. A ruling `changed` or `reference` is bound to the new card in the
+    same way, and it names its entry and its section.
+  - A ruling whose reason says that it is not decided ("NOT DECIDED", "UNDECIDED", "TO BE DECIDED") decides nothing,
+    whatever its name.
+  - A preposition example is a sentence under a pattern at its place among the rows that show the two: the index
+    writes one record for each government row, in the order of the rows, and a record is found by that place
+    (government_records). An index that does not answer the rows one for one is open.
+  - Every sentence the new database shows has its record in the new index and every record its sentence, in every
+    entry, whether the entry changed or not.
+  - A reference is compared for the sentence with the same full SHA-256 in both databases. A reference found by
+    hand for this sentence explains a change of the reference and its ending, and so does a correction by hand of
+    the very reference the old index shows (reference-fixes.tsv is keyed by the reference it replaces); no other
+    change of the record is explained so.
+  - Government rows are compared one by one: two rows with the same pattern and the same example are two rows. A
+    row that is gone is decided by its row in not-government.tsv (the pattern, or this sentence under it), or as
+    its sentence is.
+
 A rulings file is a TSV whose columns include sha256, entry_id, section, ruling and reason. `sha256` is the full
 SHA-256 of the German text the row is about, `entry_id` the entry or `-` for every entry, `section` one of x
 (examples), xp (expressions), gv (government examples) or `-`. The rulings the ledger takes as a decision:
 
-  gone        restored, left-out, removed, not-example, merged, displaced
-  new         entered
-  changed     changed
-  reference   reference        (the sentence whose reference changed)
+  gone        restored, left-out, removed, not-example, merged, displaced, repaired
+  new         entered          (with the card)
+  changed     changed          (with the card)
+  reference   reference        (the sentence whose reference changed, with the card)
   other form  representation   (the text that was found, in the entry where it was found)
 
-Rows with another ruling are a reviewer's notes and decide nothing here.
+Rows with another ruling are a reviewer's notes and decide nothing here. The column `card` holds the SHA-256 of the
+card a ruling `entered`, `changed` or `reference` was read on.
 
 `same` compares two builds of the same sources, each a folder written by build_dict.py --release and packed by
 sources_release.py. The schema and every table must be equal, `meta` in everything but built_at, inputs.json in
@@ -56,17 +84,21 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # trusted sibling modules under python -I
 from build_dict import _REQUEST, _TRANSLATION_REQUEST, own_translation   # noqa: E402
-from sources_index import (CHUNKS, file_sha256, read_recovered_references, read_reference_fixes,   # noqa: E402
-                           readonly, sentence_hash)
+from sources_index import (CHUNKS, clean_reference, file_sha256, read_not_government,   # noqa: E402
+                           read_recovered_references, read_reference_fixes, read_suppressed, readonly, sentence_hash)
 
 csv.field_size_limit(10 ** 7)
 SECTIONS = {'x': ('example', 'de', ('en', 'ru', 'ai')),
             'xp': ('expression', 'de', ('en', 'ru', 'kind', 'ai'))}
 GOVERNMENT = ('pattern', 'example_de', 'example_ru', 'example_en', 'ai')
-DECIDES = {'gone': {'restored', 'left-out', 'removed', 'not-example', 'merged', 'displaced'}, 'new': {'entered'},
+DECIDES = {'gone': {'restored', 'left-out', 'removed', 'not-example', 'merged', 'displaced', 'repaired'},
+           'new': {'entered'},
            'changed': {'changed'}, 'reference': {'reference'}, 'other': {'representation'}}
 PUBLIC_LISTS = (('ai/examples.tsv', 'de'), ('ai/expressions.tsv', 'de'), ('ai/government.tsv', 'example_de'))
 STATISTICS = 'sqlite_stat1'     # the planner's counts: they follow the rows
+SEARCH = 'fuzzy'                # the index of misspelt words, and the tables SQLite keeps behind it (fuzzy_…)
+META_FOLLOWS = ('built_at', 'release', 'sources_url', 'counts')    # values that follow the build by their nature
+UNDECIDED = re.compile(r'\b(?:NOT DECIDED|UNDECIDED|TO BE DECIDED)\b', re.I)
 OPEN = 'OPEN'
 
 
@@ -108,13 +140,63 @@ class Build:
         for raw in index_parts(archive):
             for i, record in json.loads(raw)['e'].items():
                 self.index[int(i)] = record
+        self.paired = {}        # entry -> the records of its government rows, or the error that there are none
 
-    def item(self, entry, section, text):
-        """What the index says of a sentence: its record among the entry's examples or government examples."""
+    def government_records(self, entry):
+        """The record of the index for each government row of the entry, in the order of the rows; ValueError when
+        the index does not answer the rows one for one."""
+        if entry not in self.paired:
+            try:
+                self.paired[entry] = government_records([(r[1], r[2]) for r in self.government.get(entry, ())],
+                                                        self.index.get(entry, {}).get('gv'))
+            except ValueError as error:
+                self.paired[entry] = error
+        if isinstance(self.paired[entry], ValueError):
+            raise self.paired[entry]
+        return self.paired[entry]
+
+    def item(self, entry, section, text, pattern=None, nth=1):
+        """What the index says of a sentence: its record among the entry's examples, or the record of the `nth`
+        government row of the entry that shows the sentence under the pattern. An index that does not answer the
+        government rows says nothing of them."""
         if section == 'xp':     # an expression has no record of its own: the index only links it to an entry
             return {}
+        if section == 'gv':
+            try:
+                records = self.government_records(entry)
+            except ValueError:
+                return {}
+            rows = self.government.get(entry, ())
+            met = [record for row, record in zip(rows, records) if (row[1], row[2]) == (pattern, text)]
+            return met[nth - 1] if 0 < nth <= len(met) else {}
         h = sentence_hash(text)[:16]
         return next((x for x in self.index.get(entry, {}).get(section, ()) if x.get('h') == h), {})
+
+
+def government_records(rows, records):
+    """The record of the index for each government row of an entry: `rows` are (pattern, example or None) in the
+    order of the table, `records` the list the index holds for the entry. The index writes one record for each row,
+    in that order, with the pattern and, where the row has an example, the first 16 digits of its SHA-256. So a
+    preposition example has one identity everywhere: its sentence, its pattern and its place among the rows of the
+    entry that show the two. A sentence may stand under two patterns, each with its own sense and source, and its
+    record is never found by the sentence alone. ValueError when the index does not answer the rows one for one."""
+    records = list(records or ())
+    if len(records) != len(rows):
+        raise ValueError('%d records of the index for %d government rows' % (len(records), len(rows)))
+    for n, ((pattern, text), record) in enumerate(zip(rows, records), 1):
+        if record.get('pt') != pattern or record.get('h') != (sentence_hash(text)[:16] if text else None):
+            raise ValueError('record %d of the index is of another pattern or another sentence than row %d' % (n, n))
+    return records
+
+
+def card_digest(build, entry, section, text, fields, nth=1):
+    """The SHA-256 of what a build shows of a sentence: its text, the other fields of its row (the translations, the
+    flag; for a government example its pattern first) and what the index says of it. A record of a reading names it,
+    so that the reading holds for this card and for no later one. `nth` tells two government rows of an entry that
+    show the same sentence under the same pattern."""
+    item = build.item(entry, section, text, fields[0] if section == 'gv' else None, nth) if text else {}
+    shown = [section, text] + list(fields) + [item.get(k) for k in ('f', 'g', 'r', 'end')]
+    return hashlib.sha256(json.dumps(shown, ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
 def index_parts(archive):
@@ -146,25 +228,62 @@ class Decisions:
                         for n, r in read_tsv(HERE / 'removed.tsv')}
         self.not_examples = {(r['lemma'], r['pos'], r['sha256']): 'not-examples.tsv:%d %s' % (n, r['note'])
                              for n, r in read_tsv(HERE / 'not-examples.tsv')}
+        read_not_government()       # the list is well formed, or this stops
+        # A row of that list leaves out a pattern (its column `sentence` is "-") or one sentence under a pattern.
+        self.not_government = {(r['lemma'], r['pos'], r['pattern'], r['sentence']):
+                               'not-government.tsv:%d %s' % (n, r['note'])
+                               for n, r in read_tsv(HERE / 'not-government.tsv')}
         self.rulings = collections.defaultdict(list)
+        self.undecided = collections.defaultdict(list)
         self.texts = {}     # the text of a sentence a ruling removes, where the file gives it: full SHA-256 -> text
         for path in rulings:
             for n, r in read_tsv(path):
                 if not re.fullmatch('[0-9a-f]{64}', r.get('sha256') or '') or not (r.get('ruling') or '').strip():
                     raise ValueError('%s:%d: expected a full SHA-256 and a ruling' % (path, n))
                 note = '%s:%d %s: %s' % (Path(path).name, n, r['ruling'], r.get('reason') or '')
-                self.rulings[r['sha256']].append((r.get('entry_id') or '-', r.get('section') or '-', r['ruling'], note))
+                if UNDECIDED.search(r.get('reason') or ''):
+                    # A row that says of itself that nothing is decided: kept as a note, never as a decision.
+                    self.undecided[r['sha256']].append((r.get('entry_id') or '-', r.get('section') or '-', note))
+                    continue
+                self.rulings[r['sha256']].append((r.get('entry_id') or '-', r.get('section') or '-', r['ruling'], note,
+                                                  (r.get('card') or '').strip('-')))
                 if r['ruling'] == 'removed' and sentence_hash(r.get('de') or '') == r['sha256']:
                     self.texts[r['sha256']] = (r['de'], note)
         self.used = set()
 
     def ruling(self, kind, text, entry, section):
         h = sentence_hash(text)
-        for e, s, ruling, note in self.rulings.get(h, ()):
+        for e, s, ruling, note, _ in self.rulings.get(h, ()):
             if ruling in DECIDES[kind] and e in ('-', str(entry)) and s in ('-', section):
                 self.used.add((h, e, s, ruling))
                 return note
         return None
+
+    def read_on(self, kind, text, entry, section, card):
+        """(the ruling of this kind that was read on this card, None); (None, why not) else. `kind` is 'new',
+        'changed' or 'reference'. A reading is of one sentence of one entry, so a row for every entry or every
+        section is none, and a reading of another card is none: what was read is not what is shown."""
+        h = sentence_hash(text)
+        rows = [(e, s, ruling, note, read) for e, s, ruling, note, read in self.rulings.get(h, ())
+                if ruling in DECIDES[kind] and e == str(entry) and s == section]
+        for e, s, ruling, note, read in rows:
+            if read == card:
+                self.used.add((h, e, s, ruling))
+                return note, None
+        if rows:
+            self.used.update((h, e, s, ruling) for e, s, ruling, _, _ in rows)
+            return None, 'it was read on another card (%s): %s' % (
+                ', '.join(sorted({read[:16] or 'none named' for _, _, _, _, read in rows})), rows[0][3])
+        return None, 'no record of a reading' if kind == 'new' else 'no ruling `%s` for this sentence of this entry' % (
+            sorted(DECIDES[kind])[0])
+
+    def entered(self, text, entry, section, card):
+        """The record of the reading of a new sentence on this card: see read_on."""
+        return self.read_on('new', text, entry, section, card)
+
+    def not_decided(self, text, entry, section):
+        return [note for e, s, note in self.undecided.get(sentence_hash(text), ())
+                if e in ('-', str(entry)) and s in ('-', section)]
 
     def gone(self, text, entry, lemma, pos, section):
         h = sentence_hash(text)
@@ -173,7 +292,7 @@ class Decisions:
 
     def notes(self, text, entry, section):
         """Every ruling about the sentence, the ones that decide nothing here too."""
-        return [note for e, s, _, note in self.rulings.get(sentence_hash(text), ())
+        return [note for e, s, _, note, _ in self.rulings.get(sentence_hash(text), ())
                 if e in ('-', str(entry)) and s in ('-', section)]
 
 
@@ -219,16 +338,22 @@ def other_forms(taken, new_db, lists=True):
         for g in grams(ws, 3):
             by_gram[g].append(text)
 
+    def number(value):
+        # A place is printed: it holds nothing but the name of a table and whole numbers.
+        if type(value) is not int:
+            raise ValueError('a row of the database names its entry or its place with something that is no number')
+        return value
+
     def places():
         with closing(readonly(new_db)) as db:
             for i, o, t in db.execute('SELECT entry_id, ord, de FROM example'):
-                yield 'example %d #%d' % (i, o), i, 'x', t
+                yield 'example %d #%d' % (number(i), number(o)), i, 'x', t
             for i, o, t in db.execute('SELECT entry_id, ord, de FROM expression'):
-                yield 'expression %d #%d' % (i, o), i, 'xp', t
+                yield 'expression %d #%d' % (number(i), number(o)), i, 'xp', t
             for i, o, t in db.execute('SELECT entry_id, ord, example_de FROM government WHERE example_de IS NOT NULL'):
-                yield 'government %d #%d' % (i, o), i, 'gv', t
-            for i, t, pos in db.execute('SELECT id, lemma, pos FROM entry'):
-                yield 'headword %d (%s)' % (i, pos), i, '-', t
+                yield 'government %d #%d' % (number(i), number(o)), i, 'gv', t
+            for i, t in db.execute('SELECT id, lemma FROM entry'):
+                yield 'headword %d' % number(i), i, '-', t
         if lists:
             for name, column in PUBLIC_LISTS:
                 if (HERE / name).is_file():
@@ -264,6 +389,25 @@ def table_digest(db, table):
     return n, digest.hexdigest()
 
 
+def content_digest(db_path, parts):
+    """The SHA-256 of what a build holds, whatever the moment it was built: the schema, every table (of `meta`
+    everything but built_at) and the parts of its index, {name: SHA-256}. Two builds from the same inputs have the
+    same one; `same` compares them piece by piece and says where they differ."""
+    digest = hashlib.sha256()
+    with closing(readonly(db_path)) as db:
+        for row in db.execute('SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name'):
+            digest.update(repr(row).encode('utf-8'))
+        for table in tables(db):
+            if table == 'meta':
+                rows = db.execute("SELECT key, value FROM meta WHERE key != 'built_at' ORDER BY key").fetchall()
+                digest.update(('meta %r' % (rows,)).encode('utf-8'))
+            else:
+                digest.update(('%s %d %s' % ((table,) + table_digest(db, table))).encode('utf-8'))
+    for name in sorted(parts):
+        digest.update(('%s %s' % (name, parts[name])).encode('utf-8'))
+    return digest.hexdigest()
+
+
 def differing(a_path, b_path, table):
     """How many rows of a table one database has and the other has not, both ways."""
     with closing(sqlite3.connect('file:%s?mode=ro' % a_path, uri=True)) as db:
@@ -273,6 +417,34 @@ def differing(a_path, b_path, table):
         two = db.execute('SELECT count(*) FROM (SELECT * FROM other."%s" EXCEPT SELECT * FROM main."%s")'
                          % (table, table)).fetchone()[0]
     return one, two
+
+
+def differing_but(a_path, b_path, table, ids):
+    """How many rows differ, both ways, when the rows of the entries `ids` are left aside; None for a table that
+    has no column naming its entry."""
+    with closing(sqlite3.connect('file:%s?mode=ro' % a_path, uri=True)) as db:
+        names = columns(db, table)
+        key = 'id' if table == 'entry' else 'entry_id' if 'entry_id' in names else None
+        if key is None:
+            return None
+        db.execute('ATTACH DATABASE ? AS other', ('file:%s?mode=ro' % b_path,))
+        aside = ' WHERE %s NOT IN (%s)' % (key, ', '.join(str(int(i)) for i in ids)) if ids else ''
+        return tuple(db.execute('SELECT count(*) FROM (SELECT * FROM %s."%s"%s EXCEPT SELECT * FROM %s."%s")'
+                                % (one, table, aside, two, table)).fetchone()[0]
+                     for one, two in (('main', 'other'), ('other', 'main')))
+
+
+def search_words(a_path, b_path, ids):
+    """(words of the search index only in the first database that are no form of the entries `ids` alone, words
+    only in the second): both empty when the index differs by nothing but the forms of the entries left out."""
+    with closing(sqlite3.connect('file:%s?mode=ro' % a_path, uri=True)) as db:
+        db.execute('ATTACH DATABASE ? AS other', ('file:%s?mode=ro' % b_path,))
+        gone = {r[0] for r in db.execute('SELECT norm FROM main.fuzzy EXCEPT SELECT norm FROM other.fuzzy')}
+        came = {r[0] for r in db.execute('SELECT norm FROM other.fuzzy EXCEPT SELECT norm FROM main.fuzzy')}
+        theirs = {r[0] for r in db.execute('SELECT norm FROM main.form WHERE entry_id IN (%s)'
+                                           % ', '.join(str(int(i)) for i in ids))} if ids else set()
+        kept = {r[0] for r in db.execute('SELECT norm FROM other.form')} if gone else set()
+    return sorted(n for n in gone if n not in theirs or n in kept), sorted(came)
 
 
 def compare_tables(a_path, b_path, skip=()):
@@ -336,10 +508,28 @@ def changes(args):
     line('     sources %s, SHA-256 %s' % (args.new_sources, archive_sha256(args.new_sources)))
     line('rulings: %s' % (', '.join(str(p) for p in args.rulings or ()) or 'none'))
     line()
-    if old.entries != new.entries:
-        ids = sorted(i for i in set(old.entries) | set(new.entries) if old.entries.get(i) != new.entries.get(i))
+    for key in args.meta or ():
+        line('meta.%s: a change of it is approved on the command line' % key)
+    line()
+    # An entry that is gone and that suppressed-entries.tsv names keeps its number free: nothing else moves.
+    read_suppressed()       # the list is well formed, or this stops
+    listed = {(r['sha256'], r['pos']): 'suppressed-entries.tsv:%d %s' % (n, r['reason'])
+              for n, r in read_tsv(HERE / 'suppressed-entries.tsv')}
+    left_out = {i: listed[sentence_hash(old.entries[i][0]), old.entries[i][1]]
+                for i in set(old.entries) - set(new.entries)
+                if (sentence_hash(old.entries[i][0]), old.entries[i][1]) in listed}
+    line('## 0. Entries')
+    line()
+    ids = sorted(i for i in set(old.entries) | set(new.entries)
+                 if old.entries.get(i) != new.entries.get(i) and i not in left_out)
+    if ids:
         line('ENTRIES DIFFER: %d ids, first %s: %s' % (len(ids), ids[:10], mark('entries', 'the ids differ')))
-        line()
+    for i in sorted(left_out):
+        line('- %s is left out; its number stays free and no other number moves\n      -> %s'
+             % (where(old, i), left_out[i]))
+    line('  entries: %d and %d; left out with an approval: %d; every other number names the same headword: %s'
+         % (len(old.entries), len(new.entries), len(left_out), 'yes' if not ids else 'NO'))
+    line()
     entries = sorted(set(old.entries) & set(new.entries))
     taken = {}      # text -> decision, of what a list or a ruling takes down for good
 
@@ -361,15 +551,19 @@ def changes(args):
                     moved.append((section, entry, text, fields[0], b[text][0]))
             for text, fields in b.items():
                 if text not in a:
-                    why = decided.ruling('new', text, entry, section)
-                    came.append((section, entry, fields[0], text, fields[1:], why))
+                    why, problem = decided.entered(text, entry, section,
+                                                   card_digest(new, entry, section, text, fields[1:]))
+                    came.append((section, entry, fields[0], text, fields[1:], why, problem))
+        for entry in sorted(left_out):      # the rows of an entry that is left out go with it
+            for text, fields in old.rows[section].get(entry, {}).items():
+                gone.append((section, entry, fields[0], text, fields[1:], left_out[entry]))
 
     line('## 1. Sentences that are gone: %d' % len(gone))
     line()
     by_decision = collections.Counter()
     for section, entry, ordinal, text, fields, why in gone:
-        kind = why.split(':')[0] if why and why.startswith(('removed.tsv', 'not-examples.tsv')) else \
-            (why.split(' ')[1].rstrip(':') if why else OPEN)
+        by_list = why and why.startswith(('removed.tsv', 'not-examples.tsv', 'suppressed-entries.tsv'))
+        kind = why.split(':')[0] if by_list else (why.split(' ')[1].rstrip(':') if why else OPEN)
         by_decision[section, kind] += 1
         if why and (why.startswith('removed.tsv') or ' removed: ' in why):
             taken[text] = why
@@ -382,21 +576,22 @@ def changes(args):
     for h, (text, note) in decided.texts.items():      # removed before any database showed it
         if text not in taken:
             taken[text] = note
-            decided.used.update((h, e, s, r) for e, s, r, _ in decided.rulings[h] if r == 'removed')
+            decided.used.update((h, e, s, r) for e, s, r, _, _ in decided.rulings[h] if r == 'removed')
     line()
 
     line('## 2. Sentences that are new: %d' % len(came))
     line()
-    for section, entry, ordinal, text, fields, why in came:
+    for section, entry, ordinal, text, fields, why, problem in came:
         line('- %s %s #%d  %s' % (section, where(new, entry), ordinal, sentence_hash(text)))
         line(card(new, entry, section, text, fields))
+        line('      card %s' % card_digest(new, entry, section, text, fields))
         checks = [headword(entry, text)]
         if _REQUEST.search(text) or any(isinstance(v, str) and _TRANSLATION_REQUEST.search(v) for v in fields):
             checks.append(mark('new', 'a request of an editor at %s %d #%d' % (section, entry, ordinal)))
         if section == 'x' and not new.item(entry, 'x', text):
             checks.append(mark('new', 'no record in the index for x %d #%d' % (entry, ordinal)))
         line('      checks: %s' % '; '.join(checks))
-        line('      -> %s' % (why or mark('new', '%s %d #%d' % (section, entry, ordinal))))
+        line('      -> %s' % (why or '%s: %s' % (mark('new', '%s %d #%d' % (section, entry, ordinal)), problem)))
     line()
 
     line('## 3. Sentences that stayed at another place, all other fields equal: %d' % len(moved))
@@ -412,19 +607,35 @@ def changes(args):
         diff = [(n, a, b) for n, a, b in zip(names, was, now) if a != b and n != 'ord']
         # Wiktionary's request for a translation, taken out of the translation: nothing else of it changes.
         request = all(n == 'en' and isinstance(a, str) and own_translation(a) == b for n, a, b in diff)
-        why = 'the old translation was, or held, the request of an editor: it is taken out' if request else \
-            decided.ruling('changed', text, entry, section)
+        digest = card_digest(new, entry, section, text, now[1:])
+        why, problem = ('the old translation was, or held, the request of an editor: it is taken out', None) \
+            if request else decided.read_on('changed', text, entry, section, digest)
         counts['changed', 'request' if request else 'ruling' if why else OPEN] += 1
         line('- %s %s #%d%s  %s' % (section, where(new, entry), was[0], '' if was[0] == now[0] else ' -> #%d' % now[0],
                                    sentence_hash(text)))
         line('      de: %s' % text)
         for n, a, b in diff:
             line('      %s: %s\n       -> %s' % (n, show(a), show(b)))
-        line('      -> %s' % (why or mark('changed', '%s %d #%d' % (section, entry, was[0]))))
+        line('      card %s' % digest)
+        line('      -> %s' % (why or '%s: %s' % (mark('changed', '%s %d #%d' % (section, entry, was[0])), problem)))
     line()
 
     # 5: government
     line('## 5. Government rows that changed')
+    line()
+    # The index answers the government rows of an entry one for one, in both builds: a card is read from the record
+    # of its own row.
+    for build, name in ((old, 'old'), (new, 'new')):
+        unpaired = []
+        for entry in sorted(set(build.government) | {i for i, r in build.index.items() if r.get('gv')}):
+            try:
+                build.government_records(entry)
+            except ValueError:
+                unpaired.append(entry)
+        line('  the %s index answers the government rows of each entry one for one: %s' % (
+            name, 'yes' if not unpaired else 'NO, %d entries, first %s: %s' % (
+                len(unpaired), unpaired[:10], mark('government', 'the %s index and the rows of %d entries'
+                                                   % (name, len(unpaired))))))
     line()
     n_gov = 0
     for entry in entries:
@@ -434,32 +645,53 @@ def changes(args):
         n_gov += 1
         lemma, pos = new.entries[entry]
         line('- %s' % where(new, entry))
-        before = {(r[1], r[2]): r for r in a}
-        after = {(r[1], r[2]): r for r in b}
+        def one_by_one(rows):
+            # Two rows with the same pattern and example are two rows: the second is told from the first.
+            met, found = collections.Counter(), {}
+            for r in rows:
+                met[r[1], r[2]] += 1
+                found[r[1], r[2], met[r[1], r[2]]] = r
+            return found
+
+        before, after = one_by_one(a), one_by_one(b)
         for key, r in before.items():
             if key in after:
                 if r[3:] != after[key][3:]:
-                    why = decided.ruling('changed', r[2] or r[1], entry, 'gv')
-                    line('      changed #%d %s | %s: %s -> %s: %s' % (
-                        r[0], r[1], show(r[2]), r[3:], after[key][3:],
-                        why or mark('government', '%d #%d' % (entry, r[0]))))
+                    now = after[key]
+                    digest = card_digest(new, entry, 'gv', now[2], (now[1],) + tuple(now[3:]), key[2])
+                    why, problem = decided.read_on('changed', r[2], entry, 'gv', digest) if r[2] else \
+                        (None, 'a row without an example')
+                    line('      changed #%d %s | %s: %s -> %s | card %s\n        -> %s' % (
+                        r[0], r[1], show(r[2]), r[3:], now[3:], digest,
+                        why or '%s: %s' % (mark('government', '%d #%d' % (entry, r[0])), problem)))
                 elif r[0] != after[key][0]:
                     line('      moved #%d -> #%d %s | %s' % (r[0], after[key][0], r[1], show(r[2])))
                 continue
-            why = decided.gone(r[2], entry, lemma, pos, 'gv') if r[2] else None
+            # A pattern that is not the word's goes with its row, whatever sentence it showed; a sentence that
+            # does not show its pattern goes from that row; any other row goes as its sentence does.
+            why = decided.not_government.get((lemma, pos, r[1], '-')) \
+                or (r[2] and decided.not_government.get((lemma, pos, r[1], sentence_hash(r[2])))) \
+                or (decided.gone(r[2], entry, lemma, pos, 'gv') if r[2] else None)
             if why and (why.startswith('removed.tsv') or ' removed: ' in why):
                 taken[r[2]] = why
             line('      gone #%d %s | %s\n        -> %s' % (r[0], r[1], show(r[2]),
                                                            why or mark('government', 'gone %d #%d' % (entry, r[0]))))
         for key, r in after.items():
             if key not in before:
-                why = decided.ruling('new', r[2], entry, 'gv') if r[2] else \
-                    'the pattern alone: its example is gone' if any(k[0] == key[0] for k in before) else None
-                item = new.item(entry, 'gv', r[2]) if r[2] else {}
-                line('      new  #%d %s | %s | ru: %s | en: %s | ai: %s%s\n        -> %s' % (
+                digest = card_digest(new, entry, 'gv', r[2], (r[1],) + tuple(r[3:]), key[2])
+                why, problem = decided.entered(r[2], entry, 'gv', digest) if r[2] else \
+                    ('the pattern alone: its example is gone', None) if any(k[0] == key[0] for k in before) \
+                    else (None, 'no decision')
+                item = new.item(entry, 'gv', r[2], r[1], key[2]) if r[2] else {}
+                line('      new  #%d %s | %s | ru: %s | en: %s | ai: %s%s%s\n        -> %s' % (
                     r[0], r[1], show(r[2]), show(r[3]), show(r[4]), show(r[5]),
                     ''.join(' | %s: %s' % (k, item[k]) for k in ('f', 'g', 'r', 'end') if k in item),
-                    why or mark('government', 'new %d #%d' % (entry, r[0]))))
+                    ' | card %s' % digest if r[2] else '',
+                    why or '%s: %s' % (mark('government', 'new %d #%d' % (entry, r[0])), problem)))
+    for entry in sorted(left_out):
+        for r in old.government.get(entry, []):
+            line('- %s\n      gone #%d %s | %s\n        -> %s' % (where(old, entry), r[0], r[1], show(r[2]),
+                                                                  left_out[entry]))
     line()
     line('  entries whose government rows changed: %d' % n_gov)
     line()
@@ -470,37 +702,93 @@ def changes(args):
     n_ref = collections.Counter()
     for entry in entries:
         a, b = old.index.get(entry, {}), new.index.get(entry, {})
-        if a == b:
-            continue
         for key in ('w', 'p', 'pg'):
             if a.get(key) != b.get(key):
                 n_ref['pages'] += 1
                 line('- %s  %s: %s -> %s: %s' % (where(new, entry), key, a.get(key), b.get(key),
                                                 mark('index', 'the pages of %d' % entry)))
         for section in ('x', 'gv'):
-            before = {x['h']: x for x in a.get(section, ()) if 'h' in x}
-            texts = {sentence_hash(t)[:16]: t for t in new.rows['x'].get(entry, {})} if section == 'x' else \
-                {sentence_hash(r[2])[:16]: r[2] for r in new.government.get(entry, []) if r[2]}
-            for x in b.get(section, ()):
-                y = before.get(x.get('h'))
-                if y is None or x == y or ('pt' in x and {k: v for k, v in x.items() if k != 'pt'}
-                                           == {k: v for k, v in y.items() if k != 'pt'}):
+            # The index names a sentence by 16 digits of its SHA-256, and a government example by its pattern too:
+            # one sentence may show two patterns, and each row has its record. The names the database gives and
+            # the names the index holds are walked together, in every entry: a sentence without its record and a
+            # record without its sentence are open, whether the entry changed or not. Then a record is compared
+            # with the record of the same sentence, by its full SHA-256 in both databases.
+            def name(x):
+                return x['h'], (x.get('pt') or '') if section == 'gv' else ''
+
+            def by_name(build):
+                found = collections.defaultdict(list)
+                if section == 'x':
+                    for t, fields in build.rows['x'].get(entry, {}).items():
+                        found[sentence_hash(t)[:16], ''].append((t, fields[1:]))
+                else:
+                    for r in build.government.get(entry, []):
+                        if r[2]:
+                            found[sentence_hash(r[2])[:16], r[1] or ''].append((r[2], (r[1],) + tuple(r[3:])))
+                return found
+
+            def by_record(records):
+                found = collections.defaultdict(list)
+                for x in records.get(section, ()):
+                    if 'h' in x:
+                        found[name(x)].append(x)
+                return found
+
+            now, after = by_name(new), by_record(b)
+            if not now and not after:
+                continue
+            answered = []
+            for key in sorted(set(now) | set(after)):
+                rows, records = now.get(key, []), after.get(key, [])
+                if len({t for t, _ in rows}) != 1 or len(records) != len(rows):
+                    n_ref[OPEN] += 1
+                    line('- %s %s  %s: %s' % (section, where(new, entry), key[0], mark(
+                        'index', '%s %d %s: %d records of the index for %d sentences in %d rows of the entry' % (
+                            section, entry, key[0], len(records), len({t for t, _ in rows}), len(rows)))))
+                else:
+                    answered.append(key)
+            if a.get(section) == b.get(section):
+                continue
+            was, before = by_name(old), by_record(a)
+            for key in answered:
+                records, x = after[key], after[key][0]
+                text, fields = now[key][0]
+                if {t for t, _ in was.get(key, ())} != {text}:
+                    continue        # not a sentence that stayed: it is new, and sections 1, 2 and 5 have it
+                if len(before.get(key, ())) != len(was[key]):
+                    n_ref[OPEN] += 1
+                    line('- %s %s  %s: %s' % (section, where(new, entry), x['h'], mark(
+                        'index', '%s %d %s: the first index has %d records for the %d rows of this sentence' % (
+                            section, entry, x['h'], len(before.get(key, ())), len(was[key])))))
                     continue
-                text = texts[x['h']]
+                y = before[key][0]
+                if records == before[key]:
+                    continue
                 h = sentence_hash(text)
                 diff = sorted(k for k in set(x) | set(y) if x.get(k) != y.get(k))
-                if recovered.get(h) and x.get('r') == recovered[h]:
+                reference_only = set(diff) <= {'r', 'end', 'ej'}
+                # reference-fixes.tsv is keyed by the reference it replaces: the correction explains this change
+                # when that reference is the one the old index shows, as it stands or as it is cleaned today.
+                replaced = {hashlib.sha256(r.encode('utf-8')).hexdigest()
+                            for r in (y.get('r'), clean_reference(y.get('r') or '')) if r}
+                corrected = [fixes[k] for k in sorted(replaced) if k in fixes]
+                digest, problem = None, None
+                if reference_only and recovered.get(h) and x.get('r') == recovered[h]:
                     why = 'recovered-references.tsv: found by hand for this sentence'
-                elif x.get('r') in fixed and set(diff) <= {'r', 'end', 'ej'}:
-                    why = 'reference-fixes.tsv: the reference as corrected by hand'
+                elif reference_only and corrected and x.get('r') == corrected[0]:
+                    why = 'reference-fixes.tsv: the reference the old index shows, as corrected by hand'
                 else:
-                    why = decided.ruling('reference', text, entry, section)
+                    digest = card_digest(new, entry, section, text, fields)
+                    why, problem = decided.read_on('reference', text, entry, section, digest)
                 n_ref[OPEN if not why else 'recovered' if why.startswith('recovered') else
                       'fixed' if why.startswith('reference-fixes') else 'ruling'] += 1
                 line('- %s %s  %s  %s' % (section, where(new, entry), h, text[:100]))
                 for k in diff:
                     line('      %s: %s\n       -> %s' % (k, show(y.get(k)), show(x.get(k))))
-                line('      -> %s' % (why or mark('index', '%s %d %s' % (section, entry, h[:16]))))
+                if digest:
+                    line('      card %s' % digest)
+                line('      -> %s' % (why or '%s: %s' % (mark('index', '%s %d %s' % (section, entry, h[:16])),
+                                                        problem)))
         if a.get('xp') != b.get('xp'):
             texts = set(new.rows['xp'].get(entry, {}))
             for pair in b.get('xp', ()):
@@ -531,7 +819,9 @@ def changes(args):
         line('- %s  %s' % (sentence_hash(t)[:16], t))
         for place, entry, section, text, how in by_text.get(t, ()):
             why = decided.ruling('other', text, entry, section)
-            line('      %s: %s: %s\n        -> %s' % (place, how, text, why or mark('other forms', place)))
+            waits = '' if why else ''.join(' | says it is not decided: ' + n
+                                            for n in decided.not_decided(text, entry, section))
+            line('      %s: %s: %s\n        -> %s' % (place, how, text, why or mark('other forms', place) + waits))
         if t not in by_text:
             line('      nothing: no example, expression, government example or headword, and no row of a public list')
     line()
@@ -539,22 +829,42 @@ def changes(args):
     # 8: the other tables
     line('## 8. The other tables')
     line()
+    search_follows = None
     for name, verdict, na, nb in compare_tables(old.path, new.path,
                                                 skip=('example', 'expression', 'government', 'meta')):
-        if verdict == 'differs':
+        if verdict.startswith('only in'):
+            verdict += ': ' + mark('tables', '%s is %s database' % (name, verdict))
+        elif verdict == 'differs':
             one, two = differing(old.path, new.path, name)
             verdict = 'differs: %d rows only in the old, %d only in the new' % (one, two)
-            if name != STATISTICS:
+            rest = differing_but(old.path, new.path, name, sorted(left_out)) if left_out else None
+            if name == STATISTICS:
+                verdict += ' (the planner\'s counts: they follow the rows)'
+            elif name == SEARCH or name.startswith(SEARCH + '_'):
+                # The words of the search index are the forms; behind it SQLite keeps its own tables, which follow.
+                if search_follows is None:
+                    search_follows = search_words(old.path, new.path, sorted(left_out))
+                if search_follows == ([], []) and left_out:
+                    verdict += ': the forms of the %d entries left out, and nothing else' % len(left_out)
+                else:
+                    verdict += ': %d words gone that other entries have or that are not theirs, %d new: %s' % (
+                        len(search_follows[0]), len(search_follows[1]), mark('tables', name))
+            elif rest == (0, 0):
+                verdict += ': the rows of the %d entries left out, and nothing else' % len(left_out)
+            else:
                 verdict += ': ' + mark('tables', name)
         line('  %-16s %s%s' % (name, verdict, '' if na is None else ' (%d rows, %d rows)' % (na, nb)))
     line()
     line('  meta:')
     for key in sorted(set(old.meta) | set(new.meta)):
         if old.meta.get(key) != new.meta.get(key):
-            line('    %s:\n      %s\n   -> %s' % (key, show(old.meta.get(key)), show(new.meta.get(key))))
+            follows = key in META_FOLLOWS or key in (args.meta or ())
+            line('    %s:%s\n      %s\n   -> %s' % (
+                key, ' follows the build' if key in META_FOLLOWS else ' approved on the command line' if follows
+                else ' ' + mark('meta', key), show(old.meta.get(key)), show(new.meta.get(key))))
     line()
 
-    unused = sorted((h, e, s, r) for h, rows in decided.rulings.items() for e, s, r, _ in rows
+    unused = sorted((h, e, s, r) for h, rows in decided.rulings.items() for e, s, r, _, _ in rows
                     if any(r in kinds for kinds in DECIDES.values()) and (h, e, s, r) not in decided.used)
     line('## Summary')
     line()
@@ -638,6 +948,8 @@ def main():
     for name in ('--old', '--old-sources', '--new', '--new-sources'):
         p.add_argument(name, required=True, type=Path)
     p.add_argument('--rulings', action='append', type=Path)
+    p.add_argument('--meta', action='append', metavar='KEY',
+                   help='a key of meta whose change is approved; printed at the head of the ledger')
     p.add_argument('--out', type=Path)
     p = modes.add_parser('same')
     p.add_argument('builds', nargs=2, type=Path)

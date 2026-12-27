@@ -10,7 +10,7 @@ import csv, functools, glob, hashlib, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from build_dict import SOURCES, clean, english_example, norm_de, read_jsonl_gz
-from sources_index import names_a_source, read_quotations, read_wikitext_citations, sentence_hash
+from sources_index import names_a_source, read_quotations, read_removed, read_wikitext_citations, sentence_hash
 
 CYR = re.compile('[а-яёА-ЯЁ]')
 PATTERN = re.compile(r'^(?:[a-zäöüß]+ \+ (?:Akkusativ|Dativ|Genitiv)|\+ (?:Akkusativ|Dativ|Genitiv)|\+ Dativ \+ Akkusativ|zu \+ Infinitiv)$')
@@ -121,15 +121,19 @@ def write_tsv(name, header, rows):
 def write_sentences(name, header, rows):
     keys = quotation_keys()
     column = header.index('example_de' if name == 'government' else 'de')
-    public, quotes = [], []
+    public, quotes, down = [], [], read_removed()
     for row in rows:
+        # A sentence that removed.tsv takes down for another reason than its rights keeps no public row.
+        if sentence_hash(row[column]) in down and not is_quotation(row[column], keys):
+            continue
         target = quotes if is_quotation(row[column], keys) else public
         target.append(row)
     write_tsv(name + '.tsv', header, public)
     private = name + '-quotes.tsv'
     if quotes or os.path.exists(os.path.join(HERE, private)):
         write_tsv(private, header, quotes)
-    print('%s: %d public, %d quotations' % (name, len(public), len(quotes)))
+    print('%s: %d public, %d quotations, %d taken down and left out' % (
+        name, len(public), len(quotes), len(rows) - len(public) - len(quotes)))
 
 
 def main(work, status):

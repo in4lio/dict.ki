@@ -1,0 +1,7 @@
+lemma	pos	pattern	sentence	date	note
+fehlen	verb	an + Akkusativ	-	2026-12-27	read 2026-12-27: "es fehlt an etwas" takes the dative; the German Wiktionary names the accusative, and the row showed a sentence of the dative under it
+einpeitschen	verb	auf + Akkusativ	d3a522c71ec716894a568793f8864bc5f67c7f4073e9c5a083423971e1588291	2026-12-27	read 2026-12-27: the sentence holds the preposition in another use and does not show the pattern; found when it took a freed place
+bewerben	verb	bei + Dativ	11ae8c4b5b94872373d4ed613a82757fdf64f89085ec65c826b4ce02ddd10cab	2026-12-27	read 2026-12-27: the sentence shows the verb without the preposition of the pattern; found when it took a freed place
+bewerben	verb	um + Akkusativ	11ae8c4b5b94872373d4ed613a82757fdf64f89085ec65c826b4ce02ddd10cab	2026-12-27	read 2026-12-27: the sentence shows the verb without the preposition of the pattern; found when it took a freed place
+übersetzen	verb	über + Akkusativ	b4e3c0a6d54b5d444913452009b3978c7ad1ad892c44f8a13d18705f5b907d64	2026-12-27	read 2026-12-27: the word of the preposition is the separated prefix of the verb in the sentence, which does not show the pattern; found when it took a freed place
+übersetzen	verb	über + Akkusativ	88047baeff0b719ad22f47ad858e8d8b1c6d3de1e179c95a5c6e862f63f519a9	2026-12-27	read 2026-12-27: the word of the preposition is the separated prefix of the verb in the sentence, which does not show the pattern; found when it took a freed place
