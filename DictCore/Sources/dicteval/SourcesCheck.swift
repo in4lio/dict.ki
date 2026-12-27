@@ -60,6 +60,32 @@ enum SourcesCheck {
         expect(removed?.examples.first?.removed == true && removed?.government.first?.removed == true
                && removed?.examples.first?.opening == nil, "a removed sentence keeps its hash alone")
 
+        // The short meaning of the list. Invented meanings, built so that each rule decides one of them.
+        let tail = " und so weiter und so fort bis zum Ende des langen Satzes"
+        let cuts: [(String, String, String)] = [
+            ("a meaning of 80 characters is whole", String(repeating: "wort ", count: 15) + "worte", String(repeating: "wort ", count: 15) + "worte"),
+            ("a longer one ends after a whole word", String(repeating: "wort ", count: 17), String(repeating: "wort ", count: 11) + "wort…"),
+            ("or after a whole definition that keeps half", "eine recht lange erste Bedeutung des Wortes; die zweite Bedeutung, die zu lang für die Zeile wird",
+             "eine recht lange erste Bedeutung des Wortes…"),
+            ("a bracket that closes near is shown to its end", "ein Wort mit einer Erklärung in der Mitte des Satzes (hier steht sie nun)" + tail,
+             "ein Wort mit einer Erklärung in der Mitte des Satzes (hier steht sie nun)…"),
+            ("before a bracket that closes far", "ein Wort mit einer Erklärung in der Mitte des Satzes (die aber viel zu lang wird" + tail + ") und mehr",
+             "ein Wort mit einer Erklärung in der Mitte des Satzes…"),
+            ("a bracket inside a bracket closes with it", "ein Wort mit einer Erklärung in der Mitte (hier [und da] steht sie nun)" + tail,
+             "ein Wort mit einer Erklärung in der Mitte (hier [und da] steht sie nun)…"),
+            ("a meaning that begins with a long bracket keeps it", "(eine Erklärung, die vor dem Wort steht und sehr lang wird, weil sie alles sagen will) Wort" + tail,
+             "(eine Erklärung, die vor dem Wort steht und sehr lang wird, weil sie alles sagen will)…"),
+            ("a bracket that never closes is cut as any text", "(eine Erklärung, die vor dem Wort steht und sehr lang wird, weil sie alles sagen will und nie endet",
+             "(eine Erklärung, die vor dem Wort steht und sehr lang wird…"),
+            ("a closing mark alone opens nothing", "a) ein Wort mit einer Erklärung in der Mitte des Satzes, die zu lang wird" + tail,
+             "a) ein Wort mit einer Erklärung in der Mitte des Satzes, die…"),
+        ]
+        for (what, meaning, short) in cuts {
+            expect(Meaning.short(meaning) == short, "a short meaning: \(what)" + (Meaning.short(meaning) == short ? "" : " (\(Meaning.short(meaning)))"))
+        }
+        expect(Meaning.short("  kurz ") == "kurz" && !Meaning.leavesOpen("a (b) c) [d]") && Meaning.leavesOpen("a (b [c)"),
+               "a short meaning: blanks around it go, and an open bracket is seen")
+
         let refused: [(String, [String: Any])] = [
             ("the Wiktionaries of a sentence not in a list", ["x": [sentence.merging(["f": "de"]) { $1 }]]),
             ("a Wiktionary without its pages", ["x": [sentence.merging(["f": ["en"]]) { $1 }]]),
@@ -193,7 +219,7 @@ enum SourcesCheck {
         let dict = dictionary("dict.sqlite")
         let good = sources("good.sqlite", of: dict)
         let whole = check(good, dict)
-        expect(whole.count == 8 && whole.allSatisfy(\.ok), "a small dictionary and its sources pass the whole check"
+        expect(whole.count == 9 && whole.allSatisfy(\.ok), "a small dictionary and its sources pass the whole check"
                + (whole.first { !$0.ok }.map { ": " + $0.what } ?? ""))
         let reader = open(good, dict), entry = (try? DictionaryDB(path: dict))?.entry(id: 1)
         let unknown = reader.map { reader in (try? reader.record(entryID: 4) == nil) ?? false } ?? false
@@ -338,8 +364,8 @@ enum SourcesCheck {
             return
         }
         var pending: [Int64: (lemma: Data, pos: Data)] = [:]
-        // The entry whose translation an expression of the same words shows (`linked_entries`): one with a translation
-        // before one without, then the more frequent, then the first.
+        // The entry the build links an expression of the same words to (`linked_entries`): among the entries of that
+        // lemma, one with a translation before one without, then the more frequent, then the first.
         var best: [Data: (untranslated: Bool, rank: Int64, id: Int64)] = [:]
         var examples: [Int64: [Data]] = [:], expressions: [Int64: [Data]] = [:]
         var government: [Int64: [(pattern: Data, text: Data, model: Bool)]] = [:]
@@ -378,6 +404,9 @@ enum SourcesCheck {
 
         var problems = Problems()
         var seen = (examples: 0, government: 0)
+        // The meanings as the list shows them: how many are cut, and how many of those get a bracket nothing closes.
+        var senses = (all: 0, cut: 0, opened: 0, storedOpen: 0, longest: 0)
+        var firstOpened = ""
         for index in 0..<info.chunkCount {
             let name = String(format: "%03d.json", index)
             let records: [Int64: SourceRecord]
@@ -403,6 +432,18 @@ enum SourcesCheck {
                     }
                 }
                 seen.examples += texts.count
+                for (n, item) in (record.examples + record.government).enumerated() {
+                    guard let sense = item.sense else { continue }
+                    let short = Meaning.short(sense)
+                    senses.all += 1
+                    senses.cut += short == sense ? 0 : 1
+                    senses.longest = max(senses.longest, short.count)
+                    guard Meaning.leavesOpen(short) else { continue }
+                    if Meaning.leavesOpen(sense) { senses.storedOpen += 1 } else {
+                        senses.opened += 1
+                        if firstOpened.isEmpty { firstOpened = " (first: \(place), sentence \(n + 1))" }
+                    }
+                }
                 let rows = government[id] ?? []
                 if rows.count != record.government.count {
                     problems.add(.government, "\(place): \(record.government.count) rows of prepositions, the dictionary has \(rows.count)")
@@ -419,11 +460,13 @@ enum SourcesCheck {
                     }
                 }
                 seen.government += rows.count
-                // Every expression whose words are an entry with a translation links to it, in their order.
+                // Every expression whose words are the lemma of an entry with a translation links to the entry that
+                // rule chooses, in their order. This holds the links to the build's choice of an entry. It does not
+                // say where the translation beside an expression on the card comes from.
                 let wanted = (expressions[id] ?? []).compactMap { text in linked[text].map { (text, $0) } }
                 if wanted.count != record.expressions.count
                     || !zip(wanted, record.expressions).allSatisfy({ same($1.text, $0.0) && $1.entryID == $0.1 }) {
-                    problems.add(.expressions, "\(place): expressions not linked to the entries whose translations they show")
+                    problems.add(.expressions, "\(place): expressions not linked to the entries of the same words that the build chooses")
                 }
             }
         }
@@ -436,7 +479,9 @@ enum SourcesCheck {
         expect(problems.none(.examples), "the examples are the dictionary's, by order, hash and opening: \(seen.examples)" + problems.first(.examples))
         expect(problems.none(.government), "the rows of prepositions and cases are the dictionary's, by order, pattern, hash and who wrote them: \(seen.government)"
                + problems.first(.government))
-        expect(problems.none(.expressions), "the expressions link to the entries whose translations they show" + problems.first(.expressions))
+        expect(problems.none(.expressions), "the expressions link to the entries of the same words that the build chooses" + problems.first(.expressions))
+        expect(senses.opened == 0, "no meaning is cut inside a bracket that closes: \(senses.all) meanings, \(senses.cut) shown short, the longest "
+               + "\(senses.longest) characters, \(senses.storedOpen) whose bracket the index itself cut" + firstOpened)
         expect((entryCount, seen.examples, seen.government) == (info.entries, info.examples, info.government),
                "the counts are the manifest's: \(info.entries) entries, \(info.examples) examples, \(info.government) rows of prepositions")
     }

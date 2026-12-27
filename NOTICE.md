@@ -30,17 +30,21 @@ such as `https://de.wiktionary.org/wiki/Arbeit`. Some forms and spellings come f
 history of each page lists its authors. The built dictionary is an adaptation of those works and is shared under
 CC BY-SA 4.0. A shorter attribution is stored inside the database (table `meta`).
 
-Many examples are quotations from books, newspapers and other works that Wiktionary's contributors cited with their
-source. Rights to the quoted works remain with their holders. Each card in the app has a button "Sources".
-It opens a screen that names the Wiktionary pages the entry is made of and, for every example, where it comes from:
-the Wiktionary, the sense it illustrates and the reference of a quotation, where the Wiktionary data has one. Some
-quotations have no reference in that data, and the screen then says that it has none. The screen reads a file inside
-the app and needs no network. The same index is published with the database (`dict-sources-<release>.zip`, built by
-`dict-build/build_dict.py` and `dict-build/sources_release.py`).
+Many examples are quotations from books, newspapers and other works cited by Wiktionary contributors. Rights in these
+quotations remain with their respective rights holders.
+
+The Sources view on each dictionary card lists the Wiktionary pages used for the entry. For usage examples, it
+identifies the contributing Wiktionary and the relevant sense, together with recovered bibliographic references where
+available. Some examples have incomplete or missing source information. Expressions may link to another dictionary
+entry and do not have individual bibliographic references.
+
+The app includes the sources index for offline use. The same index is published alongside the corresponding
+dictionary database as `dict-sources-<release>.zip`.
 
 To ask for the removal of a quotation, write to the address in the project's
-[legal notice](https://mobiusprompt.com/dict.ki/impressum.html) or open an issue in this repository. What happens then
-is written down in `dict-build/README.md`, under "Takedown". The app says the same on Settings, "Licences and sources".
+[legal notice](https://mobiusprompt.com/dict.ki/impressum.html) or open a public issue in this repository. What
+happens then is written down in `dict-build/README.md`, under "Takedown". The app says the same on Settings,
+"Licences and sources".
 
 Wiktionary is a trademark of the Wikimedia Foundation. dict.ki is not affiliated with or endorsed by the Wikimedia
 Foundation.

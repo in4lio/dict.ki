@@ -82,6 +82,75 @@ public struct SourceRecord: Sendable, Hashable {
     public let expressions: [Expression]
 }
 
+/// The meaning an example stands under, as the list of sources shows it: short. The whole definition is a tap away,
+/// on the Wiktionary page, and four grey lines of it stood between a sentence and its neighbours.
+public enum Meaning {
+    /// A meaning up to this long is shown whole: about three lines of the footnote with the Wiktionary's name before it.
+    public static let whole = 80
+    /// Where a longer meaning is cut: about two of those lines.
+    public static let longest = 60
+    /// The mark that closes what each bracket opens.
+    private static let closing: [Character: Character] = ["(": ")", "[": "]"]
+
+    /// The text whole when it is short. A longer one ends after its last whole word within the limit, or after its
+    /// last whole definition there when that keeps at least half. A cut never falls inside a bracket that closes
+    /// later: the text runs on to the closing mark when that is near, and ends before the bracket otherwise.
+    public static func short(_ meaning: String) -> String {
+        let text = meaning.trimmingCharacters(in: .whitespaces)
+        guard text.count > whole else { return text }
+        // One character more: a word that ends exactly at the limit is whole.
+        var kept = text.prefix(longest + 1)
+        kept = kept.lastIndex(of: " ").map { kept[..<$0] } ?? kept.prefix(longest)
+        if let stop = kept.lastIndex(of: ";"), kept[..<stop].count >= longest / 2 { kept = kept[..<stop] }
+        if let open = unclosed(kept) {
+            let close = end(ofBracketAt: open, in: text)
+            let before = trimmed(text[..<open])
+            if let close, text[...close].count <= whole {
+                kept = text[...close]
+            } else if !before.isEmpty {
+                kept = before
+            } else if let close {
+                // The meaning begins with the bracket: nothing stands before it, so it is shown to its end.
+                kept = text[...close]
+            }
+        }
+        kept = trimmed(kept)
+        return kept.endIndex == text.endIndex ? text : kept + "…"
+    }
+
+    /// A meaning is shown with a bracket that nothing closes.
+    public static func leavesOpen(_ text: String) -> Bool { unclosed(text[...]) != nil }
+
+    /// The first bracket of the text that is still open at its end.
+    private static func unclosed(_ text: Substring) -> String.Index? {
+        var open: [(at: String.Index, close: Character)] = []
+        for index in text.indices {
+            if let close = closing[text[index]] { open.append((index, close)) } else if text[index] == open.last?.close { open.removeLast() }
+        }
+        return open.first?.at
+    }
+
+    /// Where the bracket that opens at `start` closes, with every bracket inside it closed too.
+    private static func end(ofBracketAt start: String.Index, in text: String) -> String.Index? {
+        var open: [Character] = []
+        for index in text[start...].indices {
+            if let close = closing[text[index]] {
+                open.append(close)
+            } else if text[index] == open.last {
+                open.removeLast()
+                if open.isEmpty { return index }
+            }
+        }
+        return nil
+    }
+
+    private static func trimmed(_ text: Substring) -> Substring {
+        var text = text
+        while let last = text.last, " ,;:–—-([/…".contains(last) { text = text.dropLast() }
+        return text
+    }
+}
+
 /// Which row of the dictionary a row on screen shows: the entry, the section, and the row's place in the dictionary's
 /// own order, from 0. The sources index lists the rows in that order, so this finds a row's sources whatever the
 /// screen did with the row since.

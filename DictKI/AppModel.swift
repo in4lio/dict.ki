@@ -43,6 +43,9 @@ struct DictRow: Identifiable, Hashable {
     /// Which row of the dictionary this is, for "Sources". It is set when the row is made and stays with it: a
     /// translation that arrives later, or another order of the rows on screen, does not change it.
     var source: SourceRow?
+    /// The language the row was made in. Its translation and the mark of a model beside it stay that language's
+    /// when the app's language changes, and "Sources" says of the translation what the row shows.
+    var madeIn: ExplainLang?
 }
 
 /// A word the learner keeps. The entry's number can change when the dictionary is rebuilt, so the word itself is
@@ -197,15 +200,16 @@ final class AppModel {
         favorites = d.data(forKey: "favorites").flatMap { try? JSONDecoder().decode([Favorite].self, from: $0) } ?? []
         if let url = Bundle.main.url(forResource: "dict", withExtension: "sqlite") {
             do { engine = DictEngine(db: try DictionaryDB(path: url.path)) } catch { loadError = "\(error)" }
-            // The list used to correct typos in short words takes a moment to load; do it now, off the main thread,
-            // so the first mistyped word does not wait for it.
-            if let db = engine?.db { Task.detached(priority: .utility) { _ = db.frequentNorms() } }
             // The sources of another dictionary, or a file that does not read, stay closed: credits of another release
-            // must not be shown. `-autonosources` leaves the file closed, to see the app without it.
+            // must not be shown. `-autonosources` leaves the file closed, to see the app without it. They are opened
+            // before the preload below starts: opening asks the dictionary, and would wait for the preload's long read.
             if let db = engine?.db, let file = Bundle.main.url(forResource: "dict-sources", withExtension: "sqlite"),
                !ProcessInfo.processInfo.arguments.contains("-autonosources") {
                 do { sources = try SourcesDB(path: file.path, dictionary: db, dictionaryPath: url.path) } catch { print(error) }
             }
+            // The list used to correct typos in short words takes a moment to load; do it now, off the main thread,
+            // so the first mistyped word does not wait for it.
+            if let db = engine?.db { Task.detached(priority: .utility) { _ = db.frequentNorms() } }
         } else {
             loadError = "В приложении нет файла словаря dict.sqlite"
         }
@@ -213,11 +217,19 @@ final class AppModel {
 
     func t(_ ru: String, _ en: String) -> String { lang == .ru ? ru : en }
 
-    /// Opens the sheet "Sources" for an entry, at one of its rows when a row is given. Without the file of sources
-    /// there is nothing to show, and nothing opens.
-    func showSources(of entryID: Int64, at row: SourceRow? = nil) {
+    /// Opens the sheet "Sources" for an entry, at one of its rows when a row is given, with the language that row
+    /// of the feed was made in. Without the file of sources there is nothing to show, and nothing opens.
+    func showSources(of entryID: Int64, at row: SourceRow? = nil, in lang: ExplainLang? = nil) {
         guard sources != nil else { return }
-        sourcesShown = SourcesTarget(entryID: entryID, row: row)
+        sourcesShown = SourcesTarget(entryID: entryID, row: row, lang: lang)
+    }
+
+    /// The row of the feed that shows a row of the dictionary, the newest when the feed has it more than once.
+    func feedRow(of source: SourceRow) -> DictRow? {
+        for block in blocks.reversed() {
+            if case .dictionary(_, let rows) = block.kind, let row = rows.first(where: { $0.source == source }) { return row }
+        }
+        return nil
     }
 
     // MARK: Models
@@ -1392,7 +1404,7 @@ final class AppModel {
             let sentence = row.exampleDe ?? ""
             return DictRow(label: row.pattern, value: sentence, translation: lang == .ru ? row.exampleRu : row.exampleEn, ai: row.ai != 0,
                            written: row.ai == 1, speak: !sentence.isEmpty,
-                           source: sentence.isEmpty ? nil : SourceRow(entryID: entry.id, section: .government, ordinal: ordinal))
+                           source: sentence.isEmpty ? nil : SourceRow(entryID: entry.id, section: .government, ordinal: ordinal), madeIn: lang)
         }
     }
 
@@ -1475,7 +1487,7 @@ final class AppModel {
             if ex.isEmpty { modelSection(kind, e); return }
             let rows = ex.enumerated().map { n, r in
                 DictRow(value: r.de, translation: r.translation(lang)?.text, ai: r.translation(lang)?.ai ?? false, speak: true,
-                        source: SourceRow(entryID: e.id, section: .example, ordinal: n))
+                        source: SourceRow(entryID: e.id, section: .example, ordinal: n), madeIn: lang)
             }
             let block = Block(kind: .dictionary(title: t("Примеры", "Examples"), rows: rows))
             blocks.append(block)
@@ -1497,7 +1509,7 @@ final class AppModel {
             if ex.isEmpty { modelSection(kind, e); return }
             let rows = ex.enumerated().map { n, r in
                 DictRow(value: r.de, translation: r.translation(lang)?.text, ai: r.translation(lang)?.ai ?? false, speak: true,
-                        source: SourceRow(entryID: e.id, section: .expression, ordinal: n))
+                        source: SourceRow(entryID: e.id, section: .expression, ordinal: n), madeIn: lang)
             }
             let block = Block(kind: .dictionary(title: t("Выражения", "Expressions"), rows: rows))
             blocks.append(block)

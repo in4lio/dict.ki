@@ -5,6 +5,9 @@ import SwiftUI
 struct SourcesTarget: Identifiable, Hashable {
     let entryID: Int64
     var row: SourceRow?
+    /// The language the row's block of the feed was made in. The block keeps its translations when the app's
+    /// language changes, so what the sheet says of a translation is said of that language's. nil: the app's own.
+    var lang: ExplainLang?
     var id: Self { self }
 }
 
@@ -33,10 +36,18 @@ private struct SourcesPage: View {
     @State private var content = Loaded.loading
     /// The page has been brought to its row. It is done once: a return from a deeper page leaves the place alone.
     @State private var placed = false
+    /// What the page goes to is laid out, and can be found from now on.
+    @State private var found = false
+    /// The height of the row the page goes to, and of the part of the page in sight under the navigation bar. A row
+    /// that fits there is brought to the middle. A taller one begins at the top: in the middle, its sentence was
+    /// out of sight above.
+    @State private var rowHeight: CGFloat?
+    @State private var sight: CGFloat?
     /// Where VoiceOver stands on the page: it is sent to the row the sheet was opened at.
     @AccessibilityFocusState private var spoken: SourceRow?
     /// A sheet that comes up takes VoiceOver to its first element by itself, which may happen after the row was laid
-    /// out and VoiceOver sent to it. So while the sheet settles, VoiceOver landing elsewhere is sent to the row again.
+    /// out and VoiceOver sent to it. So for a moment VoiceOver landing outside the rows is sent to the row again:
+    /// once, and not at all when the reader has gone on to another row.
     @State private var settling: (row: SourceRow, until: Date)?
     /// The name a section is found by when the page is brought to it.
     private static func block(_ section: SourceRow.Section) -> String { "sources." + section.rawValue }
@@ -63,15 +74,19 @@ private struct SourcesPage: View {
                     case .record(let record, let expressions):
                         sections(record, expressions: expressions, proxy: proxy)
                     case .missing:
-                        NoticeView(text: model.t("В этом выпуске словаря такой статьи нет.",
-                                                 "This release of the dictionary has no such entry."))
+                        NoticeView(text: model.t("Для этой статьи источников нет.", "No sources are available for this entry."))
                     case .failed:
-                        NoticeView(text: model.t("Не удалось прочитать источники этой статьи. Обычно помогает обновить или переустановить приложение.",
-                                                 "Couldn't read the sources of this entry. Updating or reinstalling the app usually restores them."))
+                        // No advice to reinstall: the trainer's progress lives in the app's folder.
+                        NoticeView(text: model.t("Не удалось загрузить источники этой статьи. Проверьте, нет ли обновления приложения.",
+                                                 "Couldn't load the sources for this entry. Check for an app update."))
                     }
                 }
                 .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { _, height in
+                sight = height
+                place(proxy)
             }
             .task { await load() }
         }
@@ -79,7 +94,13 @@ private struct SourcesPage: View {
             guard let waiting = settling else { return }
             guard Date() < waiting.until else { settling = nil; return }
             // On the next turn, when `spoken` says where VoiceOver has landed.
-            Task { @MainActor in if spoken != waiting.row { spoken = waiting.row } }
+            Task { @MainActor in
+                // On the row: the sheet's own move may still come. Anywhere else the waiting ends: what moves
+                // VoiceOver from now on is the reader, and a reader who went to another row is left there.
+                guard settling != nil, spoken != waiting.row else { return }
+                settling = nil
+                if spoken == nil { spoken = waiting.row }
+            }
         }
         .themedGround(theme)
         .navigationTitle(model.t("Источники", "Sources"))
@@ -93,7 +114,7 @@ private struct SourcesPage: View {
         guard case .loading = content else { return }
         guard let sources = model.sources, let db = model.engine?.db else { content = .failed; return }
         let id = target.entryID
-        let lang = model.lang
+        let lang = target.lang ?? model.lang
         let loaded = await Task.detached(priority: .userInitiated) { () -> Loaded in
             do {
                 // The record is shown only as the record of the entry on screen: `record(of:)` refuses another's.
@@ -122,25 +143,35 @@ private struct SourcesPage: View {
         }
     }
 
-    /// Where the page goes when it opens: to the row the sheet was opened at, in the middle of the screen, or to the
-    /// section `-autosourcesscroll <x | gv | xp>` names, at the top, to see it on a screenshot.
-    private func goal(_ marked: SourceRow?) -> (id: AnyHashable, anchor: UnitPoint)? {
-        if let section = Automation.value("-autosourcesscroll").flatMap(SourceRow.Section.init(rawValue:)) {
-            return (Self.block(section), .top)
-        }
-        return marked.map { ($0, .center) }
+    /// Where the page goes when it opens: to the row the sheet was opened at, or to the section
+    /// `-autosourcesscroll <x | gv | xp>` names, to see it on a screenshot.
+    private func goal(_ marked: SourceRow?) -> AnyHashable? {
+        if let section = Automation.value("-autosourcesscroll").flatMap(SourceRow.Section.init(rawValue:)) { return Self.block(section) }
+        return marked
     }
 
-    /// Every row and section says here that it is laid out. For the one the page goes to, this is the moment: it
-    /// can be found from now on, and there is nothing more to wait for.
-    private func arrived(_ id: AnyHashable?, goal: (id: AnyHashable, anchor: UnitPoint)?, _ proxy: ScrollViewProxy) {
-        guard !placed, let goal, id == goal.id else { return }
-        placed = true
-        proxy.scrollTo(goal.id, anchor: goal.anchor)
-        if let row = goal.id.base as? SourceRow {
-            spoken = row
-            settling = (row, Date().addingTimeInterval(1))
+    /// Every row and section says here that it is laid out. For the one the page goes to, it can be found from now on.
+    private func arrived(_ id: AnyHashable?, goal: AnyHashable?, _ proxy: ScrollViewProxy) {
+        guard !found, let goal, id == goal else { return }
+        found = true
+        place(proxy)
+    }
+
+    /// Brings the page to where it opens, as soon as that is laid out and, for a row, measured. A section goes to the
+    /// top. A row goes to the middle when it fits in sight, and begins at the top when it is taller.
+    private func place(_ proxy: ScrollViewProxy) {
+        guard !placed, found, case .record(let record, let expressions) = content,
+              let aim = goal(marked(record, expressions: expressions)) else { return }
+        guard let row = aim.base as? SourceRow else {
+            placed = true
+            proxy.scrollTo(aim, anchor: .top)
+            return
         }
+        guard let rowHeight, let sight else { return }
+        placed = true
+        proxy.scrollTo(aim, anchor: rowHeight <= sight ? .center : .top)
+        spoken = row
+        settling = (row, Date().addingTimeInterval(1))
     }
 
     // MARK: Sections
@@ -166,35 +197,39 @@ private struct SourcesPage: View {
             }
         }
 
-        let landed: (AnyHashable?) -> Void = { arrived($0, goal: goal, proxy) }
-        items(model.t("Примеры", "Examples"), Array(record.examples.enumerated()), of: .example, marked: marked, landed: landed)
+        let landing = Landing.Calls(spoken: $spoken, landed: { arrived($0, goal: goal, proxy) }, measured: { rowHeight = $0; place(proxy) })
+        items(model.t("Примеры", "Examples"), Array(record.examples.enumerated()), of: .example, marked: marked, landing: landing)
         // A pattern without a sentence has nothing to cite. The numbers stay those of the card's rows.
         items(model.t("Предлоги и падежи", "Prepositions and cases"), record.government.enumerated().filter(\.element.isListed),
-              of: .government, marked: marked, landed: landed)
+              of: .government, marked: marked, landing: landing)
 
         if !expressions.isEmpty {
             SourcesSection(title: model.t("Выражения", "Expressions")) {
                 if expressions.contains(where: { $0.entryID != nil }) {
-                    note(model.t("Откройте выражение, чтобы посмотреть его источники.", "Open an expression to see its sources."))
+                    note(model.t("Нажмите на выражение со стрелкой, чтобы посмотреть его источники.",
+                                 "Open an expression with a chevron to see its sources."))
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(expressions.enumerated()), id: \.offset) { n, expression in
                         let row = SourceRow(entryID: target.entryID, section: .expression, ordinal: n)
                         if n > 0 { Divider() }
-                        ExpressionLine(expression: expression, marked: row == marked)
-                            .modifier(Landing(row: row, spoken: $spoken, landed: landed))
+                        ExpressionLine(expression: expression, marked: row == marked, lang: target.lang)
+                            .modifier(Landing(row: row, marked: row == marked, calls: landing))
                     }
                 }
             }
             .id(Self.block(.expression))
-            .onAppear { landed(Self.block(.expression)) }
+            .onAppear { landing.landed(Self.block(.expression)) }
         }
 
         VStack(alignment: .leading, spacing: 8) {
             note(model.t("Для dict.ki отобраны и объединены статьи участников Викисловаря. Словарь распространяется по лицензии CC BY-SA 4.0.",
-                         "This dictionary selects and combines entries written by Wiktionary contributors. It is licensed under CC BY-SA 4.0."))
+                         "For dict.ki, we selected and combined entries written by Wiktionary contributors. The dictionary is licensed under CC BY-SA 4.0."))
             note(model.t("Часть примеров, переводов и пояснений подготовили языковые модели. Права на цитируемые произведения остаются у правообладателей.",
-                         "Language models wrote some examples, translations and notes. Rights to quoted works remain with their holders."))
+                         "Language models prepared some examples, translations and notes for the dictionary. Rights to quoted works remain with their respective holders."))
+            // The one place that tells of the way through the selection menu.
+            note(model.t("В карточке выделите слово в примере и выберите «Источники» в меню: список откроется на этом примере.",
+                         "In a card, select a word of an example and choose Sources in the menu: the list opens at that example."))
         }
         .padding(.horizontal, 12).padding(.top, 4)
     }
@@ -205,7 +240,7 @@ private struct SourcesPage: View {
 
     @ViewBuilder
     private func items(_ title: String, _ rows: [(offset: Int, element: SourceRecord.Item)], of section: SourceRow.Section,
-                       marked: SourceRow?, landed: @escaping (AnyHashable?) -> Void) -> some View {
+                       marked: SourceRow?, landing: Landing.Calls) -> some View {
         if !rows.isEmpty {
             SourcesSection(title: title) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -213,24 +248,36 @@ private struct SourcesPage: View {
                         let row = SourceRow(entryID: target.entryID, section: section, ordinal: n)
                         if n != rows.first?.offset { Divider() }
                         SourceItemView(number: n + 1, item: item, section: section, marked: row == marked)
-                            .modifier(Landing(row: row, spoken: $spoken, landed: landed))
+                            .modifier(Landing(row: row, marked: row == marked, calls: landing))
                     }
                 }
             }
             .id(Self.block(section))
-            .onAppear { landed(Self.block(section)) }
+            .onAppear { landing.landed(Self.block(section)) }
         }
     }
 }
 
-/// A row the page can be brought to and VoiceOver sent to: it has the row's name, and says when it is laid out.
+/// A row the page can be brought to and VoiceOver sent to: it has the row's name, and says when it is laid out. The
+/// row the sheet was opened at says how tall it is, too.
 private struct Landing: ViewModifier {
+    struct Calls {
+        let spoken: AccessibilityFocusState<SourceRow?>.Binding
+        let landed: (AnyHashable?) -> Void
+        let measured: (CGFloat) -> Void
+    }
+
     let row: SourceRow
-    let spoken: AccessibilityFocusState<SourceRow?>.Binding
-    let landed: (AnyHashable?) -> Void
+    let marked: Bool
+    let calls: Calls
 
     func body(content: Content) -> some View {
-        content.id(row).accessibilityFocused(spoken, equals: row).onAppear { landed(row) }
+        let named = content.id(row).accessibilityFocused(calls.spoken, equals: row).onAppear { calls.landed(row) }
+        if marked {
+            named.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { calls.measured($0) }
+        } else {
+            named
+        }
     }
 }
 
@@ -363,10 +410,12 @@ private struct ExpressionLine: View {
     @Environment(\.theme) private var theme
     let expression: ShownExpression
     let marked: Bool
+    /// The language of the page's own target, which a page one step deeper keeps.
+    let lang: ExplainLang?
 
     var body: some View {
         if let entryID = expression.entryID {
-            NavigationLink(value: SourcesTarget(entryID: entryID)) {
+            NavigationLink(value: SourcesTarget(entryID: entryID, lang: lang)) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(expression.text).multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
@@ -382,7 +431,7 @@ private struct ExpressionLine: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(expression.text).textSelection(.enabled)
                 // Every expression is taken from a page of the entry: the build has no other place to find one.
-                Text(model.t("Со страниц Викисловаря этой статьи", "From this entry's Wiktionary pages"))
+                Text(model.t("Со страниц Викисловаря, из которых составлена статья", "From the Wiktionary pages this entry is made of"))
                     .font(.footnote).foregroundStyle(theme.secondaryInk)
                 if expression.modelTranslation {
                     ModelLine(text: model.t("Перевод подготовлен языковой моделью", "Translation prepared by a language model"))
@@ -464,7 +513,11 @@ private struct SourceItemView: View {
         if item.removed {
             note(model.t("Удалено по просьбе правообладателя", "Removed at the request of the rights holder"))
         } else if item.model {
-            ModelLine(text: model.t("Написано языковой моделью", "Written by a language model"))
+            // A row of prepositions and cases that a model wrote is the model's whole: the builder takes its pattern
+            // and its sentence from the same line of the model's answer (dict-build/apply_ai_data.py).
+            ModelLine(text: section == .government
+                      ? model.t("Предлог, падеж и пример подобраны языковой моделью", "Preposition, case and example prepared by a language model")
+                      : model.t("Написано языковой моделью", "Written by a language model"))
         } else {
             // One place and one label for the source, also where there is none: a reader running down the list sees
             // at once which examples are quotations.
@@ -512,26 +565,6 @@ enum Quotation {
     }
 }
 
-/// The meaning an example stands under, as the sheet shows it: short. The whole definition is a tap away, on the
-/// page linked at the top, and four grey lines of it stood between a sentence and its neighbours.
-enum Meaning {
-    /// With "German Wiktionary · Meaning: " before it, about two lines of the footnote.
-    static let longest = 60
-
-    /// The text whole when it is short. A longer one ends after its last whole word within the limit, or after its
-    /// last whole definition there when that keeps at least half.
-    static func short(_ meaning: String, longest: Int = longest) -> String {
-        let text = meaning.trimmingCharacters(in: .whitespaces)
-        guard text.count > longest else { return text }
-        // One character more: a word that ends exactly at the limit is whole.
-        var kept = text.prefix(longest + 1)
-        kept = kept.lastIndex(of: " ").map { kept[..<$0] } ?? kept.prefix(longest)
-        if let stop = kept.lastIndex(of: ";"), kept[..<stop].count >= longest / 2 { kept = kept[..<stop] }
-        while let last = kept.last, " ,;:–—-([/…".contains(last) { kept = kept.dropLast() }
-        return kept + "…"
-    }
-}
-
 /// A row of the feed that the dictionary's sources know offers "Sources" to VoiceOver as an action of its own. For
 /// the eye the way is the selection menu of the row's German text (`MenuText`).
 struct SourcesRowAction: ViewModifier {
@@ -542,7 +575,7 @@ struct SourcesRowAction: ViewModifier {
         if let source = row.source, model.sources != nil {
             content
                 .accessibilityElement(children: .contain)
-                .accessibilityAction(named: model.t("Источники", "Sources")) { model.showSources(of: source.entryID, at: source) }
+                .accessibilityAction(named: model.t("Источники", "Sources")) { model.showSources(of: source.entryID, at: source, in: row.madeIn) }
         } else {
             content
         }

@@ -61,6 +61,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   -autopace <ms>        for a screen recording: wait this long between the steps of -autotraineranswers and
 ///                         before -autoask and -autoshortcut
 ///   -autoshortcut <kind>  then tap a shortcut (forms | examples | government | expressions)
+///   -autolangthen <lang>  after -autoshortcut: change the language, as the choice in Settings does, to see the blocks
+///                         of the feed keep the language they were made in
 ///   -autoask <question>   then ask a free question
 ///   -autodump             finally write what is on screen to Documents/autodump.txt
 ///   -autodownload <model> download an open model; progress goes to Documents/download.txt
@@ -167,8 +169,6 @@ enum Automation {
         }
         #endif
         let args = ProcessInfo.processInfo.arguments
-        if let text = value("-autospeak") {
-            // Nothing on the Mac can hear the phone or the simulator, so the check is what the synthesizer reports.
         #if targetEnvironment(simulator)
         // `-autodownloading <model:percent>`: the simulator downloads no model, so a download under way can only be
         // shown there. The status is set again whenever a check of the models writes its own over it.
@@ -183,6 +183,8 @@ enum Automation {
             }
         }
         #endif
+        if let text = value("-autospeak") {
+            // Nothing on the Mac can hear the phone or the simulator, so the check is what the synthesizer reports.
             let url = URL.documentsDirectory.appending(path: "speak.txt")
             var lines: [String] = []
             var readings = 1
@@ -281,6 +283,7 @@ enum Automation {
             model.shortcut(kind)
             await waitUntilIdle(model)
         }
+        if let raw = value("-autolangthen"), let lang = ExplainLang(rawValue: raw) { model.lang = lang }
         if let q = value("-autoask") {
             if case .chooser(let cs, let typed)? = model.blocks.last?.kind, let first = cs.first { model.choose(first, typed: typed) }
             model.question = q
@@ -300,7 +303,8 @@ enum Automation {
                 let section = parts.first.flatMap { SourceRow.Section(rawValue: String($0)) }
                 let number = parts.count == 2 ? Int(parts[1]) : nil
                 let row = section.flatMap { section in number.map { SourceRow(entryID: entry.id, section: section, ordinal: $0 - 1) } }
-                model.showSources(of: entry.id, at: row)
+                // As from the row of the feed, when the feed shows it: with the language that row was made in.
+                model.showSources(of: entry.id, at: row, in: row.flatMap { model.feedRow(of: $0) }?.madeIn)
             }
         }
         if let points = value("-autoscroll").flatMap(Double.init) {

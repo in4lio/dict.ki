@@ -433,7 +433,7 @@ struct RowsView: View {
         if let source = row.source, model.sources != nil {
             MenuText(text: row.value, tint: theme.tint,
                      item: .init(title: model.t("Источники", "Sources"), symbol: "text.book.closed") {
-                         model.showSources(of: source.entryID, at: source)
+                         model.showSources(of: source.entryID, at: source, in: row.madeIn)
                      })
         } else {
             Text(row.value).font(.body)
@@ -441,10 +441,10 @@ struct RowsView: View {
     }
 }
 
-/// The one way from a card to where its entry comes from: the sheet "Sources" lists the Wiktionary pages the entry is
-/// made of and the source of every quotation among its examples. The owner chose it over a list on the card
-/// (26 December 2026): the card stays readable. It is shown only when the app carries the sources of this very
-/// dictionary (`AppModel.sources`).
+/// The way from a card to where its entry comes from: the sheet "Sources" lists the Wiktionary pages the entry is
+/// made of and, for a quotation among its examples, the source where the Wiktionary data has one. The owner chose it
+/// over a list on the card (26 December 2026): the card stays readable. It is shown only when the app carries the
+/// sources of this very dictionary (`AppModel.sources`).
 struct SourcesLink: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
