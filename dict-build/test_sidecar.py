@@ -311,6 +311,16 @@ class SidecarTest(unittest.TestCase):
         h = sentence_hash(TEXT)
         (root / 'removed.tsv').write_text(removal % (h[:-1] + ('0' if h[-1] != '0' else '1')))
         self.cli(tool, '--check', built, '--db', db, error='shares its first 16 digits')
+        # A sentence taken down that is a headword and nothing else: no example, no expression and no example of
+        # a preposition has that text, and its entry is still in the database.
+        with closing(sqlite3.connect(db)) as con:
+            texts = [t for (t,) in con.execute('SELECT de FROM example UNION ALL SELECT de FROM expression UNION ALL '
+                                               'SELECT example_de FROM government WHERE example_de IS NOT NULL')]
+            self.assertEqual(con.execute("SELECT count(*) FROM entry WHERE lemma = 'warten'").fetchone(), (1,))
+        self.assertNotIn('warten', texts)
+        (root / 'removed.tsv').write_text(removal % sentence_hash('warten'))
+        self.cli(tool, '--check', built, '--db', db, error='is still in this build')
+        self.cli(tool, '--from', archive, '--db', db, '--out', built, error='is still in this build')
         # A removal of a sentence this database does not hold changes nothing.
         (root / 'removed.tsv').write_text(removal % sentence_hash('Ein anderer Satz.'))
         self.cli(tool, '--check', built, '--db', db)

@@ -124,10 +124,12 @@ def identity(manifest, manifest_sha, db_path, unpublished=False):
         raise ValueError('%s is not the database of release %s (dict-build/releases.tsv)' % (db_path, release))
     with closing(readonly(db_path)) as db:
         meta = dict(db.execute("SELECT key, value FROM meta WHERE key IN ('release', 'built_at')"))
-        # A removal that no redaction has reached yet: the list alone keeps this database from shipping.
+        # A removal that no redaction has reached yet: the list alone keeps this database from shipping. The
+        # headwords are read too: a sentence that is an entry of its own stands in none of the other three.
         check_removal_tails((t for (t,) in db.execute(
             'SELECT de FROM example UNION ALL SELECT de FROM expression UNION ALL '
-            'SELECT example_de FROM government WHERE example_de IS NOT NULL')), read_removed())
+            'SELECT example_de FROM government WHERE example_de IS NOT NULL UNION ALL '
+            'SELECT lemma FROM entry')), read_removed())
     # As the app reads it (DictionaryDB.release): only the first database lacks the key.
     named = meta['release'] if 'release' in meta else SHIPPED[0] if (release, digest) == SHIPPED else None
     if named != release:

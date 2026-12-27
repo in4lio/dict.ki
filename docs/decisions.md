@@ -107,8 +107,8 @@ to their histories, where the authors are listed, open the browser.
   The project archives only with that receipt, and holds the files it is about to copy to it: Xcode's own
   Product > Archive is refused, and so is an archive after a file of `DictKI/Resources` changed. `licenses.json`
   alone is outside the receipt: the script that archives generates it and checks it in the archived app. A receipt
-  can be used again while its inputs match: the files of the folder, the registers and the lists of the quotation
-  policy. It records a check and proves none: one written by hand would pass too, so an app for other people goes
+  can be used again while its inputs match: the files of the folder and the lists of `dict-build` that the gate
+  names. It records a check and proves none: one written by hand would pass too, so an app for other people goes
   out through the scripts.
 - A takedown reaches the app as a new release of the dictionary in an app update. A redaction changes the published
   index, not the database, so the checks refuse to ship a release that anything was taken down from. An app already

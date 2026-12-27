@@ -16,8 +16,8 @@
 # The first form requires:
 #   - nothing in DictKI/Resources but the dictionary, its sources, the built-in sets and the licence texts;
 #   - dict.sqlite to be the database of the newest release in dict-build/releases.tsv, and the lists of dict-build
-#     that say what is published, what was taken down and what the quotation policy counts (LISTS below) to be as
-#     committed;
+#     that say what is published, what was taken down, what the quotation policy counts and which entries are left
+#     out (LISTS below) to be as committed;
 #   - nothing taken down from that release: no approved redaction, no removed sentence still in the database;
 #   - the sources archive of the release, dict-build/out/dict-sources-<release>.zip, and the zip of its database,
 #     dict-build/out/dict.sqlite-<release>.zip, to be the files attached to the release dictionary-<release> on GitHub
@@ -54,10 +54,11 @@ sha() { shasum -a 256 "$1" | cut -d' ' -f1 }
 whole() { local text; text=$(cat -- "$1"; print -n x) && REPLY=${text%x} }
 # The newest release of the register: a release is named by its day, with ".2" and so on for a later one of that day.
 newest() { awk -F'\t' 'NR > 1 { print $1 }' dict-build/releases.tsv | sort -t. -k1,1 -k2,2n | tail -1 }
-# The lists of dict-build that decide what may ship: what is published, what was taken down, and what the quotation
-# policy reads besides. This line is the one place that names them. The first form requires each to be as committed,
-# the receipt holds one number for all of them, and its list of inputs lets the project's build phase read them.
-LISTS=(releases.tsv redactions.tsv removed.tsv quotations.tsv not-examples.tsv)
+# The lists of dict-build that decide what may ship: what is published, what was taken down, what the quotation
+# policy reads besides, and which entries are left out whole. This line is the one place that names them. The first
+# form requires each to be as committed, the receipt holds one number for all of them, and its list of inputs lets
+# the project's build phase read them.
+LISTS=(releases.tsv redactions.tsv removed.tsv quotations.tsv not-examples.tsv suppressed-entries.tsv)
 # Their names and SHA-256, as one number. It fails when a list is missing or cannot be read.
 registers() { shasum -a 256 dict-build/${^LISTS} | shasum -a 256 | cut -d' ' -f1 }
 DIGEST='[0-9a-f]{64}'

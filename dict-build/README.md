@@ -275,8 +275,9 @@ manifest and the whole index against the database (`check_sources`), and reads t
 input gives the same file. It refuses a file, a chunk or a manifest larger than the app reads.
 
 It also refuses a release that anything was taken down from: a redaction approved in `redactions.tsv`, a redacted
-archive, or a sentence of `removed.tsv` that the database still holds. A redaction changes the index and not the
-database, so a removal reaches the app as a new release.
+archive, or a sentence of `removed.tsv` that the database still holds, as an example, an expression, an example of
+a preposition or a headword. A redaction changes the index and not the database, so a removal reaches the app as a
+new release.
 
 `--check` holds a built file to the same rules without the archive. It proves what the file holds, not its bytes: a
 file with the same chunks written another way passes. `--attached` asks GitHub whether the release
@@ -289,8 +290,9 @@ zip is uploaded from a copy called `dict.sqlite.zip`. The request uses the publi
 `--unpublished` builds a file to try from an archive `releases.tsv` does not name yet, and every check refuses that
 file.
 
-Before an archive of the app, `scripts/check-app-resources.sh` requires the registers and the lists of the
-quotation policy (`quotations.tsv`, `not-examples.tsv`) to be as committed, the app's database to be of the newest
+Before an archive of the app, `scripts/check-app-resources.sh` requires the registers, the lists of the
+quotation policy (`quotations.tsv`, `not-examples.tsv`) and the list of the entries left out whole
+(`suppressed-entries.tsv`) to be as committed, the app's database to be of the newest
 release in `releases.tsv`, and the archive and the zip of the database to be attached
 to that release. Then it builds the file again from that archive and compares the SHA-256 of the whole file with the
 one in the app's resources: the file that ships is the one this script builds, byte for byte.
@@ -301,31 +303,57 @@ not committed. Without it, or with one of another dictionary, the app shows no "
 
 ### Moving the app to another release
 
-The app carries one release, the newest row of `releases.tsv`. A release is built into its own folder,
-`dict-build/out/<release>/` (the top of this file). From there to the app, in this order:
+The app carries one release, the newest row of `releases.tsv`. A release is built into a folder of its own under
+`dict-build/out/` (the top of this file), and a day can have more than one build: the folder named after the day
+may hold one that was turned down. So the folder of the accepted build is named by hand, and its database is held
+to the committed row of `releases.tsv` before anything of the app is replaced. In this order:
 
 ```zsh
-R=2026-12-27                      # the release, as meta.release and releases.tsv name it
+R=2026-12-27                 # the new release, as meta.release and releases.tsv name it
+NEW=dict-build/out/r12       # the folder of the accepted build, whatever it is called: dict.sqlite, dict-sources-$R.zip
+OLD=2026-12-11               # the release the app carries now
 OUT=dict-build/out
 RES=DictKI/Resources
+KEPT=$OUT/kept               # the databases the app carried before, one a release
+sha() { shasum -a 256 "$1" | cut -d' ' -f1 }
+# The database releases.tsv names for a release, as committed: a row of the working folder alone pins nothing.
+pinned() { git show HEAD:dict-build/releases.tsv | awk -F'\t' -v r="$1" 'NR > 1 && $1 == r { print $2 }' }
 ```
 
 1. Commit and push every list the release was built with: its row in `releases.tsv`, and `redactions.tsv`,
-   `removed.tsv`, `quotations.tsv` and `not-examples.tsv`. The gate takes them as the repository has them, all of them.
-2. Put the database into the app and the archive where the checks look for it, then build the app's file of sources.
-   The first line stops a database of another release:
+   `removed.tsv`, `quotations.tsv`, `not-examples.tsv` and `suppressed-entries.tsv`. The gate takes them as the
+   repository has them, all of them.
+2. Check the build, keep the old database, and only then replace the app's two files. Nothing in `DictKI/Resources`
+   changes before the database of `NEW` has proved to be the one the committed row names and the app's file of
+   sources has been built from its archive and checked, in a folder of this run alone. The database the app carried
+   so far goes to `dict-build/out/kept/` first, under its release: a takedown from that release needs it (below).
 
    ```zsh
-   [[ "$(sqlite3 -readonly "$OUT/$R/dict.sqlite" "SELECT value FROM meta WHERE key = 'release'")" == "$R" ]] &&
-     cp "$OUT/$R/dict.sqlite" "$RES/dict.sqlite" &&
-     cp "$OUT/$R/dict-sources-$R.zip" "$OUT/dict-sources-$R.zip" &&
-     /usr/bin/python3 -I dict-build/sources_sidecar.py --from "$OUT/dict-sources-$R.zip" \
-         --db "$RES/dict.sqlite" --out "$RES/dict-sources.sqlite" &&
+   (
+     set -euo pipefail
+     D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+     [[ -n "$(pinned "$R")" && "$(sha "$NEW/dict.sqlite")" == "$(pinned "$R")" ]] ||
+       { print -u2 "$NEW/dict.sqlite is not the database that releases.tsv, as committed, names for $R"; exit 1 }
+     /usr/bin/python3 -I dict-build/sources_sidecar.py --from "$NEW/dict-sources-$R.zip" \
+         --db "$NEW/dict.sqlite" --out "$D/dict-sources.sqlite"
+     /usr/bin/python3 -I dict-build/sources_sidecar.py --check "$D/dict-sources.sqlite" --db "$NEW/dict.sqlite"
+     if [[ -e "$RES/dict.sqlite" && ! -e "$KEPT/dict-$OLD.sqlite" ]]; then
+       [[ -n "$(pinned "$OLD")" && "$(sha "$RES/dict.sqlite")" == "$(pinned "$OLD")" ]] ||
+         { print -u2 "$RES/dict.sqlite is not the database of $OLD: name its release in OLD, or move it away by hand if it is of none"; exit 1 }
+       mkdir -p "$KEPT"
+       cp "$RES/dict.sqlite" "$KEPT/dict-$OLD.sqlite"
+     fi
+     cp "$NEW/dict-sources-$R.zip" "$OUT/dict-sources-$R.zip"
+     cp "$NEW/dict.sqlite" "$RES/dict.sqlite"
+     cp "$D/dict-sources.sqlite" "$RES/dict-sources.sqlite"
      /usr/bin/python3 -I dict-build/sources_sidecar.py --check "$RES/dict-sources.sqlite" --db "$RES/dict.sqlite"
+   )
    ```
 
    A build for one's own phone needs no more than this.
-3. Publish the release `dictionary-<release>` with both files. The database is zipped once, and that very zip is
+3. Publish the release `dictionary-<release>` with both files, after step 2 has passed and not before. The block
+   holds itself to that: it builds the app's file again from the two files it is about to publish and compares it
+   with the one in the app, so only what was checked goes out. The database is zipped once, and that very zip is
    kept as `dict.sqlite-<release>.zip`: it answers for the published file from then on, and a zip made again has
    other bytes. `gh` names an asset after its file, so the upload goes from a copy called `dict.sqlite.zip`, in a
    folder of this run alone:
@@ -334,6 +362,11 @@ RES=DictKI/Resources
    (
      set -euo pipefail
      D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+     [[ -n "$(pinned "$R")" && "$(sha "$RES/dict.sqlite")" == "$(pinned "$R")" ]] ||
+       { print -u2 "$RES/dict.sqlite is not the database of $R: step 2 comes first"; exit 1 }
+     /usr/bin/python3 -I dict-build/sources_sidecar.py --from "$OUT/dict-sources-$R.zip" \
+         --db "$RES/dict.sqlite" --out "$D/dict-sources.sqlite"
+     cmp "$D/dict-sources.sqlite" "$RES/dict-sources.sqlite"
      [[ ! -e "$OUT/dict.sqlite-$R.zip" ]] || { print -u2 "$OUT/dict.sqlite-$R.zip is there already"; exit 1 }
      zip -9 -X -j "$D/dict.sqlite.zip" "$RES/dict.sqlite"
      cp "$D/dict.sqlite.zip" "$OUT/dict.sqlite-$R.zip"
@@ -427,9 +460,12 @@ says so on Settings, "Licences and sources", and `NOTICE.md` says it too. Then:
    the database of a published release stays as it is. The next build drops an expression with the very text of a
    removed sentence. A headword is an entry of its own: decide on it by hand.
 
+   The database of a release the app no longer carries is the copy kept when the app moved on
+   (`dict-build/out/kept/`, "Moving the app to another release"):
+
    ```sh
    /usr/bin/python3 -I dict-build/sources_release.py --redact dict-build/removed.tsv \
-       --db DictKI/Resources/dict.sqlite \
+       --db dict-build/out/kept/dict-2026-12-11.sqlite \
        --from dict-build/out/dict-sources-2026-12-11.zip \
        --out dict-build/out/dict-sources-2026-12-11-redacted.zip
    ```
