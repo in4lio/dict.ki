@@ -13,7 +13,8 @@ Whatever is committed here is visible to anyone at once and stays in the history
 - Never commit here: anything from `private/`; word lists taken from textbooks or from other copyrighted lists;
   personal data (e-mail addresses, device or account identifiers, home paths, names of people other than the author's
   in `LICENSE`); secrets; notes about the state of the owner's phone or accounts; screenshots of anything but the
-  app itself.
+  app itself. One exception for names: the cited authors in the two bibliographic lists
+  `dict-build/reference-fixes.tsv` and `dict-build/recovered-references.tsv`.
 - `DictKI/Resources/dict.sqlite` is ignored and must stay untracked. The word sets that ship in the app are the demo
   sets, `DictKI/Resources/demo.*.wortschatz`, built from `private/demo-set/` and ignored here too: no file of a word
   set is committed in this repository. Everything in `DictKI/Resources/` ships, so no other set goes there: the

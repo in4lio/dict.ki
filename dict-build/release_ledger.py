@@ -34,20 +34,32 @@ What it takes as decided, and no more:
     the sense, the reference and the ending). A record of a reading that names another card, or none, decides
     nothing: what was read is not what is shown. A ruling `changed` or `reference` is bound to the new card in the
     same way, and it names its entry and its section.
-  - A ruling whose reason says that it is not decided ("NOT DECIDED", "UNDECIDED", "TO BE DECIDED") decides nothing,
-    whatever its name.
+  - A row whose ruling is `open` waits for its decision and decides nothing: that is the status for it. A ruling
+    whose reason says so in words (NOT DECIDED, UNDECIDED, TO BE DECIDED, PENDING, TBD, however cased and spaced)
+    decides nothing either, whatever its name: the words are a net under the status, and a reason that says it in
+    other words is not caught.
   - A preposition example is a sentence under a pattern at its place among the rows that show the two: the index
     writes one record for each government row, in the order of the rows, and a record is found by that place
     (government_records). An index that does not answer the rows one for one is open.
   - Every sentence the new database shows has its record in the new index and every record its sentence, in every
-    entry, whether the entry changed or not.
+    entry, whether the entry changed or not. And each build as a whole: its database and its index hold the same
+    entries, the rows of an entry are numbered without a gap or a repeat, and an entry has one record for each
+    example and each government row, in their order, of the sentence and the pattern of its row
+    (sources_index.index_population). Whatever does not answer is open, in the old build as in the new.
   - A reference is compared for the sentence with the same full SHA-256 in both databases. A reference found by
     hand for this sentence explains a change of the reference and its ending, and so does a correction by hand of
-    the very reference the old index shows (reference-fixes.tsv is keyed by the reference it replaces); no other
-    change of the record is explained so.
+    the very reference the old index shows (reference-fixes.tsv is keyed by the reference it replaces, wherever
+    it stands or under this sentence alone); no other change of the record is explained so. Where two rows of an
+    entry show one sentence under one pattern, each record is compared with the record of the same place among
+    them, and a ruling is held against the card of that place.
   - Government rows are compared one by one: two rows with the same pattern and the same example are two rows. A
     row that is gone is decided by its row in not-government.tsv (the pattern, or this sentence under it), or as
-    its sentence is.
+    its sentence is. A new row that shows a pattern alone is explained by an example of that pattern that went,
+    one row for one example; a row more than that is open.
+  - Another form of a text that was taken down (point 7) is looked for among the texts that have all its words,
+    or share a run of three words with it: the same words, a text that holds it or is a part of it, a close one
+    by its letters, one that shares half of its runs of four words. A short text that differs in one word of
+    three, or a text reworded throughout, is not found here: a person finds it.
 
 A rulings file is a TSV whose columns include sha256, entry_id, section, ruling and reason. `sha256` is the full
 SHA-256 of the German text the row is about, `entry_id` the entry or `-` for every entry, `section` one of x
@@ -65,7 +77,8 @@ card a ruling `entered`, `changed` or `reference` was read on.
 `same` compares two builds of the same sources, each a folder written by build_dict.py --release and packed by
 sources_release.py. The schema and every table must be equal, `meta` in everything but built_at, inputs.json in
 everything but the commit, and the 226 parts of the index byte for byte. The SHA-256 of the database changes with
-built_at, so the README and the manifest of the archive may differ in that value and in nothing else.
+built_at, so the README and the manifest of the archive may differ in that value and in nothing else; each README
+names its database once, in its field, or it is equal to none.
 """
 import argparse
 import collections
@@ -84,8 +97,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # trusted sibling modules under python -I
 from build_dict import _REQUEST, _TRANSLATION_REQUEST, own_translation   # noqa: E402
-from sources_index import (CHUNKS, clean_reference, file_sha256, read_not_government,   # noqa: E402
-                           read_recovered_references, read_reference_fixes, read_suppressed, readonly, sentence_hash)
+from sources_index import (CHUNKS, clean_reference, file_sha256, index_population,   # noqa: E402
+                           read_not_government, read_recovered_references, read_reference_fixes, read_suppressed,
+                           readme_without_database, readonly, reference_key, sentence_hash)
 
 csv.field_size_limit(10 ** 7)
 SECTIONS = {'x': ('example', 'de', ('en', 'ru', 'ai')),
@@ -98,7 +112,10 @@ PUBLIC_LISTS = (('ai/examples.tsv', 'de'), ('ai/expressions.tsv', 'de'), ('ai/go
 STATISTICS = 'sqlite_stat1'     # the planner's counts: they follow the rows
 SEARCH = 'fuzzy'                # the index of misspelt words, and the tables SQLite keeps behind it (fuzzy_…)
 META_FOLLOWS = ('built_at', 'release', 'sources_url', 'counts')    # values that follow the build by their nature
-UNDECIDED = re.compile(r'\b(?:NOT DECIDED|UNDECIDED|TO BE DECIDED)\b', re.I)
+# A row of the rulings that decides nothing: its ruling is `open`, the status for it, or its reason says so in
+# one of these words, however they are spaced or cased. The words are the net under the status, not the rule.
+WAITS = 'open'
+UNDECIDED = re.compile(r'\b(?:NOT\s+DECIDED|UNDECIDED|TO\s+BE\s+DECIDED|PENDING|TBD)\b', re.I)
 OPEN = 'OPEN'
 
 
@@ -141,6 +158,11 @@ class Build:
             for i, record in json.loads(raw)['e'].items():
                 self.index[int(i)] = record
         self.paired = {}        # entry -> the records of its government rows, or the error that there are none
+
+    def population(self):
+        """Where the database and the index of the build do not answer each other one for one: index_population."""
+        with closing(readonly(self.path)) as db:
+            return index_population(db, self.index)
 
     def government_records(self, entry):
         """The record of the index for each government row of the entry, in the order of the rows; ValueError when
@@ -241,7 +263,7 @@ class Decisions:
                 if not re.fullmatch('[0-9a-f]{64}', r.get('sha256') or '') or not (r.get('ruling') or '').strip():
                     raise ValueError('%s:%d: expected a full SHA-256 and a ruling' % (path, n))
                 note = '%s:%d %s: %s' % (Path(path).name, n, r['ruling'], r.get('reason') or '')
-                if UNDECIDED.search(r.get('reason') or ''):
+                if r['ruling'].strip() == WAITS or UNDECIDED.search(r.get('reason') or ''):
                     # A row that says of itself that nothing is decided: kept as a note, never as a decision.
                     self.undecided[r['sha256']].append((r.get('entry_id') or '-', r.get('section') or '-', note))
                     continue
@@ -654,6 +676,10 @@ def changes(args):
             return found
 
         before, after = one_by_one(a), one_by_one(b)
+        # A row that shows a pattern alone is explained by an example of that pattern that went, one row for one
+        # example: an entry that lost two examples of a pattern and got one new example has one such row to give.
+        freed = collections.Counter(k[0] for k in before if k[1] and k not in after)
+        freed.subtract(k[0] for k in after if k[1] and k not in before)
         for key, r in before.items():
             if key in after:
                 if r[3:] != after[key][3:]:
@@ -679,9 +705,13 @@ def changes(args):
         for key, r in after.items():
             if key not in before:
                 digest = card_digest(new, entry, 'gv', r[2], (r[1],) + tuple(r[3:]), key[2])
-                why, problem = decided.entered(r[2], entry, 'gv', digest) if r[2] else \
-                    ('the pattern alone: its example is gone', None) if any(k[0] == key[0] for k in before) \
-                    else (None, 'no decision')
+                if r[2]:
+                    why, problem = decided.entered(r[2], entry, 'gv', digest)
+                elif freed[key[0]] > 0:
+                    freed[key[0]] -= 1
+                    why, problem = 'the pattern alone: its example is gone', None
+                else:
+                    why, problem = None, 'a row of the pattern alone, and no example of the pattern went for it'
                 item = new.item(entry, 'gv', r[2], r[1], key[2]) if r[2] else {}
                 line('      new  #%d %s | %s | ru: %s | en: %s | ai: %s%s%s\n        -> %s' % (
                     r[0], r[1], show(r[2]), show(r[3]), show(r[4]), show(r[5]),
@@ -700,6 +730,12 @@ def changes(args):
     line('## 6. The index of the sentences that stayed')
     line()
     n_ref = collections.Counter()
+    # First the whole of each build: its database and its index answer each other one for one, entry by entry and
+    # row by row (sources_index.index_population), or what follows compares records that are not of their rows.
+    for label, build in (('the old build', old), ('the new build', new)):
+        for what in build.population():
+            n_ref[OPEN] += 1
+            line('- %s: %s: %s' % (label, what, mark('index', '%s: %s' % (label, what))))
     for entry in entries:
         a, b = old.index.get(entry, {}), new.index.get(entry, {})
         for key in ('w', 'p', 'pg'):
@@ -751,44 +787,49 @@ def changes(args):
                 continue
             was, before = by_name(old), by_record(a)
             for key in answered:
-                records, x = after[key], after[key][0]
-                text, fields = now[key][0]
+                text = now[key][0][0]
                 if {t for t, _ in was.get(key, ())} != {text}:
                     continue        # not a sentence that stayed: it is new, and sections 1, 2 and 5 have it
                 if len(before.get(key, ())) != len(was[key]):
                     n_ref[OPEN] += 1
-                    line('- %s %s  %s: %s' % (section, where(new, entry), x['h'], mark(
+                    line('- %s %s  %s: %s' % (section, where(new, entry), key[0], mark(
                         'index', '%s %d %s: the first index has %d records for the %d rows of this sentence' % (
-                            section, entry, x['h'], len(before.get(key, ())), len(was[key])))))
-                    continue
-                y = before[key][0]
-                if records == before[key]:
+                            section, entry, key[0], len(before.get(key, ())), len(was[key])))))
                     continue
                 h = sentence_hash(text)
-                diff = sorted(k for k in set(x) | set(y) if x.get(k) != y.get(k))
-                reference_only = set(diff) <= {'r', 'end', 'ej'}
-                # reference-fixes.tsv is keyed by the reference it replaces: the correction explains this change
-                # when that reference is the one the old index shows, as it stands or as it is cleaned today.
-                replaced = {hashlib.sha256(r.encode('utf-8')).hexdigest()
-                            for r in (y.get('r'), clean_reference(y.get('r') or '')) if r}
-                corrected = [fixes[k] for k in sorted(replaced) if k in fixes]
-                digest, problem = None, None
-                if reference_only and recovered.get(h) and x.get('r') == recovered[h]:
-                    why = 'recovered-references.tsv: found by hand for this sentence'
-                elif reference_only and corrected and x.get('r') == corrected[0]:
-                    why = 'reference-fixes.tsv: the reference the old index shows, as corrected by hand'
-                else:
-                    digest = card_digest(new, entry, section, text, fields)
-                    why, problem = decided.read_on('reference', text, entry, section, digest)
-                n_ref[OPEN if not why else 'recovered' if why.startswith('recovered') else
-                      'fixed' if why.startswith('reference-fixes') else 'ruling'] += 1
-                line('- %s %s  %s  %s' % (section, where(new, entry), h, text[:100]))
-                for k in diff:
-                    line('      %s: %s\n       -> %s' % (k, show(y.get(k)), show(x.get(k))))
-                if digest:
-                    line('      card %s' % digest)
-                line('      -> %s' % (why or '%s: %s' % (mark('index', '%s %d %s' % (section, entry, h[:16])),
-                                                        problem)))
+                # Two rows of an entry may show one sentence under one pattern, each with its own record: every
+                # one is compared with the record of the same place among them, and a ruling is held against the
+                # card of that place. A row more than the old build had is new, and section 5 has it.
+                for nth, (x, y, (_, fields)) in enumerate(zip(after[key], before[key], now[key]), 1):
+                    if x == y:
+                        continue
+                    diff = sorted(k for k in set(x) | set(y) if x.get(k) != y.get(k))
+                    reference_only = set(diff) <= {'r', 'end', 'ej'}
+                    # reference-fixes.tsv is keyed by the reference it replaces, wherever it stands or under this
+                    # sentence alone: the correction explains this change when that reference is the one the old
+                    # index shows, as it stands or as it is cleaned today.
+                    replaced = {reference_key(r, scope) for r in (y.get('r'), clean_reference(y.get('r') or '')) if r
+                                for scope in (None, text)}
+                    corrected = [fixes[k] for k in sorted(replaced) if k in fixes]
+                    digest, problem = None, None
+                    if reference_only and recovered.get(h) and x.get('r') == recovered[h]:
+                        why = 'recovered-references.tsv: found by hand for this sentence'
+                    elif reference_only and x.get('r') in corrected:
+                        why = 'reference-fixes.tsv: the reference the old index shows, as corrected by hand'
+                    else:
+                        digest = card_digest(new, entry, section, text, fields, nth)
+                        why, problem = decided.read_on('reference', text, entry, section, digest)
+                    n_ref[OPEN if not why else 'recovered' if why.startswith('recovered') else
+                          'fixed' if why.startswith('reference-fixes') else 'ruling'] += 1
+                    line('- %s %s  %s  %s%s' % (section, where(new, entry), h, text[:100],
+                                               '  (row %d of %d that show it)' % (nth, len(now[key]))
+                                               if len(now[key]) > 1 else ''))
+                    for k in diff:
+                        line('      %s: %s\n       -> %s' % (k, show(y.get(k)), show(x.get(k))))
+                    if digest:
+                        line('      card %s' % digest)
+                    line('      -> %s' % (why or '%s: %s' % (mark('index', '%s %d %s' % (section, entry, h[:16])),
+                                                            problem)))
         if a.get('xp') != b.get('xp'):
             texts = set(new.rows['xp'].get(entry, {}))
             for pair in b.get('xp', ()):
@@ -926,8 +967,9 @@ def same(args):
                   '%d differ' % parts.count(False) if not all(parts) else '')
             digests = file_sha256(da), file_sha256(db_)
             ra, rb = (z.read(folder + '/README.txt').decode('utf-8') for z in (x, y))
-            check('README.txt, the SHA-256 of the database aside',
-                  ra.replace(digests[0], '') == rb.replace(digests[1], ''))
+            ra, rb = readme_without_database(ra, digests[0]), readme_without_database(rb, digests[1])
+            check('README.txt names its database once, in its field', ra is not None and rb is not None)
+            check('README.txt, the SHA-256 of the database aside', ra is not None and ra == rb)
             ma, mb = (json.loads(z.read(folder + '/manifest.json')) for z in (x, y))
             check('the manifests name their databases', (ma['db_sha256'], mb['db_sha256']) == digests)
             for m in (ma, mb):

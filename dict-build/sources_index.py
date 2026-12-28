@@ -1,4 +1,5 @@
 """Shared rules for the offline dictionary build and its public sources index."""
+import collections
 import datetime
 import functools
 import hashlib
@@ -485,15 +486,23 @@ class SentenceFinder:
 
 
 def private_list(name):
-    """A reviewed list that names authors and journalists, kept in private/dict-build/ like the translations of
-    quotations; a build without it gives the references as Wiktionary has them."""
+    """A reviewed list of the private repository, private/dict-build/: the repairs of texts and translations, the
+    rulings and the acceptance of a release. A build without it gives the texts and translations as the extracts
+    give them."""
     return HERE.parent / 'private' / 'dict-build' / name
 
 
+def reference_key(ref, text=None):
+    """The key of a row of reference-fixes.tsv: the SHA-256 of the cleaned reference that the row corrects. With a
+    sentence, the key of a row that holds under that sentence alone: the SHA-256 of the reference, a line feed and
+    the SHA-256 of the sentence. Two sentences can share a reference, and a note in it can belong to one of them."""
+    return hashlib.sha256((ref if text is None else '%s\n%s' % (ref, sentence_hash(text))).encode('utf-8')).hexdigest()
+
+
 def read_reference_fixes(path=None):
-    """{SHA-256 of a cleaned reference: the reference as corrected by hand, or None where "-" says that nothing in it
-    names the source, only its prose}: private/dict-build/reference-fixes.tsv."""
-    path = path or private_list('reference-fixes.tsv')
+    """{key of a cleaned reference (reference_key): the reference as corrected by hand, or None where "-" says that
+    nothing in it names the source, only its prose}: dict-build/reference-fixes.tsv."""
+    path = path or HERE / 'reference-fixes.tsv'
     if not path.is_file():
         return {}
     fixes = {}
@@ -507,8 +516,8 @@ def read_reference_fixes(path=None):
 
 def read_recovered_references(path=None):
     """{SHA-256 of a sentence: its reference}, for sentences Wiktionary cites in another place than the one the
-    dictionary took: private/dict-build/recovered-references.tsv, each row read and its source recorded."""
-    path = path or private_list('recovered-references.tsv')
+    dictionary took: dict-build/recovered-references.tsv, each row read and its source recorded."""
+    path = path or HERE / 'recovered-references.tsv'
     if not path.is_file():
         return {}
     found = {}
@@ -540,9 +549,10 @@ def read_text_fixes(path=None):
 
 
 def read_translation_fixes(path=None):
-    """{(SHA-256 of a German sentence, 'en' or 'ru'): (the translation Wiktionary gives, the corrected one or None
-    where it is left out)}: private/dict-build/translation-fixes.tsv, each row read. A translation of Wiktionary's
-    that is wrong is not shown as it stands; the German sentence is never changed. "-" leaves the translation out."""
+    """{(SHA-256 of a German sentence or expression, 'en' or 'ru'): (the translation Wiktionary gives, the corrected
+    one or None where it is left out)}: private/dict-build/translation-fixes.tsv, each row read. A translation of
+    Wiktionary's that is wrong is not shown as it stands; the German text is never changed. "-" leaves the
+    translation out."""
     path = path or private_list('translation-fixes.tsv')
     if not path.is_file():
         return {}
@@ -597,7 +607,8 @@ def index_reference(sources, text, fixes, recovered, wikitext=None):
     (recovered-references.tsv); else the one the wikitext of the sentence's own German page gives. Where the extract
     kept a part of what that page gives, the last of several references or a link without its address, the page's
     reading stands in its place. What the extract keeps of a reference it damaged is never shown: an author or a
-    page alone reads as the whole reference and is not. The result is as corrected in reference-fixes.tsv."""
+    page alone reads as the whole reference and is not. The result is as corrected in reference-fixes.tsv: by the
+    row for this reference under this sentence, else by the row for the reference wherever it stands."""
     def of_page(src):
         # Only the page the sentence stands on: the same words on another page may be another book's.
         return wikitext.get((src.page, sentence_hash(src.text))) if wikitext and src.lang == 'de' and src.text else None
@@ -608,8 +619,10 @@ def index_reference(sources, text, fixes, recovered, wikitext=None):
         or next((r for r in map(of_page, sources) if r), None)
     if not ref:
         return None
-    key = hashlib.sha256(ref.encode('utf-8')).hexdigest()
-    return fixes[key] if key in fixes else ref
+    for key in (reference_key(ref, text), reference_key(ref)):
+        if key in fixes:
+            return fixes[key]
+    return ref
 
 
 _BIBLE = re.compile(r'\b(?:[1-5]\.\s?)?(?:Mose|Psalm|Ps|Matthäus|Mt|Markus|Mk|Lukas|Lk|Johannes|Joh|Römer|Röm|'
@@ -892,6 +905,92 @@ def sentence_finder(db):
     """A SentenceFinder of every example and example of a preposition or case in the database."""
     return SentenceFinder([t for (t,) in db.execute('SELECT de FROM example UNION ALL '
                                                     'SELECT example_de FROM government WHERE example_de IS NOT NULL')])
+
+
+def index_population(db, index, limit=200):
+    """Where the rows of a database and the records of an index do not answer each other one for one, as lines of
+    numbers and names of tables (no text of a sentence, so the check of a release may print them); [] when they do.
+    `index` is {the number of an entry: its record}. Exactly:
+
+    - the two hold the same entries, each with the same headword and part of speech;
+    - the examples, the government rows and the expressions of an entry are numbered from 1 without a gap or a
+      repeat, and no row is of an entry that the database does not have;
+    - an entry has one record for each of its examples and one for each of its government rows, in their order;
+    - the record of an example names its sentence by the first 16 digits of its SHA-256, and the record of a
+      government row its pattern, and its sentence that way when the row has one and not otherwise;
+    - the links of an entry are those of its expressions (check_record).
+
+    The build and the packer check this and the shape of every record (check_sources) and stop at the first row.
+    The check of a release and the ledger are given a database and an index by hand, and ask this of them."""
+    found = []
+
+    def say(what):
+        if len(found) < limit:
+            found.append(what)
+
+    def number(value):
+        return '%d' % value if type(value) is int else 'with a number that is no whole number'
+
+    def order(value):
+        return (0, value, '') if type(value) is int else (1, 0, str(value))
+
+    entries = {i: (w, p) for i, w, p in db.execute('SELECT id, lemma, pos FROM entry')}
+    for i in sorted(set(index) - set(entries), key=order):
+        say('entry %s: in the index and not in the database' % number(i))
+    for i in sorted(set(entries) - set(index), key=order):
+        say('entry %s: in the database and not in the index' % number(i))
+    rows = {}
+    for section, table, columns in (('x', 'example', 'NULL, de'), ('gv', 'government', 'pattern, example_de'),
+                                    ('xp', 'expression', 'NULL, de')):
+        own = collections.defaultdict(list)
+        for entry, ordinal, pattern, text in db.execute('SELECT entry_id, ord, %s FROM %s ORDER BY entry_id, ord'
+                                                        % (columns, table)):
+            own[entry].append((ordinal, pattern, text))
+        for entry, of_entry in own.items():
+            if entry not in entries:
+                say('table %s: %d rows of entry %s, which the database does not have' % (table, len(of_entry),
+                                                                                     number(entry)))
+            if [o for o, _, _ in of_entry] != list(range(1, len(of_entry) + 1)):
+                say('entry %s: its rows of the table %s are not numbered from 1 without a gap or a repeat'
+                    % (number(entry), table))
+        rows[section] = own
+    linked = linked_entries(db)
+    for i in sorted(set(entries) & set(index), key=order):
+        record = index[i]
+        if not isinstance(record, dict) or not all(isinstance(record.get(k, []), list) for k in ('x', 'gv', 'xp')):
+            say('entry %s: its record of the index is no record' % number(i))
+            continue
+        if (record.get('w'), record.get('p')) != entries[i]:
+            say('entry %s: the index names another headword or part of speech' % number(i))
+        for section, name in (('x', 'examples'), ('gv', 'government rows')):
+            items, own = record.get(section, []), rows[section].get(i, [])
+            if len(items) != len(own):
+                say('entry %s: %d records of the index for %d %s' % (number(i), len(items), len(own), name))
+                continue
+            for n, (item, (_, pattern, text)) in enumerate(zip(items, own), 1):
+                h = sentence_hash(text)[:16] if isinstance(text, str) else None
+                if not isinstance(item, dict) or item.get('h') != h or (section == 'x' and h is None) \
+                        or (section == 'gv' and 'removed' not in item and item.get('pt') != pattern):
+                    say('entry %s: record %d of its %s is of another sentence or another pattern than row %d'
+                        % (number(i), n, name, n))
+        if record.get('xp', []) != [[t, linked[t]] for _, _, t in rows['xp'].get(i, []) if t in linked]:
+            say('entry %s: its links are not those of its expressions' % number(i))
+    return found
+
+
+DATABASE_FIELD = 'Database SHA-256: '
+
+
+def readme_without_database(readme, digest):
+    """The README of an archive with the SHA-256 of its database taken out of the field that names it, or None when
+    the README does not name that database exactly once, in that field on a line of its own. Two builds of the same
+    inputs differ there and nowhere else in the README; a README without the field is not one that the packer
+    wrote, and is equal to none."""
+    if not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest) \
+            or readme.split('\n').count(DATABASE_FIELD + digest) != 1 or readme.count(DATABASE_FIELD) != 1 \
+            or readme.count(digest) != 1:
+        return None
+    return readme.replace(digest, '')
 
 
 def check_sources(db_path, source_dir, on_chunk=None):

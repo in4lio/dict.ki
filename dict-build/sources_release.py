@@ -216,7 +216,7 @@ def redact(archive, old_path, removed, db_path=None, titles_checked=False):
                 raise ValueError('%d reference(s) still hold a removed sentence. Where it is a quotation, this '
                                  'archive cannot stay as it is: remove the example that cites it as well, or '
                                  'publish a corrected archive (dict-build/README.md, Takedown), and correct the '
-                                 'reference in private/dict-build/reference-fixes.tsv for the next release. Only '
+                                 'reference in dict-build/reference-fixes.tsv for the next release. Only '
                                  'where it is the title of the work cited, run again with --titles-checked'
                                  % len(quoted))
         manifest['redactions'] = sorted(prior | matched)
