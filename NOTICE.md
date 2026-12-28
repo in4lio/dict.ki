@@ -50,7 +50,7 @@ Wiktionary is a trademark of the Wikimedia Foundation. dict.ki is not affiliated
 Foundation.
 
 The built database, as the app ships it, is published under CC BY-SA 4.0 as the release
-[dictionary-2026-12-11](https://github.com/in4lio/dict.ki/releases/tag/dictionary-2026-12-11) of this repository
+[dictionary-2026-12-28](https://github.com/in4lio/dict.ki/releases/tag/dictionary-2026-12-28) of this repository
 (`dict.sqlite.zip`). The dictionary data and the built-in A1 word sets are licensed separately under CC BY-SA 4.0,
 and we impose no additional restrictions on their reuse.
 
