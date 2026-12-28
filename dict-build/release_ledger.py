@@ -52,6 +52,11 @@ What it takes as decided, and no more:
     it stands or under this sentence alone); no other change of the record is explained so. Where two rows of an
     entry show one sentence under one pattern, each record is compared with the record of the same place among
     them, and a ruling is held against the card of that place.
+  - A sense corrected by hand (sense-fixes.tsv: headword, part of speech, the sense as shown, its correction)
+    explains exactly that change: of the table sense, a row of that entry whose sense was the one the list corrects
+    and is its correction now, all else equal; of the index, the sense of a card that was the old one and is the
+    corrected one now, as the index cuts a sense, with no other field changed. Any other change of a sense, of the
+    table or of a card, is open.
   - Government rows are compared one by one: two rows with the same pattern and the same example are two rows. A
     row that is gone is decided by its row in not-government.tsv (the pattern, or this sentence under it), or as
     its sentence is. A new row that shows a pattern alone is explained by an example of that pattern that went,
@@ -98,8 +103,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # trusted sibling modules under python -I
 from build_dict import _REQUEST, _TRANSLATION_REQUEST, own_translation   # noqa: E402
 from sources_index import (CHUNKS, clean_reference, file_sha256, index_population,   # noqa: E402
-                           read_not_government, read_recovered_references, read_reference_fixes, read_suppressed,
-                           readme_without_database, readonly, reference_key, sentence_hash)
+                           read_not_government, read_recovered_references, read_reference_fixes, read_sense_fixes,
+                           read_suppressed, readme_without_database, readonly, reference_key, sentence_hash,
+                           short_sense)
 
 csv.field_size_limit(10 ** 7)
 SECTIONS = {'x': ('example', 'de', ('en', 'ru', 'ai')),
@@ -469,6 +475,36 @@ def search_words(a_path, b_path, ids):
     return sorted(n for n in gone if n not in theirs or n in kept), sorted(came)
 
 
+def sense_fixes():
+    """{(headword, part of speech): {(the sense as shown, the corrected sense): 'sense-fixes.tsv:N note'}}: the rows of
+    dict-build/sense-fixes.tsv, which explain a change of exactly that sense of that entry and of nothing else."""
+    read_sense_fixes()      # the list is well formed, or this stops
+    found = collections.defaultdict(dict)
+    path = HERE / 'sense-fixes.tsv'
+    for n, r in read_tsv(path) if path.is_file() else ():
+        found[r['lemma'], r['pos']][r['gloss'], r['corrected']] = 'sense-fixes.tsv:%d the sense corrected by hand: %s' % (
+            n, r['note'])
+    return found
+
+
+def corrected_senses(a_path, b_path, ids, fixes):
+    """(senses that sense-fixes.tsv corrects, rows only in the first database, rows only in the second, the rows of the
+    entries `ids` aside and the corrected ones aside): the rows of the table sense that differ. A row is corrected when
+    the row of the same entry and number in the other database differs from it in the sense alone, and that sense and
+    its correction are a row of the list for the headword and part of speech of the entry."""
+    with closing(sqlite3.connect('file:%s?mode=ro' % a_path, uri=True)) as db:
+        db.execute('ATTACH DATABASE ? AS other', ('file:%s?mode=ro' % b_path,))
+        aside = ' WHERE entry_id NOT IN (%s)' % ', '.join(str(int(i)) for i in ids) if ids else ''
+        one, two = ({(r[0], r[1]): r for r in db.execute('SELECT * FROM %s.sense%s EXCEPT SELECT * FROM %s.sense'
+                                                          % (x, aside, y))}
+                    for x, y in (('main', 'other'), ('other', 'main')))
+        heads = {i: (lemma, pos) for i, lemma, pos in db.execute(
+            'SELECT id, lemma, pos FROM other.entry WHERE id IN (%s)' % ', '.join(str(int(k[0])) for k in two))} if two else {}
+    fixed = [k for k in sorted(set(one) & set(two)) if one[k][3:] == two[k][3:]
+             and (one[k][2], two[k][2]) in fixes.get(heads.get(k[0]), {})]
+    return len(fixed), len(one) - len(fixed), len(two) - len(fixed)
+
+
 def compare_tables(a_path, b_path, skip=()):
     """[(table, verdict, rows a, rows b)] for every table of either database but those in `skip`."""
     found = []
@@ -490,7 +526,7 @@ def compare_tables(a_path, b_path, skip=()):
 def changes(args):
     old, new = Build(args.old, args.old_sources), Build(args.new, args.new_sources)
     decided = Decisions(args.rulings or ())
-    fixes, recovered = read_reference_fixes(), read_recovered_references()
+    fixes, recovered, senses = read_reference_fixes(), read_recovered_references(), sense_fixes()
     fixed = {value for value in fixes.values() if value}
     out, counts, open_ = [], collections.Counter(), []
 
@@ -805,6 +841,12 @@ def changes(args):
                         continue
                     diff = sorted(k for k in set(x) | set(y) if x.get(k) != y.get(k))
                     reference_only = set(diff) <= {'r', 'end', 'ej'}
+                    # sense-fixes.tsv explains the sense of the card where the old index shows the sense the row
+                    # corrects and the new one its correction, as the index cuts a sense, and nothing else changed.
+                    corrections = senses.get(new.entries[entry], {})
+                    sense_fixed = diff == ['g'] and next((why for (was, now), why in corrections.items()
+                                                          if (y.get('g'), x.get('g')) == (short_sense(was), short_sense(now))),
+                                                         None)
                     # reference-fixes.tsv is keyed by the reference it replaces, wherever it stands or under this
                     # sentence alone: the correction explains this change when that reference is the one the old
                     # index shows, as it stands or as it is cleaned today.
@@ -812,7 +854,9 @@ def changes(args):
                                 for scope in (None, text)}
                     corrected = [fixes[k] for k in sorted(replaced) if k in fixes]
                     digest, problem = None, None
-                    if reference_only and recovered.get(h) and x.get('r') == recovered[h]:
+                    if sense_fixed:
+                        why = sense_fixed
+                    elif reference_only and recovered.get(h) and x.get('r') == recovered[h]:
                         why = 'recovered-references.tsv: found by hand for this sentence'
                     elif reference_only and x.get('r') in corrected:
                         why = 'reference-fixes.tsv: the reference the old index shows, as corrected by hand'
@@ -820,7 +864,8 @@ def changes(args):
                         digest = card_digest(new, entry, section, text, fields, nth)
                         why, problem = decided.read_on('reference', text, entry, section, digest)
                     n_ref[OPEN if not why else 'recovered' if why.startswith('recovered') else
-                          'fixed' if why.startswith('reference-fixes') else 'ruling'] += 1
+                          'fixed' if why.startswith('reference-fixes') else
+                          'sense' if why.startswith('sense-fixes') else 'ruling'] += 1
                     line('- %s %s  %s  %s%s' % (section, where(new, entry), h, text[:100],
                                                '  (row %d of %d that show it)' % (nth, len(now[key]))
                                                if len(now[key]) > 1 else ''))
@@ -879,6 +924,7 @@ def changes(args):
             one, two = differing(old.path, new.path, name)
             verdict = 'differs: %d rows only in the old, %d only in the new' % (one, two)
             rest = differing_but(old.path, new.path, name, sorted(left_out)) if left_out else None
+            corrected = corrected_senses(old.path, new.path, sorted(left_out), senses) if name == 'sense' else None
             if name == STATISTICS:
                 verdict += ' (the planner\'s counts: they follow the rows)'
             elif name == SEARCH or name.startswith(SEARCH + '_'):
@@ -892,6 +938,9 @@ def changes(args):
                         len(search_follows[0]), len(search_follows[1]), mark('tables', name))
             elif rest == (0, 0):
                 verdict += ': the rows of the %d entries left out, and nothing else' % len(left_out)
+            elif corrected and corrected[0] and corrected[1:] == (0, 0):
+                verdict += ': %s%d senses that sense-fixes.tsv corrects, and nothing else' % (
+                    'the rows of the %d entries left out and ' % len(left_out) if left_out else '', corrected[0])
             else:
                 verdict += ': ' + mark('tables', name)
         line('  %-16s %s%s' % (name, verdict, '' if na is None else ' (%d rows, %d rows)' % (na, nb)))

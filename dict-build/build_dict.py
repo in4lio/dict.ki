@@ -37,7 +37,7 @@ from sources_index import (CHUNKS, SOURCE_FOOTER, SOURCE_PARTS, WIKITEXT_DUMP, W
                            check_removal_tails, check_sources, file_sha256, government_query, index_reference,
                            joined_sense, json_bytes, opening, private_list, quote_path, read_not_examples,
                            read_not_government,
-                           read_recovered_references, read_reference_fixes, read_removed, read_suppressed,
+                           read_recovered_references, read_reference_fixes, read_removed, read_sense_fixes, read_suppressed,
                            read_text_fixes, read_translation_fixes, read_wikitext_references, readonly, release_name,
                            sentence_end,
                            sentence_hash, short_sense, write_member)
@@ -1149,6 +1149,10 @@ Candidate = collections.namedtuple('Candidate', 'text source translation is_exam
 # given. A text that an extract cut, joined to its source or left with a mark of the page is repaired here, before
 # anything compares, counts or hashes it.
 TEXT_FIXES = {}
+# {(headword, part of speech, sense number, sense as shown): the sense corrected by hand}: dict-build/sense-fixes.tsv,
+# set by build() like TEXT_FIXES. SENSES_MET holds the rows that a sense of a record met.
+SENSE_FIXES = {}
+SENSES_MET = set()
 
 
 def repaired(text, ref):
@@ -1166,6 +1170,10 @@ def extract_de(o, lemma, pos, removed):
         gl = [clean(g) for g in (s.get('glosses') or []) if g]
         if not gl:
             continue
+        fix = (lemma, pos, clean(s.get('sense_index') or ''), ': '.join(gl))
+        if fix in SENSE_FIXES:
+            gl = [SENSE_FIXES[fix]]
+            SENSES_MET.add(fix)
         ex = []
         for e in s.get('examples') or []:
             given = clean(e.get('text'))
@@ -2406,7 +2414,8 @@ def inventory(release):
     files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'not-examples.tsv', 'not-government.tsv',
                                       'quotations.tsv', 'reference-lines.tsv', 'redactions.tsv', 'retrieved.tsv',
                                       'suppressed-entries.tsv')]
-    files.extend(p for p in (root / 'reference-fixes.tsv', root / 'recovered-references.tsv') if p.is_file())
+    files.extend(p for p in (root / 'reference-fixes.tsv', root / 'recovered-references.tsv', root / 'sense-fixes.tsv')
+                 if p.is_file())
     files.extend(p for p in map(private_list, ('text-fixes.tsv', 'translation-fixes.tsv')) if p.is_file())
     # The rules themselves, and the dump the references were read from: a commit names them only when the tree is
     # clean, and the list of references alone does not say which dump it is of.
@@ -2479,8 +2488,11 @@ def build_database(out_dir, release, as_of=None):
     b = Builder(removed, read_not_examples(until=as_of), bool(as_of) and as_of[:10] <= AS_GIVEN_UNTIL)
     met = set()     # the rows of text-fixes.tsv that a record met
     TEXT_FIXES.clear()
+    SENSE_FIXES.clear()
+    SENSES_MET.clear()
     if not b.as_given:
         TEXT_FIXES.update({h: fix + (met,) for h, fix in read_text_fixes().items()})
+        SENSE_FIXES.update(read_sense_fixes(until=as_of))
     if available['dewikt']:
         log('reading dewiktionary ...')
         b.load_dewikt(src['dewikt']['abs'])
@@ -2495,7 +2507,11 @@ def build_database(out_dir, release, as_of=None):
         if set(TEXT_FIXES) - met:
             raise ValueError('text-fixes.tsv: %d rows match no text of an extract, first %s…'
                              % (len(set(TEXT_FIXES) - met), min(set(TEXT_FIXES) - met)[:16]))
+        if set(SENSE_FIXES) - SENSES_MET:
+            raise ValueError('sense-fixes.tsv: %d rows match no sense of the German extract, first %s'
+                             % (len(set(SENSE_FIXES) - SENSES_MET), min(set(SENSE_FIXES) - SENSES_MET)))
     b.stats['texts repaired by hand (text-fixes.tsv)'] = len(met)
+    b.stats['senses corrected by hand (sense-fixes.tsv)'] = len(SENSES_MET)
     log('entries:', len(b.entries), '- morphology ...')
     b.finalize_morph()
     log('resolving %d inflected-form links ...' % len(b.links))

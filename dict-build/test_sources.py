@@ -1627,6 +1627,100 @@ class SourcesTest(unittest.TestCase):
         listed.write_text('lemma\tpos\tpattern\tdate\tnote\n')
         self.cli(root / 'build_dict.py', '--release', RELEASE, '--out', root / 'd', error='not-government.tsv')
 
+    def test_sense_fixes(self):
+        # A sense corrected by hand: the dictionary and the index show the corrected sense, a row must meet the sense
+        # it corrects, and the ledger takes exactly that change as decided and every other change of a sense as open.
+        root = self.fixture()
+        dewikt = next(root / s['path'] for s in build.SOURCES if s['key'] == 'dewikt')
+        WAS, NOW, MUSHROOM = 'Pilze (ungiftig)', 'giftiger Pilz', 'Der Ritterling ist eine Pilzsorte.'
+        with gzip.open(dewikt, 'wt', encoding='utf-8') as f:
+            f.write(json.dumps({'word': 'warten', 'pos': 'verb', 'senses': [
+                {'glosses': ['warten'], 'examples': [{'text': TEXT, 'ref': 'test'}]}]}) + '\n')
+            f.write(json.dumps({'word': 'Ritterling', 'pos': 'noun', 'senses': [
+                {'glosses': [WAS], 'sense_index': '1', 'examples': [{'text': MUSHROOM}]}]}) + '\n')
+        listed, head = root / 'sense-fixes.tsv', 'lemma\tpos\tsense\tgloss\tcorrected\tdate\tnote\n'
+        row = 'Ritterling\tnoun\t1\t%s\t%s\t2026-12-28\ttest\n' % (WAS, NOW)
+
+        def make(name, rows=None, error=None):
+            if rows is None:
+                listed.unlink(missing_ok=True)
+            else:
+                listed.write_text(head + rows)
+            folder = root / name
+            self.cli(root / 'build_dict.py', '--release', RELEASE, '--out', folder, error=error)
+            if error:
+                return None
+            self.cli(root / 'sources_release.py', '--release', RELEASE, '--db', folder / 'dict.sqlite',
+                     '--sources', folder / 'sources', '--out', folder / ('dict-sources-%s.zip' % RELEASE))
+            with closing(sqlite3.connect(folder / 'dict.sqlite')) as conn:
+                (entry,), = conn.execute("SELECT id FROM entry WHERE lemma = 'Ritterling'")
+                senses = [de for de, in conn.execute('SELECT de FROM sense WHERE entry_id = ?', (entry,))]
+                counts = json.loads(conn.execute("SELECT value FROM meta WHERE key = 'counts'").fetchone()[0])
+            records = {}
+            for path in sorted((folder / 'sources').glob('[0-9]*.json')):
+                records.update(json.loads(path.read_text(encoding='utf-8'))['e'])
+            return folder, senses, [x.get('g') for x in records[str(entry)]['x']], counts
+
+        def changes(old, new):
+            proc = subprocess.run([sys.executable, '-I', root / 'release_ledger.py', 'changes', '--old',
+                                   old / 'dict.sqlite', '--old-sources', old / ('dict-sources-%s.zip' % RELEASE),
+                                   '--new', new / 'dict.sqlite', '--new-sources', new / 'sources'],
+                                  capture_output=True, text=True)
+            self.assertIn(proc.returncode, (0, 1), proc.stderr)
+            return proc.returncode, proc.stdout
+
+        a, senses, cards, _ = make('a')
+        self.assertEqual((senses, cards), ([WAS], [WAS]))
+        b, senses, cards, counts = make('b', row)
+        self.assertEqual((senses, cards), ([NOW], [NOW]))
+        self.assertEqual(counts['build_stats']['senses corrected by hand (sense-fixes.tsv)'], 1)
+        self.assertIn('dict-build/sense-fixes.tsv', json.loads((b / 'inputs.json').read_text())['files'])
+        # A row that meets no sense stops the build: the page says something else by now, or it is another sense.
+        make('bad', row.replace('ungiftig', 'essbar'), error='sense-fixes.tsv: 1 rows match no sense of the German extract')
+        make('bad', row.replace('\t1\t', '\t2\t'), error='sense-fixes.tsv: 1 rows match no sense of the German extract')
+        for bad in (row + row, row.replace(NOW, WAS), row.replace('2026-12-28', 'today'), row.replace('\ttest', '\t'),
+                    row.replace(NOW, NOW + '  ')):
+            make('bad', bad, error='sense-fixes.tsv:')
+        # The ledger: the sense of the table and the sense of the card, each changed as the row says and in nothing else.
+        listed.write_text(head + row)
+        code, said = changes(a, b)
+        self.assertEqual(code, 0, said)
+        self.assertIn('      g: %s\n       -> %s\n      -> sense-fixes.tsv:2 the sense corrected by hand: test'
+                      % (WAS, NOW), said)
+        self.assertIn('  sense            differs: 1 rows only in the old, 1 only in the new: 1 senses that '
+                      'sense-fixes.tsv corrects, and nothing else', said)
+        self.assertIn('  open: 0', said)
+        # Without the row, or with a row of another headword, both changes are open.
+        for rows in ('', row.replace('Ritterling\t', 'Steinpilz\t')):
+            listed.write_text(head + rows)
+            code, said = changes(a, b)
+            self.assertEqual(code, 1, said)
+            self.assertIn('  open: 2', said)
+            self.assertIn('    tables: sense', said)
+        # Another change of the same sense, of its row or of its card, is open though the row of the list stands.
+        listed.write_text(head + row)
+        tagged = root / 'tagged'
+        shutil.copytree(b, tagged)
+        with closing(sqlite3.connect(tagged / 'dict.sqlite')) as conn:
+            conn.execute("UPDATE sense SET tags = 'Mykologie' WHERE de = ?", (NOW,))
+            conn.commit()
+        code, said = changes(a, tagged)
+        self.assertEqual(code, 1, said)
+        self.assertIn('    tables: sense', said)
+        cut = root / 'cut'
+        shutil.copytree(b, cut)
+        for path in sorted((cut / 'sources').glob('[0-9]*.json')):
+            data = json.loads(path.read_text(encoding='utf-8'))
+            for record in data['e'].values():
+                for x in record.get('x', ()):
+                    if x.get('g') == NOW:
+                        x['g'] = 'ein Pilz'
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        code, said = changes(a, cut)
+        self.assertEqual(code, 1, said)
+        self.assertIn('-> OPEN: no ruling `reference`', said)
+        self.assertNotIn('-> sense-fixes.tsv:2', said)
+
     def test_quotation_policy_holds_what_it_reads(self):
         # The gaps that a review of the gate found, one by one, on a small release that passes.
         root = self.fixture()

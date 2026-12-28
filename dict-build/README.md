@@ -140,6 +140,12 @@ that one is shown, with its flag. A row holds the translation that was read, and
 another one by now. A release stops on a row of either list that meets nothing. A build without the private repository
 shows these texts and translations as the extracts give them.
 
+`sense-fixes.tsv`, in this folder, corrects a sense of the German Wiktionary that is wrong in a way a learner could
+come to harm by, such as a poisonous mushroom called harmless. A row names the headword, the part of speech, the
+number of the sense on the page, the sense as the dictionary shows it and the correction. The entry shows the
+correction, and so does the sense that the index gives its examples. The words of the correction are dict.ki's. A
+release stops on a row that meets no sense: the page may say something else by now.
+
 The extract also loses references: one whose template it cannot expand, one that repeats an earlier reference by its
 name, one written over several lines. Others it gives in part: of several references after a sentence it keeps the last,
 which may be a note on a word while the one before it names the book, and of a link to one version of a page it keeps
@@ -263,7 +269,10 @@ A changed translation and a changed reference are decided by a ruling `changed` 
 in the same way. A reference is compared for every sentence that either index holds, with the same full SHA-256: a
 record that one index lacks is a difference. A reference found by hand (`recovered-references.tsv`, by the sentence) or
 corrected by hand (`reference-fixes.tsv`, by the reference it replaces, which must be the old one) explains a change of
-the reference and its ending only.
+the reference and its ending only. A sense corrected by hand (`sense-fixes.tsv`) explains exactly that change: the row
+of the table `sense` whose sense was the one the list corrects and is its correction now, all else equal, and the sense
+of a card that was the old one and is the correction now, with no other field of the record changed. Any other change
+of a sense is open.
 
 Before any record is compared, each build is held as a whole (`sources_index.index_population`): its database and
 its index have the same entries with the same headwords; the examples, government rows and expressions of an entry

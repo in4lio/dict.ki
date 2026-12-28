@@ -530,6 +530,28 @@ def read_recovered_references(path=None):
     return found
 
 
+def read_sense_fixes(path=None, until=None):
+    """{(headword, part of speech, the sense number the German Wiktionary gives, the sense as the dictionary shows it):
+    the sense corrected by hand}: dict-build/sense-fixes.tsv, each row read against the page. For a sense whose words
+    are wrong in a way a learner could come to harm by, such as a poisonous mushroom called harmless. The row holds for
+    the sense it was read on: where the page says something else by now, it meets nothing and the build stops. The
+    sense of the dictionary and the sense the index gives an example of it are both the corrected one. `until` as in
+    read_removed."""
+    path = path or HERE / 'sense-fixes.tsv'
+    if not path.is_file():
+        return {}
+    fixes = {}
+    for n, row in enumerate(_rows(path, ['lemma', 'pos', 'sense', 'gloss', 'corrected', 'date', 'note']), 2):
+        if len(row) != 7 or not all(map(is_text, row)) or not re.fullmatch('[a-z]+', row[1]) \
+                or not re.fullmatch(r'\d{4}-\d\d-\d\d', row[5]) or row[3] == row[4] \
+                or row[4] != ' '.join(row[4].split()) or tuple(row[:4]) in fixes:
+            raise ValueError('%s:%d: expected a headword, a part of speech, the number of the sense, the sense as '
+                             'shown, the corrected sense, a date and a note, each sense once' % (path, n))
+        if datetime.date.fromisoformat(row[5]) <= _day(until):
+            fixes[tuple(row[:4])] = row[4]
+    return fixes
+
+
 def read_text_fixes(path=None):
     """{SHA-256 of a text as an extract gives it: (the text repaired, its reference or None, whether the reference
     of the record is replaced)}: private/dict-build/text-fixes.tsv, each row read against the page. For a text that
