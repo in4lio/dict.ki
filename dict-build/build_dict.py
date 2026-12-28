@@ -2406,8 +2406,8 @@ def inventory(release):
     files = [root / name for name in ('homonym-order.tsv', 'removed.tsv', 'not-examples.tsv', 'not-government.tsv',
                                       'quotations.tsv', 'reference-lines.tsv', 'redactions.tsv', 'retrieved.tsv',
                                       'suppressed-entries.tsv')]
-    files.extend(p for p in map(private_list, ('reference-fixes.tsv', 'recovered-references.tsv', 'text-fixes.tsv',
-                                               'translation-fixes.tsv')) if p.is_file())
+    files.extend(p for p in (root / 'reference-fixes.tsv', root / 'recovered-references.tsv') if p.is_file())
+    files.extend(p for p in map(private_list, ('text-fixes.tsv', 'translation-fixes.tsv')) if p.is_file())
     # The rules themselves, and the dump the references were read from: a commit names them only when the tree is
     # clean, and the list of references alone does not say which dump it is of.
     files.extend(sorted(root.glob('*.py')))

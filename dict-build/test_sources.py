@@ -997,7 +997,7 @@ class SourcesTest(unittest.TestCase):
         # A reference changes. reference-fixes.tsv explains the change only where the reference it is keyed by is the
         # one the old index shows: a row for another reference with the same new value explains nothing. A ruling
         # `reference` decides it when it names the card that the new build shows, and only then.
-        fixes = root.parent / 'private/dict-build/reference-fixes.tsv'
+        fixes = root / 'reference-fixes.tsv'
 
         def cited(record):
             for x in record['x']:
@@ -1515,8 +1515,8 @@ class SourcesTest(unittest.TestCase):
         private = root.parent / 'private/dict-build/ai'
         private.mkdir(parents=True)
         (private / 'examples-quotes.tsv').write_text('de\tru\ten\n')
-        (private.parent / 'reference-fixes.tsv').write_text('sha256\treference\tnote\n')
-        (private.parent / 'recovered-references.tsv').write_text('sha256\treference\tfrom\tnote\n')
+        (root / 'reference-fixes.tsv').write_text('sha256\treference\tnote\n')
+        (root / 'recovered-references.tsv').write_text('sha256\treference\tfrom\tnote\n')
         wikitext = root / 'raw/dewiktionary-dump/references.tsv'   # a release input: see wikitext_references.py
         wikitext.parent.mkdir(parents=True)
         wikitext.write_text('sha256\tpage\treference\n')
@@ -2072,7 +2072,7 @@ class SourcesTest(unittest.TestCase):
         (root / 'not-examples.tsv').write_text(NOT_EXAMPLES)
         # A recovered reference that meets no sentence is stale too. Not when its sentence was taken down: the row
         # stays for the index of the release that shows the sentence.
-        recovered = root.parent / 'private/dict-build/recovered-references.tsv'
+        recovered = root / 'recovered-references.tsv'
         head, removed = recovered.read_text(), (root / 'removed.tsv').read_text()
         recovered.write_text(head + sentence_hash('Zwanzig.') + '\tEin Buch, Seite 3.\ttest\ttest\n')
         self.cli(*command, error='recovered-references.tsv: 1 rows match nothing')
@@ -2082,7 +2082,7 @@ class SourcesTest(unittest.TestCase):
         (root / 'removed.tsv').write_text(removed)
         # In a build of an earlier release the lists are today's: a row written for a later release meets nothing
         # there, and the build says so and goes on.
-        fixes = root.parent / 'private/dict-build/reference-fixes.tsv'
+        fixes = root / 'reference-fixes.tsv'
         head = fixes.read_text()
         fixes.write_text(head + hashlib.sha256(b'Ein Buch, Seite 9.').hexdigest() + '\tEin Buch.\ttest\n')
         self.cli(*command, error='reference-fixes.tsv: 1 rows match nothing')

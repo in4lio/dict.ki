@@ -486,8 +486,9 @@ class SentenceFinder:
 
 
 def private_list(name):
-    """A reviewed list that names authors and journalists, kept in private/dict-build/ like the translations of
-    quotations; a build without it gives the references as Wiktionary has them."""
+    """A reviewed list of the private repository, private/dict-build/: the repairs of texts and translations, the
+    rulings and the acceptance of a release. A build without it gives the texts and translations as the extracts
+    give them."""
     return HERE.parent / 'private' / 'dict-build' / name
 
 
@@ -500,8 +501,8 @@ def reference_key(ref, text=None):
 
 def read_reference_fixes(path=None):
     """{key of a cleaned reference (reference_key): the reference as corrected by hand, or None where "-" says that
-    nothing in it names the source, only its prose}: private/dict-build/reference-fixes.tsv."""
-    path = path or private_list('reference-fixes.tsv')
+    nothing in it names the source, only its prose}: dict-build/reference-fixes.tsv."""
+    path = path or HERE / 'reference-fixes.tsv'
     if not path.is_file():
         return {}
     fixes = {}
@@ -515,8 +516,8 @@ def read_reference_fixes(path=None):
 
 def read_recovered_references(path=None):
     """{SHA-256 of a sentence: its reference}, for sentences Wiktionary cites in another place than the one the
-    dictionary took: private/dict-build/recovered-references.tsv, each row read and its source recorded."""
-    path = path or private_list('recovered-references.tsv')
+    dictionary took: dict-build/recovered-references.tsv, each row read and its source recorded."""
+    path = path or HERE / 'recovered-references.tsv'
     if not path.is_file():
         return {}
     found = {}

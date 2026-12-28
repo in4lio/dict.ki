@@ -15,8 +15,8 @@ build that is published, so that `meta.release` and `meta.built_at` name the sam
 The build requires all four dumps, the references read from the wikitext and the dump they were read from (below),
 all three apply steps and a successful comparison of the index with the final database. Keep `out/inputs.json` with
 the release notes. It records the Git revision, dump sizes and hashes, the scripts of this folder, the files under
-`ai/`, the editorial and removal lists, the list read from the wikitext with the dump it was read from, the private
-lists of references and corrections, and any private quotation files used.
+`ai/`, the editorial and removal lists, the two lists of references, the list read from the wikitext with the dump it
+was read from, the private lists of corrections, and any private quotation files used.
 `releases.tsv` is not among them: the build does not read it, and the row of a release is written after its build.
 The apply step prefers `private/dict-build/ai/*-quotes.tsv` and falls back to ignored copies under `dict-build/ai/`.
 
@@ -113,8 +113,8 @@ title: an author, a page, an access date. Such a piece is never shown (`is_damag
 and is not. The whole one comes from another Wiktionary, from the recovered list or from the wikitext of the page
 (below).
 
-Two reviewed lists complete the references, kept in `private/dict-build/` because they name authors and journalists; a
-build without them gives the references as Wiktionary has them. `recovered-references.tsv` gives a reference, by the
+Two reviewed lists in this folder complete the references. They name the authors, journalists and works that the
+sources cite, as the references themselves do. `recovered-references.tsv` gives a reference, by the
 full SHA-256 of the sentence, where Wiktionary cites the same sentence in another place, or keeps the credit after the
 second line of a quotation, in the extract's translation field; each row says where. `reference-fixes.tsv` corrects,
 by the SHA-256 of the cleaned reference, a reference that quotes an article's opening lines or a full passage: the
@@ -452,7 +452,7 @@ the removal lists, not of this check.
    It also reports each reference that still holds a removed sentence and stops. The check finds a sentence of four
    words or more, case and punctuation aside, also without an editor's label such as "[Schlagzeile:]" before it. It
    does not find the passage in translation, in another spelling or inside an encoded address: read the references
-   of a takedown. A correction in `private/dict-build/reference-fixes.tsv` changes the next release, not an archive
+   of a takedown. A correction in `dict-build/reference-fixes.tsv` changes the next release, not an archive
    already published as a release asset on GitHub. For that archive, by what the reference holds:
 
    - It quotes the removed sentence, and the example can go: remove the example that cites it as well. Add its hash
