@@ -142,11 +142,13 @@ shows these texts and translations as the extracts give them.
 
 `sense-fixes.tsv`, in this folder, corrects a sense of the German Wiktionary that a learner could come to harm by.
 The dictionary does not vouch for a mushroom: a sense that calls a mushroom harmless loses those words, and so does
-one that calls it edible where its edibility is disputed. Nothing new is written in their place, and a warning stays.
-A poisonous mushroom that the page calls harmless is called poisonous. A row names the headword, the part of speech,
-the number of the sense on the page, the sense as the dictionary shows it and the correction. The entry shows the
-correction, and so does the sense that the index gives its examples. The words of a correction are dict.ki's. A
-release stops on a row that meets no sense: the page may say something else by now.
+one that calls it edible where its edibility is disputed, or that calls a whole genus edible when some of its
+species are poisonous. Nothing new is written in their place, and a warning stays. A warning that names only the raw
+mushroom loses that limit where the danger goes further. A poisonous mushroom that the page calls harmless is called
+poisonous. A row names the headword, the part of speech, the number of the sense on the page, the sense as the
+dictionary shows it and the correction. The entry shows the correction, and so does the sense that the index gives
+its examples. The words of a correction are dict.ki's. A release stops on a row that meets no sense: the page may say
+something else by now.
 
 The extract also loses references: one whose template it cannot expand, one that repeats an earlier reference by its
 name, one written over several lines. Others it gives in part: of several references after a sentence it keeps the last,
